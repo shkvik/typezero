@@ -1,0 +1,11 @@
+export class One {
+  protected static secret(): int {
+    return 1;
+  }
+
+  protected static readonly limit: int = 5;
+
+  protected own(): int {
+    return 1;
+  }
+}

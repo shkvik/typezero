@@ -475,7 +475,7 @@ export class SharedLookOwnership {
       const place =
         this.ownershipCheck.ownershipCheckContext.constants.get(key);
       if (place != undefined) {
-        this.ownershipCheck.ownershipCheckContext.changedConstants.add(
+        this.ownershipCheck.ownershipCheckContext.notes.changed.add(
           `${place.module} ${place.loc}`,
         );
       }

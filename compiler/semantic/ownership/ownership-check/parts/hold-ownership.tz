@@ -481,7 +481,7 @@ export class HoldOwnership {
       expr: init,
       loose,
     });
-    this.ownershipCheck.ownershipCheckContext.borrowDecls.add(
+    this.ownershipCheck.ownershipCheckContext.notes.borrows.add(
       `${this.ownershipCheck.ownershipCheckContext.module} ${declared}`,
     );
 

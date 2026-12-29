@@ -18,17 +18,16 @@ export class LspFeatures {
   public open(path: string, uri: string, text: string): void {
     const key = this.lspFeaturesComposition.index.keyOf(path);
 
-    this.lspFeaturesComposition.opened.set(key, text);
-    this.lspFeaturesComposition.openUris.set(key, uri);
+    this.lspFeaturesComposition.opened.set(key, { uri, text });
   }
 
   public readonly uriOf(module: int): string {
     const path =
       this.lspFeaturesComposition.index.known.modules[module]?.path ?? "";
     const key = this.lspFeaturesComposition.index.keyOf(path);
-    const open = this.lspFeaturesComposition.openUris.get(key);
+    const open = this.lspFeaturesComposition.opened.get(key);
     if (open != undefined) {
-      return open;
+      return open.uri;
     }
 
     return this.lspFeaturesComposition.uris.fromPath(path);
@@ -41,7 +40,7 @@ export class LspFeatures {
       this.lspFeaturesComposition.index.keyOf(path),
     );
     if (open != undefined) {
-      return open;
+      return open.text;
     }
 
     return this.lspFeaturesComposition.index.fileText(module);
@@ -69,8 +68,8 @@ export class LspFeatures {
         continue;
       }
 
-      const { line, character } = choice.place;
-      const position = `{"line":${line},"character":${character}}`;
+      const place = choice.place;
+      const position = `{"line":${place.line},"character":${place.character}}`;
       const label = this.lspFeaturesComposition.json.quoted(choice.text);
 
       hints.push(

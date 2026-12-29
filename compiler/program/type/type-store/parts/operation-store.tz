@@ -23,10 +23,11 @@ export class OperationStore {
     const id = this.typeStoreComposition.typeTable.nextId();
     const made: Type = { id, kind: TypeKind.Template };
 
-    this.typeStoreComposition.typeStoreContext.textTable.set(id, texts);
-    this.typeStoreComposition.typeStoreContext.partTable.set(id, parts);
-
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, {
+      type: made,
+      texts,
+      parts,
+    });
   }
 
   public operationOf(shape: Own<OperationShape>): Type {
@@ -44,9 +45,10 @@ export class OperationStore {
     const id = this.typeStoreComposition.typeTable.nextId();
     const made: Type = { id, kind: TypeKind.Operation };
 
-    this.typeStoreComposition.typeStoreContext.operationTable.set(id, shape);
-
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, {
+      type: made,
+      operation: shape,
+    });
   }
 
   private readonly operationWord(op: OperationKind): string {

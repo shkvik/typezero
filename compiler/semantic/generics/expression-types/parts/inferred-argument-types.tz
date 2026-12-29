@@ -112,7 +112,7 @@ export class InferredArgumentTypes {
         const strength = CandidateStrength.Strong;
         const inferred = this.optionalGiven(draft, index, pattern, given);
 
-        draft.given.set(index, given);
+        draft.given.set(index, { type: given, isSettled: false });
 
         return this.expressionTypes.candidateTypes.inferArgument(
           draft.inference,
@@ -180,8 +180,7 @@ export class InferredArgumentTypes {
       kNoPlace,
     );
 
-    draft.given.set(index, given);
-    draft.settled.add(index);
+    draft.given.set(index, { type: given, isSettled: true });
   }
 
   private literalText(
@@ -208,8 +207,7 @@ export class InferredArgumentTypes {
     const set = draft.inference;
     const strength = CandidateStrength.Strong;
 
-    draft.given.set(index, given);
-    draft.settled.add(index);
+    draft.given.set(index, { type: given, isSettled: true });
 
     this.expressionTypes.candidateTypes.inferArgument(
       set,

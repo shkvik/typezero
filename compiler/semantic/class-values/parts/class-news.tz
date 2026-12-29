@@ -24,11 +24,8 @@ export class ClassNews {
   constructor(private readonly classValues: ClassValues) {}
 
   public newsWritten(): void {
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walked.slice()) {
-      this.newWritten(id, module);
+    for (const one of this.classValues.classValuesContext.walked.slice()) {
+      this.newWritten(one.id, one.module);
     }
   }
 

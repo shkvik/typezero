@@ -46,12 +46,16 @@ export class ModuleLinks {
   ): void {
     const heads = new Map<int, string>();
 
-    for (const { module, file, names } of this.used.values()) {
-      const path = program.modules[module]?.source.path ?? "";
-      const line = this.importLine(path, this.pathOf(entry, file), names);
-      const known = heads.get(module) ?? "";
+    for (const one of this.used.values()) {
+      const path = program.modules[one.module]?.source.path ?? "";
+      const line = this.importLine(
+        path,
+        this.pathOf(entry, one.file),
+        one.names,
+      );
+      const known = heads.get(one.module) ?? "";
 
-      heads.set(module, `${known}${line} `);
+      heads.set(one.module, `${known}${line} `);
     }
     for (const [module, text] of heads) {
       texts.tokensNeeded(program, module);
@@ -70,18 +74,18 @@ export class ModuleLinks {
   ): void {
     const missing = new Map<int, string[]>();
 
-    for (const { module, name } of this.homes.values()) {
-      if (this.exportedFrom(program, module).includes(name)) {
+    for (const home of this.homes.values()) {
+      if (this.exportedFrom(program, home.module).includes(home.name)) {
         continue;
       }
 
-      const known = missing.get(module)?.slice() ?? [];
+      const known = missing.get(home.module)?.slice() ?? [];
 
-      if (!known.includes(name)) {
-        known.push(name);
+      if (!known.includes(home.name)) {
+        known.push(home.name);
       }
 
-      missing.set(module, known);
+      missing.set(home.module, known);
     }
 
     for (const [module, names] of missing) {
@@ -92,10 +96,7 @@ export class ModuleLinks {
     }
   }
 
-  private readonly exportedFrom(
-    program: Read<Program>,
-    module: int,
-  ): string[] {
+  private readonly exportedFrom(program: Read<Program>, module: int): string[] {
     const file = program.modules[module]?.file;
     const names: string[] = [];
 
@@ -116,11 +117,11 @@ export class ModuleLinks {
     const homes = new Map<int, string[]>();
     const lines: string[] = [];
 
-    for (const { module, name } of this.homes.values()) {
-      const known = homes.get(module)?.slice() ?? [];
+    for (const home of this.homes.values()) {
+      const known = homes.get(home.module)?.slice() ?? [];
 
-      known.push(name);
-      homes.set(module, known);
+      known.push(home.name);
+      homes.set(home.module, known);
     }
 
     for (const [module, names] of homes) {

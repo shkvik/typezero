@@ -51,23 +51,22 @@ export class ActsColors {
     one: Read<ActsFunction>,
     place: ActsPlace,
   ): ActsPlace {
-    const { block, piece, register, callee, wrong } = place;
     let known: ActsWrong | undefined = undefined;
-    if (wrong != undefined) {
+    if (place.wrong != undefined) {
       known = {
-        register: this.nameAt(one, place, wrong.register),
-        given: wrong.given,
-        wanted: wrong.wanted,
-        param: wrong.param,
-        isOwn: wrong.isOwn,
+        register: this.nameAt(one, place, place.wrong.register),
+        given: place.wrong.given,
+        wanted: place.wrong.wanted,
+        param: place.wrong.param,
+        isOwn: place.wrong.isOwn,
       };
     }
 
     return {
-      block,
-      piece,
-      register: this.nameAt(one, place, register),
-      callee,
+      block: place.block,
+      piece: place.piece,
+      register: this.nameAt(one, place, place.register),
+      callee: place.callee,
       wrong: known,
     };
   }

@@ -163,19 +163,18 @@ export class TidyCheck {
     moves: Read<int[]>,
     known: Map<int, int>,
   ): ActsSeen {
-    const { kind, shape } = seen;
-    if (kind == SeenKind.Root) {
+    if (seen.kind == SeenKind.Root) {
       const first = moves[seen.first] ?? -1;
       if (first < 0) {
         return this.actsCheckComposition.stepCheck.seen(SeenKind.Gone, 0, 0);
       }
 
-      return { kind, first, shape };
+      return { kind: seen.kind, first, shape: seen.shape };
     }
-    if (kind == SeenKind.Item || kind == SeenKind.Loose) {
+    if (seen.kind == SeenKind.Item || seen.kind == SeenKind.Loose) {
       const first = this.movedList(seen.first, moves, known);
 
-      return { kind, first, shape };
+      return { kind: seen.kind, first, shape: seen.shape };
     }
 
     return seen;

@@ -103,12 +103,11 @@ export class LooseValueOwnership {
     );
 
     for (const one of found) {
-      const { owner, code, loc, end } = one;
       const word = `${one.word} as soon as it is used`;
 
       this.ownershipCheck.freedValueOwnership.noteFreed(
-        { owner, code, loc, end, word },
-        end,
+        { owner: one.owner, code: one.code, loc: one.loc, end: one.end, word },
+        one.end,
       );
     }
   }
@@ -127,23 +126,28 @@ export class LooseValueOwnership {
     const end = this.ownershipCheck.assignOwnership.lastLocIn(expr);
 
     for (const one of this.takeLoose(mark)) {
-      const { owner, code, loc } = one;
-      if (results.includes(owner)) {
+      if (results.includes(one.owner)) {
         const word = one.word;
 
         this.ownershipCheck.ownershipCheckContext.looseValues.push({
           owner: expr.id,
-          code,
-          loc,
+          code: one.code,
+          loc: one.loc,
           end,
           word,
         });
       } else if (
-        this.ownershipCheck.ownershipCheckContext.keptValues.has(owner)
+        this.ownershipCheck.ownershipCheckContext.notes.kept.has(one.owner)
       ) {
         const word = `${one.word} at the end of its block`;
 
-        this.keepLoose({ owner, code, loc, end, word });
+        this.keepLoose({
+          owner: one.owner,
+          code: one.code,
+          loc: one.loc,
+          end,
+          word,
+        });
       } else {
         used.push(one);
       }
@@ -157,11 +161,10 @@ export class LooseValueOwnership {
     this.ownershipCheck.holdOwnership.hold(operand, expr);
 
     for (const one of used) {
-      const { owner, code, loc } = one;
       const word = `${one.word} as soon as it is used`;
 
       this.ownershipCheck.freedValueOwnership.noteFreed(
-        { owner, code, loc, end, word },
+        { owner: one.owner, code: one.code, loc: one.loc, end, word },
         end,
       );
     }
@@ -230,12 +233,11 @@ export class LooseValueOwnership {
 
   public freeLoose(mark: int): void {
     for (const one of this.takeLoose(mark)) {
-      const { owner, code, loc, end } = one;
       const word = `${one.word} here`;
 
       this.ownershipCheck.freedValueOwnership.noteFreed(
-        { owner, code, loc, end, word },
-        end,
+        { owner: one.owner, code: one.code, loc: one.loc, end: one.end, word },
+        one.end,
       );
     }
   }

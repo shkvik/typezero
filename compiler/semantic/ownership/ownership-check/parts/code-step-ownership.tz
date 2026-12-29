@@ -81,20 +81,22 @@ export class CodeStepOwnership {
   }
 
   public noteDeclareStep(key: int): void {
+    const shared = this.ownershipCheck.staticWriteOwnership.universalKey(key);
+    const place =
+      this.ownershipCheck.ownershipCheckContext.constants.get(shared);
     if (
       !this.ownershipCheck.topMoveOwnership.isTopFrame() ||
-      !this.ownershipCheck.sharedLookOwnership.isConstantKey(key)
+      place == undefined
     ) {
       return;
     }
 
-    const shared = this.ownershipCheck.staticWriteOwnership.universalKey(key);
     const at = this.ownershipCheck.ownershipCheckContext.state.at;
 
-    this.ownershipCheck.ownershipCheckContext.declareSteps.set(
-      shared,
-      this.ownershipCheck.ownershipCheckContext.steps.length,
-    );
+    this.ownershipCheck.ownershipCheckContext.declaredPlaces.set(shared, {
+      at: this.ownershipCheck.ownershipCheckContext.steps.length,
+      place,
+    });
     this.addStep({ kind: StepKind.Declare, before: [at], key: shared });
   }
 
@@ -107,17 +109,10 @@ export class CodeStepOwnership {
     }
 
     const module = this.ownershipCheck.ownershipCheckContext.home;
-    const { loc, name } = fn;
 
-    this.ownershipCheck.ownershipCheckContext.codeSteps.set(
-      fn.id,
-      this.ownershipCheck.ownershipCheckContext.steps.length,
-    );
-    this.ownershipCheck.ownershipCheckContext.codePlaces.set(fn.id, {
-      module,
-      loc,
-      name,
-      isReadOnly: true,
+    this.ownershipCheck.ownershipCheckContext.declaredCode.set(fn.id, {
+      at: this.ownershipCheck.ownershipCheckContext.steps.length,
+      place: { module, loc: fn.loc, name: fn.name, isReadOnly: true },
     });
   }
 

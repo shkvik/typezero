@@ -164,7 +164,7 @@ export class ArrayRules {
     let index = 0;
 
     for (const element of tree.elementsOf(expr.elementsList)) {
-      const type = draft.types.get(index);
+      const type = draft.parts.get(index)?.type;
       if (
         element.spread &&
         type != undefined &&
@@ -180,7 +180,7 @@ export class ArrayRules {
 
     for (const element of tree.elementsOf(expr.elementsList)) {
       const isFraction =
-        !draft.types.has(index) &&
+        !draft.parts.has(index) &&
         !this.typeSystem.expressionShapes.isIntTree(
           tree.exprOf(element.exprId),
         );
@@ -205,7 +205,8 @@ export class ArrayRules {
 
     for (const element of tree.elementsOf(expr.elementsList)) {
       const type =
-        draft.types.get(index) ?? this.typeSystem.store.plain(TypeKind.Error);
+        draft.parts.get(index)?.type ??
+        this.typeSystem.store.plain(TypeKind.Error);
 
       types.push(type);
 

@@ -64,10 +64,9 @@ export class GenericClassTypes {
       return this.expressionTypes.types.store.plain(TypeKind.Error);
     }
 
-    const part = this.expressionTypes.instanceTypes.partOf(entry.owner, method);
-    const home = this.expressionTypes.instanceTypes.partModule(
-      part,
+    const home = this.expressionTypes.instanceTypes.methodHome(
       entry.instance.module,
+      method,
     );
     const generic: GenericTarget = {
       name: member.name,
@@ -121,15 +120,15 @@ export class GenericClassTypes {
       return undefined;
     }
 
-    const part = this.expressionTypes.instanceTypes.partOf(owner, method);
-    const home = this.expressionTypes.instanceTypes.partModule(
-      part,
+    const part = this.expressionTypes.instanceTypes.partOf(
+      owner,
       instance.module,
+      method,
     );
     const context = this.expressionTypes.types.memberResolver.classContext(
       instance,
-      tree.typeParamsOf(part.typeParamsList),
-      home,
+      tree.typeParamsOf(part.decl.typeParamsList),
+      part.module,
     );
     const type = this.expressionTypes.types.signatureResolver.signature(
       sites,
@@ -380,15 +379,15 @@ export class GenericClassTypes {
       return undefined;
     }
 
-    const part = this.expressionTypes.instanceTypes.partOf(decl, method);
-    const home = this.expressionTypes.instanceTypes.partModule(
-      part,
+    const part = this.expressionTypes.instanceTypes.partOf(
+      decl,
       made.module,
+      method,
     );
     const context = this.expressionTypes.types.memberResolver.classContext(
       made,
-      tree.typeParamsOf(part.typeParamsList),
-      home,
+      tree.typeParamsOf(part.decl.typeParamsList),
+      part.module,
     );
 
     this.expressionTypes.errors.beginTrial();

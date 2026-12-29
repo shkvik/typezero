@@ -248,6 +248,9 @@ export type IteratorType = {
   readonly id: int;
   readonly kind: TypeKind.Iterator;
   readonly isAsync: boolean;
+  readonly yieldedId: TypeId;
+  readonly returnedId: TypeId;
+  readonly sentId: TypeId;
 };
 
 export type DictType = {
@@ -317,6 +320,22 @@ export type Type =
   | TemplateType
   | OperationType
   | ClassType;
+
+export type TypeRow = {
+  readonly type: Type;
+  readonly args?: Type[];
+  readonly items?: Type[];
+  readonly parts?: Type[];
+  readonly texts?: string[];
+  readonly fields?: ObjectField[];
+  readonly shape?: FunctionShape;
+  readonly operation?: OperationShape;
+  isBase?: boolean;
+  label?: string;
+  defined?: Type;
+  constraint?: Type;
+  parents?: readonly Type[];
+};
 
 export type ParamWriter = {
   readonly name: string;

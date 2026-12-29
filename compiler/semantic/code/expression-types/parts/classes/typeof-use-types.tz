@@ -17,20 +17,19 @@ export class TypeofUseTypes {
     const targets: ValueTarget[] = [];
 
     for (let module: int = 0; module < this.moduleCount(); module++) {
-      for (const {
-        loc,
-        name,
-      } of this.expressionTypes.types.typeResolver.typeofsOf(module)) {
+      for (const one of this.expressionTypes.types.typeResolver.typeofsOf(
+        module,
+      )) {
         const target = this.expressionTypes.nameTypes.targetOfUse(
-          loc,
-          name,
+          one.loc,
+          one.name,
           module,
         );
         if (target != undefined && target.kind != SymbolKind.Class) {
           const key = `${target.module} ${target.loc}`;
 
           this.expressionTypes.types.classValueResolver.typeofNoted(
-            `${module} ${loc}`,
+            `${module} ${one.loc}`,
             key,
           );
           targets.push(target);

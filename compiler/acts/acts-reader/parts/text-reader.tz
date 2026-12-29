@@ -102,9 +102,8 @@ export class TextReader {
     }
 
     const into = this.actsReaderComposition.registerReader.registerOf(load);
-    const { holder, isNullable, isWhole } = field;
 
-    this.insideRead(into, holder, isNullable, isWhole);
+    this.insideRead(into, field.holder, field.isNullable, field.isWhole);
   }
 
   public bareFilled(

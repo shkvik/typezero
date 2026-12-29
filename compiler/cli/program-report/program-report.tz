@@ -151,8 +151,9 @@ export class ProgramReport {
   }
 
   public keepOriginal(source: Read<SourceText>, edits: Own<TextEdits>): void {
-    const { path, isLibrary } = source;
-    const at = this.originals.findIndex((one) => one.source.path == path);
+    const at = this.originals.findIndex(
+      (one) => one.source.path == source.path,
+    );
     const known = at < 0 ? undefined : this.originals.splice(at, 1).pop();
     if (known != undefined) {
       edits.follow(known.edits);
@@ -163,7 +164,10 @@ export class ProgramReport {
 
     const text = Buffer.from(source.text);
 
-    this.originals.push({ source: { path, text, isLibrary }, edits });
+    this.originals.push({
+      source: { path: source.path, text, isLibrary: source.isLibrary },
+      edits,
+    });
   }
 
   public failure(message: string): void {

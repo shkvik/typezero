@@ -32,7 +32,7 @@ export class StaticWriteOwnership {
 
     const place = this.constantPlaces.get(shared);
     if (holding == Holding.Global && place != undefined) {
-      this.ownershipCheck.ownershipCheckContext.changedConstants.add(place);
+      this.ownershipCheck.ownershipCheckContext.notes.changed.add(place);
     }
     if (callers.length > 0) {
       this.ownershipCheck.ownershipCheckContext.writtenInFunctions.add(shared);
@@ -54,7 +54,7 @@ export class StaticWriteOwnership {
       this.ownershipCheck.ownershipCheckContext.module,
     );
     if (target != undefined && frame.code.kind != FrameKind.Module) {
-      this.ownershipCheck.ownershipCheckContext.replacedConstants.add(
+      this.ownershipCheck.ownershipCheckContext.notes.replaced.add(
         `${target.module} ${target.loc}`,
       );
     }
@@ -64,7 +64,7 @@ export class StaticWriteOwnership {
     const shared = this.universalKey(key);
 
     this.ownershipCheck.ownershipCheckContext.writtenAnywhere.add(shared);
-    this.ownershipCheck.ownershipCheckContext.changedConstants.add(
+    this.ownershipCheck.ownershipCheckContext.notes.changed.add(
       `${this.ownershipCheck.ownershipCheckContext.module} ${key}`,
     );
   }
@@ -75,7 +75,7 @@ export class StaticWriteOwnership {
       this.constantPlaces.get(shared) ??
       `${this.ownershipCheck.ownershipCheckContext.module} ${key}`;
 
-    this.ownershipCheck.ownershipCheckContext.changedConstants.add(place);
+    this.ownershipCheck.ownershipCheckContext.notes.changed.add(place);
   }
 
   public readonly universalKey(key: int): int {

@@ -645,6 +645,7 @@ export const kDescriptorWithSlots = `{ ${kLayoutHead}, ptr, [0 x ptr] }`;
 export const kNoFamily = -1;
 export const kLateFamily = -2;
 export const kNoPart = -1;
+export const kNoModule = -1;
 export const kLostPart = -2;
 
 export const kSharedDropText =

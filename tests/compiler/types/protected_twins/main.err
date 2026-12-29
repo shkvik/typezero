@@ -1,0 +1,9 @@
+main.tz:6:16: error TZ2653: 'secret' is protected in class 'One'; only 'One' and the classes that extend it can use it
+    return One.secret() + One.limit;
+               ^
+main.tz:6:31: error TZ2653: 'limit' is protected in class 'One'; only 'One' and the classes that extend it can use it
+    return One.secret() + One.limit;
+                              ^
+main.tz:14:16: error TZ2653: 'own' is protected in class 'One'; only 'One' and the classes that extend it can use it
+    return one.own();
+               ^

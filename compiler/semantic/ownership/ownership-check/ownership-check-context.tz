@@ -1,3 +1,4 @@
+import { emptyNotes } from "./empty-notes.tz";
 import { Type } from "../../../program/type/types/type.types.tz";
 import { kNoStep, kNoKey } from "./const/ownership-check.const.tz";
 import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
@@ -5,6 +6,7 @@ import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz"
 import {
   CodeStep,
   ConstantPlace,
+  DeclaredPlace,
   EarlyCall,
   FlowState,
   FreedValue,
@@ -18,6 +20,7 @@ import {
   StaticCheck,
   TopMove,
   OwnershipHint,
+  OwnershipNotes,
   CodeForm,
 } from "./types/ownership-check.types.tz";
 
@@ -33,15 +36,11 @@ export class OwnershipCheckContext {
   hadAccess: boolean;
   isFreeing: boolean;
   isTracing: boolean;
-  moveUses: Set<int>;
+  notes: OwnershipNotes;
   isStepping: boolean;
   statementStart: int;
-  heldCopies: Set<int>;
-  keptValues: Set<int>;
   areTypesKnown: boolean;
-  lentClosures: Set<int>;
   captor: int | undefined;
-  borrowDecls: Set<string>;
   hasComparedCode: boolean;
   isShowingCopies: boolean;
   looseValues: FreedValue[];
@@ -54,11 +53,9 @@ export class OwnershipCheckContext {
   readonly keptCode: Set<int>;
   readonly arrowCode: Set<int>;
   readonly topMoves: TopMove[];
-  changedConstants: Set<string>;
   readonly keptArrows: Set<int>;
   readonly givenArrows: Set<int>;
   readonly shownCopies: Set<int>;
-  replacedConstants: Set<string>;
   readonly givenStatics: Set<int>;
   readonly movedStatics: Set<int>;
   readonly earlyCalls: EarlyCall[];
@@ -66,7 +63,6 @@ export class OwnershipCheckContext {
   readonly jumpScopes: JumpScope[];
   readonly lookChecks: LookCheck[];
   readonly readOnlyLooks: Set<int>;
-  readonly codeSteps: Map<int, int>;
   readonly madeSteps: Map<int, int>;
   readonly partHomes: Map<int, int>;
   readonly pendingHeld: HeldWrite[];
@@ -75,7 +71,6 @@ export class OwnershipCheckContext {
   readonly givenChecks: GivenCheck[];
   readonly writtenAnywhere: Set<int>;
   readonly copyLooks: Map<int, string>;
-  readonly declareSteps: Map<int, int>;
   readonly hintsFound: OwnershipHint[];
   readonly staticChecks: StaticCheck[];
   readonly writtenInFunctions: Set<int>;
@@ -88,9 +83,9 @@ export class OwnershipCheckContext {
   readonly freedPlaces: Map<int, FreedValue>;
   readonly sharedLooks: Map<int, SharedLook>;
   readonly constants: Map<int, ConstantPlace>;
-  readonly codePlaces: Map<int, ConstantPlace>;
+  readonly declaredCode: Map<int, DeclaredPlace>;
   readonly functions: Map<string, FunctionDecl>;
-  readonly staticPlaces: Map<int, ConstantPlace>;
+  readonly declaredPlaces: Map<int, DeclaredPlace>;
   readonly namedArrows: Map<string, FunctionDecl>;
 
   constructor(keptArrows: Own<Set<int>> = new Set<int>()) {
@@ -105,15 +100,11 @@ export class OwnershipCheckContext {
     this.hadAccess = false;
     this.isFreeing = false;
     this.isTracing = false;
-    this.moveUses = new Set<int>();
+    this.notes = emptyNotes();
     this.isStepping = false;
     this.statementStart = -1;
-    this.heldCopies = new Set<int>();
-    this.keptValues = new Set<int>();
     this.areTypesKnown = true;
-    this.lentClosures = new Set<int>();
     this.captor = undefined;
-    this.borrowDecls = new Set<string>();
     this.hasComparedCode = false;
     this.isShowingCopies = false;
     this.looseValues = [];
@@ -126,11 +117,9 @@ export class OwnershipCheckContext {
     this.keptCode = new Set<int>();
     this.arrowCode = new Set<int>();
     this.topMoves = [];
-    this.changedConstants = new Set<string>();
     this.keptArrows = keptArrows;
     this.givenArrows = new Set<int>();
     this.shownCopies = new Set<int>();
-    this.replacedConstants = new Set<string>();
     this.givenStatics = new Set<int>();
     this.movedStatics = new Set<int>();
     this.earlyCalls = [];
@@ -138,7 +127,6 @@ export class OwnershipCheckContext {
     this.jumpScopes = [];
     this.lookChecks = [];
     this.readOnlyLooks = new Set<int>();
-    this.codeSteps = new Map<int, int>();
     this.madeSteps = new Map<int, int>();
     this.partHomes = new Map<int, int>();
     this.pendingHeld = [];
@@ -147,7 +135,6 @@ export class OwnershipCheckContext {
     this.givenChecks = [];
     this.writtenAnywhere = new Set<int>();
     this.copyLooks = new Map<int, string>();
-    this.declareSteps = new Map<int, int>();
     this.hintsFound = [];
     this.staticChecks = [];
     this.writtenInFunctions = new Set<int>();
@@ -160,9 +147,9 @@ export class OwnershipCheckContext {
     this.freedPlaces = new Map<int, FreedValue>();
     this.sharedLooks = new Map<int, SharedLook>();
     this.constants = new Map<int, ConstantPlace>();
-    this.codePlaces = new Map<int, ConstantPlace>();
+    this.declaredCode = new Map<int, DeclaredPlace>();
     this.functions = new Map<string, FunctionDecl>();
-    this.staticPlaces = new Map<int, ConstantPlace>();
+    this.declaredPlaces = new Map<int, DeclaredPlace>();
     this.namedArrows = new Map<string, FunctionDecl>();
   }
 }

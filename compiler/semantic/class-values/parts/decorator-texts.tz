@@ -212,28 +212,25 @@ export class DecoratorTexts {
     }
 
     const program = this.classValues.values.types.program;
-    const { start: at } = start;
-    const { start: first } = from;
-    const { start: after } = next;
     const text = this.classValues.classValuesContext.moduleTexts.movedText(
       program,
       module,
-      at,
+      start.start,
       end.end,
     );
     const taken = this.classValues.classValuesContext.moduleTexts.sliceOf(
       program,
       module,
-      first,
-      after,
+      from.start,
+      next.start,
     );
     const rest = taken.split("\n").slice(1);
     const lines = rest.map(() => "\n").join("");
 
     this.classValues.classValuesContext.moduleTexts.edited(
       module,
-      first,
-      after,
+      from.start,
+      next.start,
       lines,
     );
 

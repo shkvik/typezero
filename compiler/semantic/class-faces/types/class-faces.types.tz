@@ -6,6 +6,11 @@ export type FaceRef = {
   readonly typeId: int;
 };
 
+export type NotedFace = {
+  readonly ref: FaceRef;
+  readonly isMixed: boolean;
+};
+
 export type ClassFace = {
   readonly home: NameHome;
   readonly name: string;

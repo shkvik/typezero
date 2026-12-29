@@ -427,9 +427,8 @@ export class CallReader {
   }
 
   private readonly arrayShapeOf(call: LLVMValue): int {
-    const note = this.actsReaderComposition.actsReaderContext.ledger.noteAt(
-      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call),
-    );
+    const note =
+      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call);
     if (note == undefined || note.kind != NoteKind.Array) {
       return kNoShape;
     }
@@ -487,9 +486,8 @@ export class CallReader {
   }
 
   private readonly dropTypeOf(call: LLVMValue): LedgerType | undefined {
-    const note = this.actsReaderComposition.actsReaderContext.ledger.noteAt(
-      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call),
-    );
+    const note =
+      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call);
     if (note == undefined || note.kind != NoteKind.Drop) {
       return undefined;
     }

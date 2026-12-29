@@ -36,8 +36,8 @@ export class GenericCallRules {
   constructor(private readonly typeSystem: TypeSystem) {}
 
   public readonly hasArgumentErrors(draft: Read<GenericDraft>): boolean {
-    for (const type of draft.given.values()) {
-      if (this.typeSystem.typeParts.hasUnknownInside(type)) {
+    for (const given of draft.given.values()) {
+      if (this.typeSystem.typeParts.hasUnknownInside(given.type)) {
         return true;
       }
     }

@@ -85,7 +85,7 @@ export class GenericArgumentTypes {
       module,
     );
 
-    draft.given.set(index, given);
+    draft.given.set(index, { type: given, isSettled: false });
   }
 
   private callbackSignature(
@@ -240,7 +240,7 @@ export class GenericArgumentTypes {
         module,
       );
 
-      draft.given.set(index, given);
+      draft.given.set(index, { type: given, isSettled: false });
 
       return;
     }
@@ -251,7 +251,7 @@ export class GenericArgumentTypes {
         module,
       );
 
-      draft.given.set(index, given);
+      draft.given.set(index, { type: given, isSettled: false });
 
       return;
     }
@@ -263,8 +263,7 @@ export class GenericArgumentTypes {
       kNoPlace,
     );
 
-    draft.given.set(index, given);
-    draft.settled.add(index);
+    draft.given.set(index, { type: given, isSettled: true });
   }
 
   private hintAfterDefaults(
@@ -291,7 +290,7 @@ export class GenericArgumentTypes {
     pattern: Type,
     module: int,
   ): void {
-    const given = draft.given.get(index);
+    const given = draft.given.get(index)?.type;
     if (given == undefined) {
       return;
     }

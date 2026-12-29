@@ -2,6 +2,7 @@ import { LspText } from "./parts/lsp-text.tz";
 import { FileUri } from "../file-uri/file-uri.tz";
 import { LspTokens } from "./parts/lsp-tokens.tz";
 import { kNone } from "./const/lsp-features.const.tz";
+import { OpenFile } from "./types/lsp-features.types.tz";
 import { LspCompletion } from "./parts/lsp-completion.tz";
 import { JsonView } from "../../knowledge/json-view/json-view.tz";
 import { KnowledgeIndex } from "../../knowledge/knowledge-index/knowledge-index.tz";
@@ -12,8 +13,7 @@ export class LspFeaturesComposition {
   readonly uris: FileUri;
   readonly json: JsonView;
   readonly index: KnowledgeIndex;
-  readonly opened: Map<string, string>;
-  readonly openUris: Map<string, string>;
+  readonly opened: Map<string, OpenFile>;
 
   readonly lspText: LspText;
   readonly lspTokens: LspTokens;
@@ -25,8 +25,7 @@ export class LspFeaturesComposition {
     this.uris = new FileUri();
     this.json = new JsonView();
     this.index = index;
-    this.opened = new Map<string, string>();
-    this.openUris = new Map<string, string>();
+    this.opened = new Map<string, OpenFile>();
 
     this.lspText = new LspText();
     this.lspTokens = new LspTokens(this);

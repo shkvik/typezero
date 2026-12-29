@@ -1,0 +1,13 @@
+import { OwnershipNotes } from "./types/ownership-check.types.tz";
+
+export function emptyNotes(): OwnershipNotes {
+  return {
+    moves: new Set<int>(),
+    borrows: new Set<string>(),
+    closures: new Set<int>(),
+    changed: new Set<string>(),
+    replaced: new Set<string>(),
+    kept: new Set<int>(),
+    held: new Set<int>(),
+  };
+}

@@ -140,11 +140,15 @@ export class TypesCommand {
 
     const program = ownership.values.types.program;
 
-    for (const { module, loc, text } of ownership.hints()) {
-      const source = program.modules[module]?.source;
+    for (const hint of ownership.hints()) {
+      const source = program.modules[hint.module]?.source;
       if (source != undefined && !source.path.endsWith(kPoolsFile)) {
-        const place = this.report.placeOf(source, loc);
-        const shown = this.report.originalText(source.path, loc, text);
+        const place = this.report.placeOf(source, hint.loc);
+        const shown = this.report.originalText(
+          source.path,
+          hint.loc,
+          hint.text,
+        );
 
         console.log(`${place}: ${shown}`);
       }

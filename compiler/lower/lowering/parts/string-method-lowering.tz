@@ -321,15 +321,20 @@ export class StringMethodLowering {
       source,
     );
     const ownedFlag = made.binary(IrOpcode.And, isHeap, isOther);
-    const { type, value, tz } = found;
 
     this.lowering.loweringContext.ledger.flagJoined(ownedFlag);
-    this.lowering.loweringContext.ledger.texts.cutMade(value, {
+    this.lowering.loweringContext.ledger.texts.cutMade(found.value, {
       source: receiver.value,
       flag: ownedFlag,
     });
 
-    return { type, value, tz, owned: false, ownedFlag };
+    return {
+      type: found.type,
+      value: found.value,
+      tz: found.tz,
+      owned: false,
+      ownedFlag,
+    };
   }
 
   private textFound(

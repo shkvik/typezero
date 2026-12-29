@@ -17,13 +17,10 @@ export class ClassDecorators {
   public decoratedNoted(): void {
     const tree = this.classValues.values.types.program.tree;
 
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walkedClasses.slice()) {
-      const decl = tree.classOf(id);
+    for (const walked of this.classValues.classValuesContext.walkedClasses.slice()) {
+      const decl = tree.classOf(walked.id);
       if (this.classValues.values.types.decoratorRules.isDecoratedClass(decl)) {
-        this.classValues.classNames.classNoted(decl, module);
+        this.classValues.classNames.classNoted(decl, walked.module);
       }
     }
   }
@@ -31,11 +28,8 @@ export class ClassDecorators {
   public replacedNoted(): void {
     const tree = this.classValues.values.types.program.tree;
 
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walked.slice()) {
-      const expr = tree.exprOf(id);
+    for (const one of this.classValues.classValuesContext.walked.slice()) {
+      const expr = tree.exprOf(one.id);
       if (expr.kind != ExprKind.Assign) {
         continue;
       }
@@ -50,7 +44,7 @@ export class ClassDecorators {
       );
       if (holder != undefined && this.methodPattern(holder) != undefined) {
         this.classValues.classErrors.report(
-          module,
+          one.module,
           expr.loc,
           Code.ClassDecoratorReplaces,
           {},
@@ -60,11 +54,8 @@ export class ClassDecorators {
   }
 
   public decoratorsWritten(): void {
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walkedClasses.slice()) {
-      this.classDecorated(id, module);
+    for (const walked of this.classValues.classValuesContext.walkedClasses.slice()) {
+      this.classDecorated(walked.id, walked.module);
     }
   }
 
@@ -144,20 +135,20 @@ export class ClassDecorators {
       methodLoc = target.method.loc;
     }
 
-    for (const { decorator, param } of run.uses) {
+    for (const used of run.uses) {
       const given = [`${one.written}${kClassMark}`];
 
-      if (target.place != DecoratorPlace.Class || param >= 0) {
+      if (target.place != DecoratorPlace.Class || used.param >= 0) {
         given.push(name);
       }
-      if (param >= 0) {
-        given.push(`${param}`);
+      if (used.param >= 0) {
+        given.push(`${used.param}`);
       }
 
       uses.push({
-        exprId: decorator.exprId,
-        loc: decorator.loc,
-        methodLoc: param >= 0 ? -1 : methodLoc,
+        exprId: used.decorator.exprId,
+        loc: used.decorator.loc,
+        methodLoc: used.param >= 0 ? -1 : methodLoc,
         given,
       });
     }
@@ -166,14 +157,18 @@ export class ClassDecorators {
   }
 
   private useFilled(use: DecoratorUse, one: ValueClass): DecoratorUse {
-    const { exprId, loc, methodLoc } = use;
     const given = use.given.slice();
     const type = this.classValues.decoratorTexts.decoratorShape(
-      exprId,
+      use.exprId,
       one.module,
     );
     if (type == undefined || type.kind != TypeKind.Function) {
-      return { exprId, loc, methodLoc, given };
+      return {
+        exprId: use.exprId,
+        loc: use.loc,
+        methodLoc: use.methodLoc,
+        given,
+      };
     }
 
     const result = this.classValues.values.types.store.returnTypeOf(type);
@@ -184,33 +179,38 @@ export class ClassDecorators {
     if (!isPlain) {
       this.classValues.classErrors.report(
         one.module,
-        loc,
+        use.loc,
         Code.ClassDecoratorReplaces,
         {},
       );
     }
-    if (methodLoc >= 0 && third != undefined) {
+    if (use.methodLoc >= 0 && third != undefined) {
       const text = this.classValues.decoratorTexts.descriptorText(
         one,
-        methodLoc,
+        use.methodLoc,
       );
       const pattern = this.methodPattern(third);
       const shape = this.classValues.decoratorTexts.methodShape(
         one.module,
-        methodLoc,
+        use.methodLoc,
       );
 
       given.push(text);
 
       if (pattern != undefined && shape != undefined) {
-        this.typesGiven(exprId, one.module, pattern, shape.result);
+        this.typesGiven(use.exprId, one.module, pattern, shape.result);
       }
     }
     if (!this.classValues.values.types.store.hasRest(type)) {
       given.length = Math.min(given.length, wanted.length);
     }
 
-    return { exprId, loc, methodLoc, given };
+    return {
+      exprId: use.exprId,
+      loc: use.loc,
+      methodLoc: use.methodLoc,
+      given,
+    };
   }
 
   private methodPattern(type: Type): Type | undefined {

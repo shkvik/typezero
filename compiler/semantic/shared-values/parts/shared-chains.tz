@@ -34,20 +34,19 @@ export class SharedChains {
   private maybeWritten(maybe: Read<SharedMaybe>): boolean {
     const tree = this.sharedValues.values.types.program.tree;
 
-    const { module } = maybe;
     const chain = tree.exprOf(maybe.chain);
     const object = tree.exprOf(maybe.object);
-    const span = this.sharedValues.sharedSpans.placeSpan(object, module);
+    const span = this.sharedValues.sharedSpans.placeSpan(object, maybe.module);
     if (chain.kind != ExprKind.OptionalChain || span == undefined) {
       return false;
     }
 
-    const last = this.chainLast(tree.exprOf(chain.chainId), module);
-    const end = this.sharedValues.sharedSpans.token(module, last)?.end;
-    const link = this.sharedValues.sharedSpans.tokenAt(module, span.end);
+    const last = this.chainLast(tree.exprOf(chain.chainId), maybe.module);
+    const end = this.sharedValues.sharedSpans.token(maybe.module, last)?.end;
+    const link = this.sharedValues.sharedSpans.tokenAt(maybe.module, span.end);
     const dot = this.sharedValues.sharedSpans.token(
-      module,
-      this.sharedValues.sharedSpans.placeLast(object, module) + 1,
+      maybe.module,
+      this.sharedValues.sharedSpans.placeLast(object, maybe.module) + 1,
     );
     if (last < 0 || link < 0 || end == undefined || dot == undefined) {
       return false;
@@ -57,18 +56,18 @@ export class SharedChains {
     }
 
     const place = this.sharedValues.sharedSpans.sliceOf(
-      module,
+      maybe.module,
       span.start,
       span.end,
     );
     const isIndex =
       this.sharedValues.sharedSpans.kindAt(
-        module,
-        this.sharedValues.sharedSpans.placeLast(object, module) + 2,
+        maybe.module,
+        this.sharedValues.sharedSpans.placeLast(object, maybe.module) + 2,
       ) == TokenKind.LBracket;
 
     this.sharedValues.sharedValuesContext.moduleTexts.edited(
-      module,
+      maybe.module,
       dot.start,
       dot.end,
       isIndex ? "" : ".",
@@ -84,19 +83,18 @@ export class SharedChains {
     end: int,
     last: int,
   ): boolean {
-    const { module, chain } = maybe;
     const first = InsertionRank.Started;
     const test = `${place} != undefined`;
-    if (!this.sharedValues.values.types.shared.isStatement(chain)) {
+    if (!this.sharedValues.values.types.shared.isStatement(maybe.chain)) {
       this.sharedValues.sharedTexts.inserted(
-        module,
+        maybe.module,
         start,
         first,
         -end - 1,
         `(${test} ? `,
       );
       this.sharedValues.sharedTexts.inserted(
-        module,
+        maybe.module,
         end,
         InsertionRank.Closed,
         0,
@@ -107,24 +105,24 @@ export class SharedChains {
     }
 
     this.sharedValues.sharedTexts.inserted(
-      module,
+      maybe.module,
       start,
       first,
       -end - 1,
       `if (${test}) { `,
     );
 
-    const next = this.sharedValues.sharedSpans.token(module, last + 1);
+    const next = this.sharedValues.sharedSpans.token(maybe.module, last + 1);
     if (next != undefined && next.kind == TokenKind.Semi) {
       this.sharedValues.sharedValuesContext.moduleTexts.edited(
-        module,
+        maybe.module,
         next.start,
         next.end,
         "; }",
       );
     } else {
       this.sharedValues.sharedTexts.inserted(
-        module,
+        maybe.module,
         end,
         InsertionRank.Closed,
         0,

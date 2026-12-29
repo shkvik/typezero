@@ -16,22 +16,20 @@ import {
 import { ActsInlinerComposition } from "../acts-inliner-composition.tz";
 
 export class BodyInliner {
-  private readonly partFits: Set<int>;
-  private readonly fits: Map<int, int[]>;
+  private readonly fits: Map<int, ActsFit>;
 
   constructor(
     private readonly actsInlinerComposition: ActsInlinerComposition,
     fits: Read<ActsFit[]>,
   ) {
-    this.partFits = new Set<int>();
-    this.fits = new Map<int, int[]>();
+    this.fits = new Map<int, ActsFit>();
 
     for (const fit of fits) {
-      this.fits.set(fit.type, fit.targets.slice());
-
-      if (!fit.isWhole) {
-        this.partFits.add(fit.type);
-      }
+      this.fits.set(fit.type, {
+        type: fit.type,
+        isWhole: fit.isWhole,
+        targets: fit.targets.slice(),
+      });
     }
   }
 
@@ -255,7 +253,7 @@ export class BodyInliner {
 
       return false;
     }
-    if (value.isKept && this.partFits.has(call.second)) {
+    if (value.isKept && this.fits.get(call.second)?.isWhole == false) {
       this.actsInlinerComposition.pieceInliner.gap(
         "a kept function takes a function that is only lent",
       );
@@ -269,7 +267,7 @@ export class BodyInliner {
         targets.push({ code: site.code, slots: site.slots.slice() });
       }
     }
-    for (const code of this.fits.get(call.second) ?? []) {
+    for (const code of this.fits.get(call.second)?.targets ?? []) {
       const isKnown = targets.some((target) => target.code == code);
       if (value.isKept && !isKnown) {
         targets.push({ code, slots: [] });

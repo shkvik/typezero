@@ -1,36 +1,16 @@
-import {
-  IteratorShape,
-  ObjectField,
-  OperationShape,
-  Type,
-  TypeKind,
-} from "../types/type.types.tz";
+import { Type, TypeKind, TypeRow } from "../types/type.types.tz";
 
 export class TypeStoreContext {
-  readonly all: Type[];
+  readonly rows: TypeRow[];
   readonly errorPlain: Type;
   readonly byKey: Map<string, Type>;
-  readonly argTable: Map<int, Type[]>;
-  readonly itemTable: Map<int, Type[]>;
-  readonly partTable: Map<int, Type[]>;
   readonly plains: Map<TypeKind, Type>;
-  readonly textTable: Map<int, string[]>;
-  readonly fieldTable: Map<int, ObjectField[]>;
-  readonly iteratorTable: Map<int, IteratorShape>;
-  readonly operationTable: Map<int, OperationShape>;
 
   constructor() {
     this.errorPlain = { id: 1, kind: TypeKind.Error };
-    this.all = [this.errorPlain, this.errorPlain];
+    this.rows = [{ type: this.errorPlain }, { type: this.errorPlain }];
     this.byKey = new Map<string, Type>();
-    this.argTable = new Map<int, Type[]>();
-    this.itemTable = new Map<int, Type[]>();
-    this.partTable = new Map<int, Type[]>();
     this.plains = new Map<TypeKind, Type>();
-    this.textTable = new Map<int, string[]>();
-    this.fieldTable = new Map<int, ObjectField[]>();
-    this.iteratorTable = new Map<int, IteratorShape>();
-    this.operationTable = new Map<int, OperationShape>();
 
     this.plains.set(TypeKind.Error, this.errorPlain);
   }

@@ -38,7 +38,7 @@ export class TypeStoreComposition {
     this.unionStore = new UnionStore(this);
     this.holderStore = new HolderStore(this);
     this.objectStore = new ObjectStore(this);
-    this.parentStore = new ParentStore();
+    this.parentStore = new ParentStore(this);
     this.functionStore = new FunctionStore(this);
     this.operationStore = new OperationStore(this);
 

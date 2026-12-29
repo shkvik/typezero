@@ -93,17 +93,10 @@ export class ClassTexts {
   public readonly valuesText(entry: string): ExpandedText {
     const lines: string[] = [kClassText];
 
-    for (const {
-      number,
-      name,
-      written,
-    } of this.classValues.classValuesContext.classes.values()) {
-      const parent =
-        this.classValues.classValuesContext.parents.get(number) ?? "";
-
+    for (const one of this.classValues.classValuesContext.classes.values()) {
       lines.push(
-        `export const ${written}${kClassMark} = ` +
-          `new ${kClassName}(${number}, "${name}", "${parent}");`,
+        `export const ${one.written}${kClassMark} = ` +
+          `new ${kClassName}(${one.number}, "${one.name}", "${one.parent}");`,
       );
     }
 
@@ -206,10 +199,8 @@ export class ClassTexts {
       return names;
     }
 
-    for (const {
-      written,
-    } of this.classValues.classValuesContext.classes.values()) {
-      names.push(`${written}${kClassMark}`);
+    for (const one of this.classValues.classValuesContext.classes.values()) {
+      names.push(`${one.written}${kClassMark}`);
     }
 
     return names;
@@ -241,12 +232,9 @@ export class ClassTexts {
   public readonly namesGiven(made: ExpandedText[]): void {
     const names: Renaming[] = [{ from: kClassName, to: kConstructorName }];
 
-    for (const {
-      name,
-      written,
-    } of this.classValues.classValuesContext.classes.values()) {
-      names.push({ from: `${written}${kClassMark}`, to: name });
-      names.push({ from: written, to: name });
+    for (const one of this.classValues.classValuesContext.classes.values()) {
+      names.push({ from: `${one.written}${kClassMark}`, to: one.name });
+      names.push({ from: one.written, to: one.name });
     }
 
     for (const name of this.classValues.classValuesContext.stores.values()) {

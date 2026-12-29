@@ -238,11 +238,10 @@ export class UnionCallLowering {
 
     const all = [kPointerType].concat(params);
     const callee = this.lowering.ir.declare(one.target.name, result, all);
-    const { type, tz } = self;
-    const receiver = frame.made.phi(type, [self.value], [from]);
-    const own: IrValue = { type, value: receiver, tz };
+    const receiver = frame.made.phi(self.type, [self.value], [from]);
+    const own: IrValue = { type: self.type, value: receiver, tz: self.tz };
 
-    this.lowering.ledgerLowering.guestNoted(receiver, tz, one.owner);
+    this.lowering.ledgerLowering.guestNoted(receiver, self.tz, one.owner);
 
     const made = this.lowering.classLowering.virtualCall(
       frame,

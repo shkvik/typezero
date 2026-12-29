@@ -24,11 +24,11 @@ export function errorMovedBack(
     return error;
   }
 
-  const { word, other, first, second } = error.details;
+  const details = error.details;
   let code = error.code;
 
-  if (code == Code.OwnGiveGlobal && word != undefined) {
-    const isPooled = word.includes(kPoolPart);
+  if (code == Code.OwnGiveGlobal && details.word != undefined) {
+    const isPooled = details.word.includes(kPoolPart);
     if (isPooled) {
       code = Code.SharedGiven;
     }
@@ -39,10 +39,10 @@ export function errorMovedBack(
     loc: edits.originalOf(error.loc),
     details: {
       ...error.details,
-      word: writtenName(word, edits, error.loc),
-      other: writtenName(other, edits, error.loc),
-      first: writtenName(first, edits, error.loc),
-      second: writtenName(second, edits, error.loc),
+      word: writtenName(details.word, edits, error.loc),
+      other: writtenName(details.other, edits, error.loc),
+      first: writtenName(details.first, edits, error.loc),
+      second: writtenName(details.second, edits, error.loc),
     },
   };
 }

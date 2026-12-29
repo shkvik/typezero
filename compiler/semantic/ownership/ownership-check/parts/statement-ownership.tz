@@ -198,7 +198,7 @@ export class StatementOwnership {
     if (
       this.ownershipCheck.variableOwnership.holdingOf(key) == Holding.Borrow
     ) {
-      this.ownershipCheck.ownershipCheckContext.borrowDecls.add(
+      this.ownershipCheck.ownershipCheckContext.notes.borrows.add(
         `${this.ownershipCheck.ownershipCheckContext.module} ${loc}`,
       );
     }

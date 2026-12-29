@@ -40,17 +40,27 @@ export class OwnDropLowering {
       return value;
     }
 
-    const { type, tz } = value;
-    const pointer = frame.made.slot(type, "kept");
+    const pointer = frame.made.slot(value.type, "kept");
     const flag = this.lowering.functionLowering.dropFlag(
       frame,
       ownedFlag != undefined,
     );
-    const keeper = this.lowering.textKeeperLowering.keeperOf(frame, type, flag);
+    const keeper = this.lowering.textKeeperLowering.keeperOf(
+      frame,
+      value.type,
+      flag,
+    );
     const owner = frame.id;
-    const place: Place = { pointer, type, tz, owner, flag, keeper };
+    const place: Place = {
+      pointer,
+      type: value.type,
+      tz: value.tz,
+      owner,
+      flag,
+      keeper,
+    };
 
-    this.lowering.actHolderLowering.emptyStarted(frame, type, pointer);
+    this.lowering.actHolderLowering.emptyStarted(frame, value.type, pointer);
     this.lowering.memoryLowering.placeReleased(frame, place);
 
     if (frame.scopes.length == 0) {
@@ -68,7 +78,12 @@ export class OwnDropLowering {
         ownedFlag,
       );
 
-      return { type, value: value.value, tz, owned: false };
+      return {
+        type: value.type,
+        value: value.value,
+        tz: value.tz,
+        owned: false,
+      };
     }
 
     frame.made.store(value.value, pointer);
@@ -77,7 +92,7 @@ export class OwnDropLowering {
       frame.made.store(ownedFlag, flag);
     }
 
-    return { type, value: value.value, tz, owned: false };
+    return { type: value.type, value: value.value, tz: value.tz, owned: false };
   }
 
   public isCheckedDrop(value: Read<IrValue>): boolean {
@@ -107,11 +122,14 @@ export class OwnDropLowering {
     place: Read<Place>,
     loaded: Read<IrValue>,
   ): IrValue {
-    const { type, value, tz } = loaded;
-
     this.lowering.actHolderLowering.emptied(frame, place.type, place.pointer);
 
-    return { type, value, tz, owned: true };
+    return {
+      type: loaded.type,
+      value: loaded.value,
+      tz: loaded.tz,
+      owned: true,
+    };
   }
 
   public copiedPart(

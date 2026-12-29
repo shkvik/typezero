@@ -196,12 +196,11 @@ export class ForeignGuests {
           continue;
         }
 
-        const { path } = inside;
         const at = this.guestPlace(slot.home, slot.name);
 
-        this.foreignFields.foreignSources.fieldOpened(id, path);
+        this.foreignFields.foreignSources.fieldOpened(id, inside.path);
         shown.push(
-          `${kGuestShown}(${item}, ${at}, "${slot.name}", ${text}${path});`,
+          `${kGuestShown}(${item}, ${at}, "${slot.name}", ${text}${inside.path});`,
         );
       }
 

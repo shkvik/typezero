@@ -251,19 +251,21 @@ export class ClassFills {
   }
 
   private partRead(field: FillField, owner: string): string[] {
-    const { name, reader } = field;
-    const key = JSON.stringify(name);
+    const key = JSON.stringify(field.name);
     const wanted = JSON.stringify(
       this.classValues.values.types.typeText.typeText(field.type),
     );
-    const lines = [`  const ${name}$given = takenFrom(values, ${key});`, ""];
-    let call = reader;
+    const lines = [
+      `  const ${field.name}$given = takenFrom(values, ${key});`,
+      "",
+    ];
+    let call = field.reader;
 
     if (field.isOpen) {
       call = this.maybeReader(field);
     } else {
       lines.push(
-        `  if (${name}$given == undefined) {`,
+        `  if (${field.name}$given == undefined) {`,
         `    return err(missingField$("${owner}", ${key}, ${wanted}));`,
         "  }",
         "",
@@ -271,10 +273,10 @@ export class ClassFills {
     }
 
     return lines.concat([
-      `  const ${name}$read = ${call}(${name}$given, "${owner}", ${key});`,
+      `  const ${field.name}$read = ${call}(${field.name}$given, "${owner}", ${key});`,
       "",
-      `  if (${name}$read.isErr()) {`,
-      `    return err(${name}$read.error);`,
+      `  if (${field.name}$read.isErr()) {`,
+      `    return err(${field.name}$read.error);`,
       "  }",
       "",
     ]);

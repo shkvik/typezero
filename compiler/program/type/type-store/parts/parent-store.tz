@@ -1,36 +1,36 @@
 import { Type } from "../../types/type.types.tz";
+import { TypeStoreComposition } from "../type-store-composition.tz";
 
 export class ParentStore {
-  private readonly constraints: Map<int, Type>;
-  private readonly parents: Map<int, readonly Type[]>;
-
-  constructor() {
-    this.constraints = new Map<int, Type>();
-    this.parents = new Map<int, readonly Type[]>();
-  }
+  constructor(private readonly typeStoreComposition: TypeStoreComposition) {}
 
   public inherit(instance: Type, parents: Own<Type[]>): void {
-    this.parents.set(instance.id, parents);
+    const row = this.typeStoreComposition.typeStoreContext.rows[instance.id];
+    if (row != undefined) {
+      row.parents = parents;
+    }
   }
 
   public readonly hasParents(instance: Type): boolean {
-    return this.parents.has(instance.id);
+    const row = this.typeStoreComposition.typeTable.rowOf(instance);
+
+    return row?.parents != undefined;
   }
 
   public readonly parentsOf(instance: Type): Type[] {
-    const known = this.parents.get(instance.id);
-    if (known == undefined) {
-      return [];
-    }
+    const row = this.typeStoreComposition.typeTable.rowOf(instance);
 
-    return known.slice();
+    return row?.parents?.slice() ?? [];
   }
 
   public constrain(parameter: Type, constraint: Type): void {
-    this.constraints.set(parameter.id, constraint);
+    const row = this.typeStoreComposition.typeStoreContext.rows[parameter.id];
+    if (row != undefined) {
+      row.constraint = constraint;
+    }
   }
 
   public readonly constraintOf(parameter: Type): Type | undefined {
-    return this.constraints.get(parameter.id);
+    return this.typeStoreComposition.typeTable.rowOf(parameter)?.constraint;
   }
 }

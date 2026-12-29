@@ -77,10 +77,12 @@ export class ClassThunks {
   }
 
   public classUsed(one: ValueClass): string {
-    const { module, name } = one;
-    const written = `${name}${kNameJoin}${module}`;
+    const written = `${one.name}${kNameJoin}${one.module}`;
 
-    this.classValues.classValuesContext.links.homeNoted({ module, name });
+    this.classValues.classValuesContext.links.homeNoted({
+      module: one.module,
+      name: one.name,
+    });
 
     return written;
   }
@@ -244,10 +246,11 @@ export class ClassThunks {
       return "";
     }
 
-    const { module, name } = type;
+    this.classValues.classValuesContext.links.homeNoted({
+      module: type.module,
+      name: type.name,
+    });
 
-    this.classValues.classValuesContext.links.homeNoted({ module, name });
-
-    return `${name}${kNameJoin}${module}`;
+    return `${type.name}${kNameJoin}${type.module}`;
   }
 }

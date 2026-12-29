@@ -42,7 +42,7 @@ export class PlainStore {
 
     this.typeStoreComposition.typeStoreContext.plains.set(kind, made);
 
-    return this.typeStoreComposition.typeTable.recorded(made);
+    return this.typeStoreComposition.typeTable.recorded({ type: made });
   }
 
   public madeInteger(bits: int, unsigned: boolean): Type {
@@ -60,7 +60,7 @@ export class PlainStore {
       wraps: false,
     };
 
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, { type: made });
   }
 
   public literal(literal: LiteralKind, text: string): Type {
@@ -78,7 +78,7 @@ export class PlainStore {
       text,
     };
 
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, { type: made });
   }
 
   public typeParameter(module: int, loc: int, name: string): Type {
@@ -91,7 +91,7 @@ export class PlainStore {
     const id = this.typeStoreComposition.typeTable.nextId();
     const made: Type = { id, kind: TypeKind.TypeParameter, module, loc, name };
 
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, { type: made });
   }
 
   private readonly literalWord(literal: LiteralKind): string {

@@ -5,7 +5,7 @@ import {
   kPointerType,
   kHolderLayoutFlag,
 } from "../const/lowering.const.tz";
-import { LayoutField, LayoutShape } from "../types/lowering.types.tz";
+import { LayoutFacts } from "../types/lowering.types.tz";
 import { StmtKind } from "../../../program/ast/types/ast.types.statements.tz";
 import {
   kPoolsFile,
@@ -21,12 +21,11 @@ export class LayoutDescriptorLowering {
   }
 
   public layoutDescriptor(
-    shape: Read<LayoutShape>,
-    drop: LLVMValue,
-    placed: Read<LayoutField[]>,
     classId: int,
-    methods: Read<LLVMValue[]>,
+    drop: LLVMValue,
+    facts: Read<LayoutFacts>,
   ): LLVMValue {
+    const shape = facts.shape;
     const entries: LLVMValue[] = [];
     const name = shape.name;
     const title = this.layoutTitle(name);
@@ -36,7 +35,7 @@ export class LayoutDescriptorLowering {
         continue;
       }
 
-      const spot = placed.find((one) => one.name == field.name);
+      const spot = facts.fields.find((one) => one.name == field.name);
       const type =
         this.lowering.descriptorLowering.descriptor(field.type) ??
         this.lowering.ir.zero(kPointerType);
@@ -79,13 +78,11 @@ export class LayoutDescriptorLowering {
       ),
       this.lowering.ir.integer(kFlagType, `${classId}`),
     ]);
-    const slots = this.lowering.ir.constArray(kPointerType, methods);
-    const mark =
-      this.lowering.loweringContext.layoutMarks.get(classId) ??
-      this.lowering.ir.zero(kPointerType);
-    const descriptor = this.lowering.ir.constStruct([head, mark, slots]);
+    const methods = this.lowering.ir.constArray(kPointerType, facts.slots);
+    const mark = facts.mark ?? this.lowering.ir.zero(kPointerType);
+    const descriptor = this.lowering.ir.constStruct([head, mark, methods]);
     const globalName = this.lowering.ir.uniqueName(`tz.layout.${title}.`);
-    const globalType = `{ ${kLayoutHead}, ptr, [${methods.length} x ptr] }`;
+    const globalType = `{ ${kLayoutHead}, ptr, [${facts.slots.length} x ptr] }`;
 
     return this.lowering.ir.global(globalName, globalType, descriptor, true);
   }

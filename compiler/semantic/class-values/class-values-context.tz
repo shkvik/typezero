@@ -19,7 +19,6 @@ export class ClassValuesContext {
   readonly filled: Map<int, int>;
   readonly methods: WalkedExpr[];
   readonly moduleTexts: ModuleTexts;
-  readonly parents: Map<int, string>;
   readonly stores: Map<string, string>;
   readonly walkedClasses: WalkedExpr[];
   readonly calls: Map<string, MadeCall>;
@@ -43,7 +42,6 @@ export class ClassValuesContext {
     this.filled = new Map<int, int>();
     this.methods = [];
     this.moduleTexts = new ModuleTexts();
-    this.parents = new Map<int, string>();
     this.stores = new Map<string, string>();
     this.walkedClasses = [];
     this.calls = new Map<string, MadeCall>();

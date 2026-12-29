@@ -515,6 +515,26 @@ export type ConstantPlace = {
   readonly isReadOnly: boolean;
 };
 
+export type OwnershipNotes = {
+  readonly moves: Set<int>;
+  readonly borrows: Set<string>;
+  readonly closures: Set<int>;
+  readonly changed: Set<string>;
+  readonly replaced: Set<string>;
+  readonly kept: Set<int>;
+  readonly held: Set<int>;
+};
+
+export type DeclaredPlace = {
+  readonly at: int;
+  readonly place: ConstantPlace;
+};
+
+export type MethodCodes = {
+  readonly ids: int[];
+  readonly overrides: int[];
+};
+
 export type LookRoot = {
   readonly key: int;
   readonly name: string;

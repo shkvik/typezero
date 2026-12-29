@@ -567,9 +567,12 @@ export class TypeSubstitution {
       return this.ownInstanceWith(instance, found, args);
     }
     if (found != undefined && found.kind == StmtKind.Handle) {
-      const { module, loc, name } = instance;
-
-      return this.typeSystem.store.instanceOf(module, loc, name, args.slice());
+      return this.typeSystem.store.instanceOf(
+        instance.module,
+        instance.loc,
+        instance.name,
+        args.slice(),
+      );
     }
     if (declared == undefined || declared.loc != instance.loc) {
       return this.typeSystem.store.plain(TypeKind.Error);

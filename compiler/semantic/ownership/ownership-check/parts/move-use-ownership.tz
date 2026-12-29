@@ -6,7 +6,7 @@ export class MoveUseOwnership {
   constructor(private readonly ownershipCheck: OwnershipCheck) {}
 
   public noteMoveUse(id: int): void {
-    this.ownershipCheck.ownershipCheckContext.moveUses.add(id);
+    this.ownershipCheck.ownershipCheckContext.notes.moves.add(id);
     this.ownershipCheck.ownershipCheckContext.moveOrder.push(id);
   }
 
@@ -19,7 +19,7 @@ export class MoveUseOwnership {
     if (
       nameId != undefined &&
       isWhole &&
-      this.ownershipCheck.ownershipCheckContext.moveUses.has(expr.id)
+      this.ownershipCheck.ownershipCheckContext.notes.moves.has(expr.id)
     ) {
       this.noteMoveUse(nameId);
     }
@@ -29,7 +29,7 @@ export class MoveUseOwnership {
     while (this.ownershipCheck.ownershipCheckContext.moveOrder.length > known) {
       const id = this.ownershipCheck.ownershipCheckContext.moveOrder.pop();
       if (id != undefined) {
-        this.ownershipCheck.ownershipCheckContext.moveUses.delete(id);
+        this.ownershipCheck.ownershipCheckContext.notes.moves.delete(id);
       }
     }
   }

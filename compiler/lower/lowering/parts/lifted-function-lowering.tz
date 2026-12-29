@@ -105,11 +105,10 @@ export class LiftedFunctionLowering {
     const calls = new Map<int, int[]>();
     const found = new Set<int>();
 
-    for (const {
-      loc,
-      fn,
-    } of this.lowering.values.declaredFunctionTypes.constFunctions(module)) {
-      calls.set(loc, this.mentionedIn(module, fn));
+    for (const one of this.lowering.values.declaredFunctionTypes.constFunctions(
+      module,
+    )) {
+      calls.set(one.loc, this.mentionedIn(module, one.fn));
     }
 
     const next: int[] = [];
@@ -179,10 +178,17 @@ export class LiftedFunctionLowering {
         this.lowering.selfCallLowering.nameKeyOf(frame, expr),
       );
       if (lifted != undefined) {
-        for (const { key, field, place, isShared } of lifted.captures) {
-          if (!seen.has(key)) {
-            seen.add(key);
-            captures.push({ key, field, place, isShared, index: 0, part: 0 });
+        for (const one of lifted.captures) {
+          if (!seen.has(one.key)) {
+            seen.add(one.key);
+            captures.push({
+              key: one.key,
+              field: one.field,
+              place: one.place,
+              isShared: one.isShared,
+              index: 0,
+              part: 0,
+            });
           }
         }
 
@@ -199,19 +205,26 @@ export class LiftedFunctionLowering {
         continue;
       }
 
-      const { key, field, place } = capture;
-      const isShared = key != kThisName && this.isScalar(place.tz);
+      const isShared =
+        capture.key != kThisName && this.isScalar(capture.place.tz);
       const isKept =
-        place.view != undefined ||
-        this.lowering.recordPlaceLowering.isMovedRecord(place.tz);
+        capture.place.view != undefined ||
+        this.lowering.recordPlaceLowering.isMovedRecord(capture.place.tz);
       if (
         isKept ||
-        (this.lowering.loweringContext.letKeys.has(key) && !isShared)
+        (this.lowering.loweringContext.letKeys.has(capture.key) && !isShared)
       ) {
         return undefined;
       }
 
-      captures.push({ key, field, place, isShared, index: 0, part: 0 });
+      captures.push({
+        key: capture.key,
+        field: capture.field,
+        place: capture.place,
+        isShared,
+        index: 0,
+        part: 0,
+      });
     }
 
     return captures;
@@ -270,12 +283,7 @@ export class LiftedFunctionLowering {
       captures: kept,
       struct: "",
       isLifted: true,
-      bindingKeys: this.bindingKeys(),
-      bindingTypes: this.bindingTypes(),
-      instanceModule: this.lowering.loweringContext.instanceModule,
-      instanceStart: this.lowering.loweringContext.instanceStart,
-      instanceEnd: this.lowering.loweringContext.instanceEnd,
-      instanceSuffix: this.lowering.loweringContext.instanceSuffix,
+      instance: this.lowering.genericLowering.instanceNow(),
     });
   }
 
@@ -308,13 +316,12 @@ export class LiftedFunctionLowering {
   public liftedBody(pending: Read<PendingClosure>): void {
     const tree = this.lowering.values.types.program.tree;
 
-    const { module, fn, shape } = pending;
-    const body = tree.blockAt(fn.bodyId);
-    const result = this.lowering.typeLowering.irType(shape.result);
+    const body = tree.blockAt(pending.fn.bodyId);
+    const result = this.lowering.typeLowering.irType(pending.shape.result);
     const params = this.lowering.functionLowering.parameterTypes(
-      module,
-      fn,
-      shape,
+      pending.module,
+      pending.fn,
+      pending.shape,
     );
     if (body == undefined || result == undefined || params == undefined) {
       return;
@@ -332,27 +339,32 @@ export class LiftedFunctionLowering {
       const capture = pending.captures[index];
       if (capture != undefined && capture.key == kThisName) {
         const pointer = made.slot(kPointerType, "this");
-        const { type, tz } = capture.place;
+        const place = capture.place;
 
         made.store(made.param(params.length + index), pointer);
-        self = { pointer, type, tz, owner: -1 };
+        self = { pointer, type: place.type, tz: place.tz, owner: -1 };
       }
     }
 
     const inner: Frame = {
       made,
       id,
-      module,
+      module: pending.module,
       body: {
         kind: BodyKind.Function,
-        result: shape.result,
+        result: pending.shape.result,
         isClosure: true,
-        isLending: this.lowering.closureLowering.isLendingGive(shape.give),
+        isLending: this.lowering.closureLowering.isLendingGive(
+          pending.shape.give,
+        ),
       },
       loops: [],
       scopes: [],
       self,
-      place: this.lowering.functionTitleLowering.functionTitle(module, fn),
+      place: this.lowering.functionTitleLowering.functionTitle(
+        pending.module,
+        pending.fn,
+      ),
       isLifted: true,
     };
 
@@ -365,14 +377,19 @@ export class LiftedFunctionLowering {
       }
     }
 
-    this.lowering.functionLowering.parametersStored(inner, fn, shape, params);
+    this.lowering.functionLowering.parametersStored(
+      inner,
+      pending.fn,
+      pending.shape,
+      params,
+    );
     this.lowering.statementLowering.statements(
       inner,
       tree.stmtsOf(body.bodyList),
     );
     this.lowering.memoryLowering.closeScope(inner);
-    this.lowering.functionLowering.enumEnded(inner, fn);
-    this.lowering.functionLowering.finished(made, result, shape.result);
+    this.lowering.functionLowering.enumEnded(inner, pending.fn);
+    this.lowering.functionLowering.finished(made, result, pending.shape.result);
   }
 
   private liftedPlaced(
@@ -380,21 +397,37 @@ export class LiftedFunctionLowering {
     capture: Read<ClosureCapture>,
     given: LLVMValue,
   ): void {
-    const { type, tz } = capture.place;
+    const captured = capture.place;
     const owner = frame.id;
 
     if (capture.isShared) {
-      const shared: Place = { pointer: given, type, tz, owner };
+      const shared: Place = {
+        pointer: given,
+        type: captured.type,
+        tz: captured.tz,
+        owner,
+      };
 
       this.lowering.loweringContext.places.set(capture.key, shared);
 
       return;
     }
 
-    const pointer = frame.made.slot(type, "captured");
+    const pointer = frame.made.slot(captured.type, "captured");
     const flag = this.lowering.functionLowering.dropFlag(frame, true);
-    const keeper = this.lowering.textKeeperLowering.keeperOf(frame, type, flag);
-    const place: Place = { pointer, type, tz, owner, flag, keeper };
+    const keeper = this.lowering.textKeeperLowering.keeperOf(
+      frame,
+      captured.type,
+      flag,
+    );
+    const place: Place = {
+      pointer,
+      type: captured.type,
+      tz: captured.tz,
+      owner,
+      flag,
+      keeper,
+    };
 
     frame.made.store(given, pointer);
     this.lowering.loweringContext.places.set(capture.key, place);
@@ -402,11 +435,10 @@ export class LiftedFunctionLowering {
   }
 
   private liftedSigned(made: LLVMValue, pending: Read<PendingClosure>): void {
-    const { module, fn, shape } = pending;
     const signature = this.lowering.ledgerLowering.signatureMade(
-      module,
-      fn,
-      shape,
+      pending.module,
+      pending.fn,
+      pending.shape,
       LedgerSelf.Closure,
     );
     const params: LedgerParam[] = signature.params.slice();
@@ -522,25 +554,5 @@ export class LiftedFunctionLowering {
     }
 
     return frame.made.load(place.type, place.pointer);
-  }
-
-  public bindingKeys(): int[] {
-    const keys: int[] = [];
-
-    for (const key of this.lowering.loweringContext.binding.keys()) {
-      keys.push(key);
-    }
-
-    return keys;
-  }
-
-  public bindingTypes(): Type[] {
-    const types: Type[] = [];
-
-    for (const type of this.lowering.loweringContext.binding.values()) {
-      types.push(type);
-    }
-
-    return types;
   }
 }

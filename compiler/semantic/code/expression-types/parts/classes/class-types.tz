@@ -70,8 +70,7 @@ export class ClassTypes {
   }
 
   public methodFunction(decl: ClassDecl, fn: FunctionDecl, module: int): Type {
-    const part = this.expressionTypes.instanceTypes.partOf(decl, fn);
-    const home = this.expressionTypes.instanceTypes.partModule(part, module);
+    const home = this.expressionTypes.instanceTypes.methodHome(module, fn);
     const self = this.selfOf(decl, fn, module);
 
     const place = this.expressionTypes.types.classRules.methodPlace(fn);
@@ -112,11 +111,10 @@ export class ClassTypes {
       return this.expressionTypes.types.store.plain(TypeKind.Error);
     }
 
-    const part = this.expressionTypes.instanceTypes.partOf(decl, fn);
-    const home = this.expressionTypes.instanceTypes.partModule(part, module);
+    const part = this.expressionTypes.instanceTypes.partOf(decl, module, fn);
     const params = this.expressionTypes.types.typeSubstitution.parameterTypes(
-      home,
-      tree.typeParamsOf(part.typeParamsList),
+      part.module,
+      tree.typeParamsOf(part.decl.typeParamsList),
     );
 
     return this.expressionTypes.types.declaredResolver.classInstance(
@@ -208,7 +206,8 @@ export class ClassTypes {
     const chain = this.expressionTypes.types.typeQuestions.ancestorsOf(self);
 
     return chain.some(
-      (one) => one.kind == TypeKind.Instance && one.loc == owner.loc,
+      (one) =>
+        this.expressionTypes.instanceTypes.classDeclOf(one)?.id == owner.id,
     );
   }
 

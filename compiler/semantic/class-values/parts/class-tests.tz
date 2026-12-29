@@ -15,12 +15,9 @@ export class ClassTests {
   constructor(private readonly classValues: ClassValues) {}
 
   public testsWritten(): void {
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walked.slice()) {
-      this.instanceWritten(id, module);
-      this.wordWritten(id, module);
+    for (const one of this.classValues.classValuesContext.walked.slice()) {
+      this.instanceWritten(one.id, one.module);
+      this.wordWritten(one.id, one.module);
     }
   }
 

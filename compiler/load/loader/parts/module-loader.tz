@@ -32,12 +32,7 @@ export class ModuleLoader {
     const path =
       this.loaderComposition.loaderContext.opened[id]?.parsed.source.path;
 
-    return (
-      path != undefined &&
-      this.loaderComposition.loaderContext.lateKeys.has(
-        this.loaderComposition.fileLoader.keyOf(path),
-      )
-    );
+    return path != undefined && this.loaderComposition.fileLoader.isLate(path);
   }
 
   public visit(id: int): void {

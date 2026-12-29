@@ -30,6 +30,7 @@ import {
   kMostYields,
   kPointerType,
 } from "../const/lowering.const.tz";
+import { noInstance } from "../no-instance.tz";
 import { Lowering } from "../lowering.tz";
 
 export class GeneratorLowering {
@@ -142,9 +143,11 @@ export class GeneratorLowering {
   ): IrValue | undefined {
     const tree = this.lowering.values.types.program.tree;
 
-    const { module, fn, shape } = source;
-    const key = this.lowering.framePlaces.placeKey(module, fn.loc);
-    const body = tree.blockAt(fn.bodyId);
+    const key = this.lowering.framePlaces.placeKey(
+      source.module,
+      source.fn.loc,
+    );
+    const body = tree.blockAt(source.fn.bodyId);
     if (body == undefined) {
       return undefined;
     }
@@ -163,9 +166,9 @@ export class GeneratorLowering {
     const given = this.lowering.callLowering.passedArguments(
       frame,
       source.args,
-      shape,
+      source.shape,
       source.loc,
-      fn,
+      source.fn,
       kept,
       PassRule.Declared,
     );
@@ -177,11 +180,11 @@ export class GeneratorLowering {
     }
 
     const types = this.lowering.functionLowering.parameterTypes(
-      module,
-      fn,
-      shape,
+      source.module,
+      source.fn,
+      source.shape,
     );
-    const returns = this.generatorReturn(shape.result);
+    const returns = this.generatorReturn(source.shape.result);
     const type = this.lowering.expressionLowering.typeOrUndefined(returns);
     if (given == undefined || types == undefined || type == undefined) {
       this.lowering.memoryLowering.closeScope(frame);
@@ -198,7 +201,7 @@ export class GeneratorLowering {
     const outer = this.frameTaken(frame);
     const context: BindingContext = {
       binding: new Map<int, Type>(source.binding),
-      module,
+      module: source.module,
       start: body.loc,
       end: body.end ?? body.loc,
       suffix: source.suffix,
@@ -207,7 +210,7 @@ export class GeneratorLowering {
     const inner: Frame = {
       made: outer.made,
       id: outer.id,
-      module,
+      module: source.module,
       body: {
         kind: BodyKind.Inline,
         result: returns,
@@ -216,7 +219,7 @@ export class GeneratorLowering {
       loops: [],
       scopes: replace(outer.scopes, []),
       self,
-      place: fn.name,
+      place: source.fn.name,
       closure: outer.closure,
       given,
     };
@@ -226,11 +229,16 @@ export class GeneratorLowering {
       key,
       outer,
       consumer,
-      keys: this.keysIn(module, fn),
+      keys: this.keysIn(source.module, source.fn),
     });
     this.contexts.push(before);
     this.lowering.memoryLowering.openScope(inner);
-    this.lowering.functionLowering.parametersStored(inner, fn, shape, types);
+    this.lowering.functionLowering.parametersStored(
+      inner,
+      source.fn,
+      source.shape,
+      types,
+    );
     this.lowering.statementLowering.statements(
       inner,
       tree.stmtsOf(body.bodyList),
@@ -239,7 +247,7 @@ export class GeneratorLowering {
     this.lowering.memoryLowering.closeScope(inner);
 
     this.runs.pop();
-    this.contextSwapped(this.contexts.pop() ?? this.noContext());
+    this.contextSwapped(this.contexts.pop() ?? noInstance());
     this.runDepth -= 1;
 
     if (this.runDepth == 0) {
@@ -308,18 +316,28 @@ export class GeneratorLowering {
       return;
     }
 
-    const { type, tz } = value;
-    const pointer = frame.made.slot(type, "generator.kept");
+    const pointer = frame.made.slot(value.type, "generator.kept");
     const flag = this.lowering.functionLowering.dropFlag(
       frame,
       value.ownedFlag != undefined,
     );
-    const keeper = this.lowering.textKeeperLowering.keeperOf(frame, type, flag);
+    const keeper = this.lowering.textKeeperLowering.keeperOf(
+      frame,
+      value.type,
+      flag,
+    );
     const owner = frame.id;
-    const place: Place = { pointer, type, tz, owner, flag, keeper };
+    const place: Place = {
+      pointer,
+      type: value.type,
+      tz: value.tz,
+      owner,
+      flag,
+      keeper,
+    };
 
-    this.lowering.ledgerLowering.variableNoted(pointer, tz);
-    this.lowering.actHolderLowering.emptyStarted(frame, type, pointer);
+    this.lowering.ledgerLowering.variableNoted(pointer, value.tz);
+    this.lowering.actHolderLowering.emptyStarted(frame, value.type, pointer);
     this.lowering.memoryLowering.keepPlace(frame, place);
     this.lowering.variableLowering.flaggedInitialized(
       frame,
@@ -346,31 +364,15 @@ export class GeneratorLowering {
 
   private contextSwapped(next: Own<BindingContext>): BindingContext {
     const isPlain =
-      next.binding.size == 0 && this.lowering.loweringContext.binding.size == 0;
-    const before: BindingContext = {
-      binding: replace(this.lowering.loweringContext.binding, next.binding),
-      module: this.lowering.loweringContext.instanceModule,
-      start: this.lowering.loweringContext.instanceStart,
-      end: this.lowering.loweringContext.instanceEnd,
-      suffix: this.lowering.loweringContext.instanceSuffix,
-    };
-
-    this.lowering.loweringContext.instanceModule = next.module;
-    this.lowering.loweringContext.instanceStart = next.start;
-    this.lowering.loweringContext.instanceEnd = next.end;
-    this.lowering.loweringContext.instanceSuffix = next.suffix;
+      next.binding.size == 0 &&
+      this.lowering.loweringContext.instance.binding.size == 0;
+    const before = replace(this.lowering.loweringContext.instance, next);
 
     if (!isPlain) {
       this.lowering.genericLowering.forgetExpressions();
     }
 
     return before;
-  }
-
-  private readonly noContext(): BindingContext {
-    const binding = new Map<int, Type>();
-
-    return { binding, module: -1, start: -1, end: -1, suffix: "" };
   }
 
   private keysIn(module: int, fn: FunctionDecl): string[] {
@@ -496,15 +498,15 @@ export class GeneratorLowering {
 
     outer.scopes = replace(frame.scopes, []);
 
-    const context = this.contexts.pop() ?? this.noContext();
+    const context = this.contexts.pop() ?? noInstance();
     const inside = this.contextSwapped(context);
 
     this.fed(outer, run.consumer, value, loc);
     this.contexts.push(this.contextSwapped(inside));
     frame.scopes = replace(outer.scopes, []);
 
-    for (const { key, place } of kept) {
-      this.lowering.loweringContext.places.set(key, place);
+    for (const one of kept) {
+      this.lowering.loweringContext.places.set(one.key, one.place);
     }
 
     this.runs.push(run);
@@ -542,15 +544,14 @@ export class GeneratorLowering {
   private loopFed(outer: Frame, consumer: LoopConsumer, value: IrValue): void {
     const tree = this.lowering.values.types.program.tree;
 
-    const { statement, end, label, depth } = consumer;
     const resume = outer.made.block("generator.resume");
     const target: LoopTarget = {
       kind: TargetKind.Loop,
-      breakBlock: end,
+      breakBlock: consumer.end,
       continueBlock: resume,
-      label,
+      label: consumer.label,
       depth: outer.scopes.length,
-      breakDepth: depth,
+      breakDepth: consumer.depth,
     };
 
     this.yieldCount += 1;
@@ -558,17 +559,17 @@ export class GeneratorLowering {
     if (this.yieldCount > kMostYields) {
       return this.lowering.unloweredNotes.notLowered(
         outer.module,
-        statement.loc,
+        consumer.statement.loc,
         kGeneratorYields,
       );
     }
 
     this.lowering.memoryLowering.openScope(outer);
-    this.lowering.arrayLoopLowering.loopItem(outer, statement, value);
+    this.lowering.arrayLoopLowering.loopItem(outer, consumer.statement, value);
     outer.loops.push(target);
     this.lowering.statementLowering.statement(
       outer,
-      tree.stmtOf(statement.bodyId),
+      tree.stmtOf(consumer.statement.bodyId),
     );
     outer.loops.pop();
     this.lowering.memoryLowering.closeScope(outer);
@@ -582,7 +583,8 @@ export class GeneratorLowering {
     value: IrValue,
     loc: int,
   ): void {
-    const { place, item } = consumer;
+    const place = consumer.place;
+    const item = consumer.item;
     const given = this.lowering.numberLowering.converted(
       outer,
       value,

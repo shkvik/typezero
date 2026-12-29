@@ -1,11 +1,7 @@
 import { LLVMValue } from "../../lower/llvm-api/llvm-api.tz";
 import { cellPut } from "../cell-put/cell-put.tz";
 import { ClosureLedger } from "../closure-ledger/closure-ledger.tz";
-import {
-  kDeepShape,
-  kLeafShape,
-  kNoShape,
-} from "../const/ledger.const.tz";
+import { kDeepShape, kLeafShape, kNoShape } from "../const/ledger.const.tz";
 import { LockLedger } from "../lock-ledger/lock-ledger.tz";
 import { TextLedger } from "../text-ledger/text-ledger.tz";
 import { SlotLedger } from "../slot-ledger/slot-ledger.tz";
@@ -21,30 +17,29 @@ import {
   LedgerSignature,
   LedgerSlotCall,
   NoteKind,
+  RecordKind,
 } from "../types/ledger.types.notes.tz";
 
 export class MemoryLedger {
   private signatures: LedgerSignature[];
-  private notes: LedgerNote[];
   readonly globals: LedgerGlobal[];
   readonly targets: LLVMValue[];
   readonly slots: SlotLedger;
   private readonly signedAt: Map<LLVMValue, int>;
   private readonly roles: Map<LLVMValue, CalleeKind>;
   private readonly helpers: Map<int, CalleeKind>;
-  private readonly notesOf: Map<LLVMValue, int>;
+  private readonly notes: Map<LLVMValue, LedgerNote>;
   private readonly looses: Map<int, int>;
   readonly locks: LockLedger;
   private readonly owners: Map<LLVMValue, int>;
   private readonly flagged: Map<LLVMValue, LLVMValue>;
-  private readonly records: Set<LLVMValue>;
+  private readonly records: Map<LLVMValue, RecordKind>;
   private readonly insides: Set<LLVMValue>;
   private readonly flags: Set<LLVMValue>;
   private readonly joinedFlags: Set<LLVMValue>;
   private readonly movedLoads: Set<LLVMValue>;
   private readonly fullLoads: Set<LLVMValue>;
   private readonly outsiders: Set<LLVMValue>;
-  private readonly views: Set<LLVMValue>;
   private readonly counts: Set<LLVMValue>;
   private globalsEnd: LLVMValue | undefined;
   private actShapes: ActShape[];
@@ -63,25 +58,23 @@ export class MemoryLedger {
 
   constructor() {
     this.signatures = [];
-    this.notes = [];
     this.globals = [];
     this.targets = [];
     this.slots = new SlotLedger();
     this.signedAt = new Map<LLVMValue, int>();
     this.roles = new Map<LLVMValue, CalleeKind>();
     this.helpers = new Map<int, CalleeKind>();
-    this.notesOf = new Map<LLVMValue, int>();
+    this.notes = new Map<LLVMValue, LedgerNote>();
     this.locks = new LockLedger();
     this.owners = new Map<LLVMValue, int>();
     this.flagged = new Map<LLVMValue, LLVMValue>();
-    this.records = new Set<LLVMValue>();
+    this.records = new Map<LLVMValue, RecordKind>();
     this.insides = new Set<LLVMValue>();
     this.flags = new Set<LLVMValue>();
     this.joinedFlags = new Set<LLVMValue>();
     this.movedLoads = new Set<LLVMValue>();
     this.fullLoads = new Set<LLVMValue>();
     this.outsiders = new Set<LLVMValue>();
-    this.views = new Set<LLVMValue>();
     this.counts = new Set<LLVMValue>();
     this.globalsEnd = undefined;
     this.looses = new Map<int, int>();
@@ -504,10 +497,6 @@ export class MemoryLedger {
     };
   }
 
-  public readonly noteAt(index: int): Read<LedgerNote> | undefined {
-    return this.notes[index];
-  }
-
   public signed(fn: LLVMValue, signature: Own<LedgerSignature>): void {
     this.signedAt.set(fn, this.signatures.length);
     this.signatures.push(signature);
@@ -527,15 +516,14 @@ export class MemoryLedger {
     called: LedgerSlotCall,
   ): void {
     const index = this.targets.length;
-    const { type, slot, decl } = called;
 
     this.targets.push(target);
     this.noted(call, {
       kind: NoteKind.Virtual,
       target: index,
-      root: type,
-      slot,
-      decl,
+      root: called.type,
+      slot: called.slot,
+      decl: called.decl,
     });
   }
 
@@ -552,8 +540,7 @@ export class MemoryLedger {
   }
 
   public noted(call: LLVMValue, note: Own<LedgerNote>): void {
-    this.notesOf.set(call, this.notes.length);
-    this.notes.push(note);
+    this.notes.set(call, note);
   }
 
   public globalMade(global: Own<LedgerGlobal>): void {
@@ -585,7 +572,10 @@ export class MemoryLedger {
   }
 
   public recordMade(slot: LLVMValue, shape: int): void {
-    this.records.add(slot);
+    if (!this.records.has(slot)) {
+      this.records.set(slot, RecordKind.Whole);
+    }
+
     this.madeNoted(slot, shape);
   }
 
@@ -602,12 +592,12 @@ export class MemoryLedger {
   }
 
   public viewMade(slot: LLVMValue, shape: int): void {
-    this.views.add(slot);
-    this.recordMade(slot, shape);
+    this.records.set(slot, RecordKind.View);
+    this.madeNoted(slot, shape);
   }
 
   public readonly isView(slot: LLVMValue): boolean {
-    return this.views.has(slot);
+    return this.records.get(slot) == RecordKind.View;
   }
 
   public outsiderNoted(fn: LLVMValue): void {
@@ -634,8 +624,8 @@ export class MemoryLedger {
     return this.helpers.get(decl);
   }
 
-  public readonly noteOf(call: LLVMValue): int {
-    return this.notesOf.get(call) ?? -1;
+  public readonly noteOf(call: LLVMValue): Read<LedgerNote> | undefined {
+    return this.notes.get(call);
   }
 
   public readonly nestShapeOf(slot: LLVMValue): int {

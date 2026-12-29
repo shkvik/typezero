@@ -47,6 +47,12 @@ export type Overlay = {
   readonly isLate?: boolean;
 };
 
+export type KeptOverlay = {
+  readonly textFile: string;
+  readonly text?: Buffer;
+  readonly isLate: boolean;
+};
+
 export type LoadResult = {
   readonly program: Program;
   readonly unreadable: string[];

@@ -106,7 +106,7 @@ export class KeyedLowering {
   ): boolean {
     if (
       given.kind != ExprKind.Index ||
-      this.lowering.loweringContext.binding.size == 0
+      this.lowering.loweringContext.instance.binding.size == 0
     ) {
       return false;
     }
@@ -294,10 +294,14 @@ export class KeyedLowering {
       return undefined;
     }
 
-    const { type, tz, owned } = found;
-    const value = frame.made.phi(type, values, blocks);
-    const met: IrValue = { type, value, tz, owned };
-    if (owned == true) {
+    const value = frame.made.phi(found.type, values, blocks);
+    const met: IrValue = {
+      type: found.type,
+      value,
+      tz: found.tz,
+      owned: found.owned,
+    };
+    if (found.owned == true) {
       this.lowering.ownDropLowering.restDropped(frame, holder, address);
 
       return met;
@@ -367,7 +371,7 @@ export class KeyedLowering {
     layout: Read<ClassLayout>,
     names: Read<string[]>,
   ): IrCallee {
-    const key = `${layout.struct} ${names.join(" ")}`;
+    const key = `${layout.classId} ${names.join(" ")}`;
     const known = this.keyedFinders.get(key);
     if (known != undefined) {
       return known;

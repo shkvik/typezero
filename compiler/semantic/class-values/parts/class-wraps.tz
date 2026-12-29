@@ -23,11 +23,8 @@ export class ClassWraps {
   constructor(private readonly classValues: ClassValues) {}
 
   public wrapsWritten(): void {
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walked.slice()) {
-      this.callWrapped(id, module);
+    for (const one of this.classValues.classValuesContext.walked.slice()) {
+      this.callWrapped(one.id, one.module);
     }
   }
 

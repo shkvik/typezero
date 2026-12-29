@@ -3,6 +3,7 @@ import {
   BodyKind,
   Frame,
   IrValue,
+  LayoutFacts,
   LayoutField,
   LayoutShape,
   MethodTarget,
@@ -63,12 +64,15 @@ export class LayoutLowering {
     }
 
     const made = this.madeLayout(type);
-    if (made != undefined) {
-      this.layouts.set(type.id, made);
-      this.lowering.loweringContext.layoutHomes.set(made.classId, type.id);
+    if (made == undefined) {
+      return undefined;
     }
 
-    return made;
+    const layout: ClassLayout = { ...made, home: type.id };
+
+    this.layouts.set(type.id, layout);
+
+    return layout;
   }
 
   private droppedFields(
@@ -129,34 +133,41 @@ export class LayoutLowering {
     const drop = this.dropFunction(title, struct, dropped, disposers);
     const slots = this.slotsOf(type);
     const fullShape = this.shapeWithBase(shape, base);
+    const mark = this.layoutMark(type);
+    const facts: LayoutFacts = {
+      shape: fullShape,
+      fields: placed,
+      slots,
+      mark,
+    };
+    const descriptor = this.describedLayout(classId, drop, facts);
+
+    return { struct, size, descriptor, classId, drop };
+  }
+
+  private layoutMark(type: Type): LLVMValue | undefined {
     const decl = this.lowering.values.instanceTypes.classDeclOf(type);
-    if (decl != undefined) {
-      this.lowering.loweringContext.layoutMarks.set(
-        classId,
-        this.lowering.classTestLowering.classMark(decl),
-      );
+    if (decl == undefined) {
+      return undefined;
     }
 
+    return this.lowering.classTestLowering.classMark(decl);
+  }
+
+  public describedLayout(
+    classId: int,
+    drop: LLVMValue,
+    facts: Own<LayoutFacts>,
+  ): LLVMValue {
     const descriptor = this.lowering.layoutDescriptorLowering.layoutDescriptor(
-      fullShape,
-      drop,
-      placed,
       classId,
-      slots,
+      drop,
+      facts,
     );
-    const layout: ClassLayout = {
-      struct,
-      size,
-      descriptor,
-      classId,
-      drop,
-    };
 
-    this.lowering.loweringContext.layoutFields.set(classId, placed);
-    this.lowering.loweringContext.layoutShapes.set(classId, fullShape);
-    this.lowering.loweringContext.layoutSlots.set(classId, slots);
+    this.lowering.loweringContext.layoutFacts.set(classId, facts);
 
-    return layout;
+    return descriptor;
   }
 
   private inlineLayout(type: Type): ClassLayout | undefined {
@@ -184,42 +195,22 @@ export class LayoutLowering {
     const size = this.aligned(end, align);
     const classId = this.lowering.classLowering.nextClassId();
     const drop = this.lowering.ir.zero(kPointerType);
-    const descriptor = this.lowering.layoutDescriptorLowering.layoutDescriptor(
-      shape,
-      drop,
-      placed,
-      classId,
-      [],
-    );
-    const layout: ClassLayout = { struct, size, descriptor, classId, drop };
+    const facts: LayoutFacts = { shape, fields: placed, slots: [] };
+    const descriptor = this.describedLayout(classId, drop, facts);
 
-    this.lowering.loweringContext.layoutFields.set(classId, placed);
-    this.lowering.loweringContext.layoutShapes.set(classId, shape);
-    this.lowering.loweringContext.layoutSlots.set(classId, []);
-
-    return layout;
+    return { struct, size, descriptor, classId, drop };
   }
 
   public readonly fieldsOf(layout: ClassLayout): LayoutField[] {
-    const fields = this.lowering.loweringContext.layoutFields.get(
-      layout.classId,
-    );
-    if (fields == undefined) {
-      return [];
-    }
+    const facts = this.lowering.loweringContext.layoutFacts.get(layout.classId);
 
-    return fields.slice();
+    return facts?.fields.slice() ?? [];
   }
 
   public readonly shapeFieldsOf(layout: ClassLayout): InstanceField[] {
-    const shape = this.lowering.loweringContext.layoutShapes.get(
-      layout.classId,
-    );
-    if (shape == undefined) {
-      return [];
-    }
+    const facts = this.lowering.loweringContext.layoutFacts.get(layout.classId);
 
-    return shape.fields.slice();
+    return facts?.shape.fields.slice() ?? [];
   }
 
   public readonly layoutField(
@@ -230,10 +221,9 @@ export class LayoutLowering {
       return undefined;
     }
 
-    const fields =
-      this.lowering.loweringContext.layoutFields.get(layout.classId) ?? [];
+    const facts = this.lowering.loweringContext.layoutFacts.get(layout.classId);
 
-    return fields.find((one) => one.name == name);
+    return facts?.fields.find((one) => one.name == name);
   }
 
   private readonly layoutFieldAt(
@@ -244,10 +234,9 @@ export class LayoutLowering {
       return undefined;
     }
 
-    const fields =
-      this.lowering.loweringContext.layoutFields.get(layout.classId) ?? [];
+    const facts = this.lowering.loweringContext.layoutFacts.get(layout.classId);
 
-    return fields[index];
+    return facts?.fields[index];
   }
 
   public layoutShape(type: Type): LayoutShape | undefined {

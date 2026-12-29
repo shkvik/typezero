@@ -1,27 +1,24 @@
-import { FaceRef } from "../types/class-faces.types.tz";
+import { FaceRef, NotedFace } from "../types/class-faces.types.tz";
 
 export class FaceNotes {
-  private readonly refs: Map<string, FaceRef>;
-  private readonly mixed: Set<string>;
+  private readonly refs: Map<string, NotedFace>;
 
   constructor() {
-    this.refs = new Map<string, FaceRef>();
-    this.mixed = new Set<string>();
+    this.refs = new Map<string, NotedFace>();
   }
 
   public noteRef(ref: FaceRef): void {
     const key = `${ref.module} ${ref.loc}`;
     const known = this.refs.get(key);
-    if (known != undefined && known.typeId != ref.typeId) {
-      this.mixed.add(key);
-    }
+    const isMixed =
+      known != undefined && (known.isMixed || known.ref.typeId != ref.typeId);
 
-    this.refs.set(key, ref);
+    this.refs.set(key, { ref, isMixed });
   }
 
   public readonly allRefs(): FaceRef[] {
-    return Array.from(this.refs.values()).filter(
-      (ref) => !this.mixed.has(`${ref.module} ${ref.loc}`),
-    );
+    return Array.from(this.refs.values())
+      .filter((one) => !one.isMixed)
+      .map((one) => one.ref);
   }
 }

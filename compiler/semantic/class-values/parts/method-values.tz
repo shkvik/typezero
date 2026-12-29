@@ -24,32 +24,31 @@ export class MethodValues {
   public methodsFound(): void {
     const tree = this.classValues.values.types.program.tree;
 
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walked.slice()) {
-      const expr = tree.exprOf(id);
+    for (const one of this.classValues.classValuesContext.walked.slice()) {
+      const expr = tree.exprOf(one.id);
       if (expr.kind == ExprKind.Call) {
-        this.reflectedKept(expr, module);
+        this.reflectedKept(expr, one.module);
       }
       if (expr.kind == ExprKind.Binary) {
         this.comparedNoted(expr);
       }
     }
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walked.slice()) {
-      const expr = tree.exprOf(id);
+    for (const one of this.classValues.classValuesContext.walked.slice()) {
+      const expr = tree.exprOf(one.id);
       const isValue =
         expr.kind == ExprKind.Member &&
-        !this.classValues.classValuesContext.callees.has(id);
+        !this.classValues.classValuesContext.callees.has(one.id);
       if (
         isValue &&
-        this.classValues.values.methodValueTypes.methodTaken(expr, module) !=
-          undefined
+        this.classValues.values.methodValueTypes.methodTaken(
+          expr,
+          one.module,
+        ) != undefined
       ) {
-        this.classValues.classValuesContext.methods.push({ id, module });
+        this.classValues.classValuesContext.methods.push({
+          id: one.id,
+          module: one.module,
+        });
       }
     }
   }
@@ -86,11 +85,8 @@ export class MethodValues {
   }
 
   public methodsWritten(): void {
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.methods.slice()) {
-      this.methodWritten(id, module);
+    for (const method of this.classValues.classValuesContext.methods.slice()) {
+      this.methodWritten(method.id, method.module);
     }
   }
 

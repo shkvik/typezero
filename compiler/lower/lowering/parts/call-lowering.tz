@@ -249,8 +249,12 @@ export class CallLowering {
       return this.callResult(frame, answer, decl, temporaries);
     }
 
-    const { type, value, tz } = answer;
-    const lent: IrValue = { type, value, tz, owned: false };
+    const lent: IrValue = {
+      type: answer.type,
+      value: answer.value,
+      tz: answer.tz,
+      owned: false,
+    };
     if (receiver.isStatic == true) {
       return this.lowering.arenaLowering.staticValue(lent);
     }
@@ -291,12 +295,21 @@ export class CallLowering {
     isLending: boolean,
     temporaries: Read<IrValue[]>,
   ): IrValue {
-    const { type, value, tz } = answer;
     if (!isLending) {
-      return { type, value, tz, owned: true };
+      return {
+        type: answer.type,
+        value: answer.value,
+        tz: answer.tz,
+        owned: true,
+      };
     }
 
-    const lent: IrValue = { type, value, tz, owned: false };
+    const lent: IrValue = {
+      type: answer.type,
+      value: answer.value,
+      tz: answer.tz,
+      owned: false,
+    };
 
     return this.lentResult(frame, lent, temporaries);
   }

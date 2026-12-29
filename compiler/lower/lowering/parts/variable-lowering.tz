@@ -78,7 +78,7 @@ export class VariableLowering {
       place.flag != undefined &&
       init.kind == ExprKind.Binary &&
       this.lowering.logicalValueLowering.isChoiceExpr(frame, init) &&
-      !this.lowering.loweringContext.heldCopies.has(init.id)
+      !this.lowering.loweringContext.notes.held.has(init.id)
     ) {
       return this.nullishInitialized(frame, place, init);
     }

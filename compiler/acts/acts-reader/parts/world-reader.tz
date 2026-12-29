@@ -318,9 +318,8 @@ export class WorldReader {
   }
 
   private readonly lentTargets(call: LLVMValue): int[] {
-    const note = this.actsReaderComposition.actsReaderContext.ledger.noteAt(
-      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call),
-    );
+    const note =
+      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call);
     if (note == undefined || note.kind != NoteKind.Closure) {
       return [];
     }

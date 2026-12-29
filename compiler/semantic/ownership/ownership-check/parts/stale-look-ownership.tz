@@ -141,7 +141,7 @@ export class StaleLookOwnership {
     const changes = new Set<int>();
 
     const declared =
-      this.ownershipCheck.ownershipCheckContext.declareSteps.get(key) ??
+      this.ownershipCheck.ownershipCheckContext.declaredPlaces.get(key)?.at ??
       kNoStep;
 
     for (
@@ -363,14 +363,14 @@ export class StaleLookOwnership {
   public reportEarlyCalls(): void {
     let last = kNoStep;
 
-    for (const at of this.ownershipCheck.ownershipCheckContext.declareSteps.values()) {
-      if (at > last) {
-        last = at;
+    for (const one of this.ownershipCheck.ownershipCheckContext.declaredPlaces.values()) {
+      if (one.at > last) {
+        last = one.at;
       }
     }
-    for (const at of this.ownershipCheck.ownershipCheckContext.codeSteps.values()) {
-      if (at > last) {
-        last = at;
+    for (const one of this.ownershipCheck.ownershipCheckContext.declaredCode.values()) {
+      if (one.at > last) {
+        last = one.at;
       }
     }
 
@@ -433,29 +433,25 @@ export class StaleLookOwnership {
 
       seen.add(code);
 
-      const step =
-        this.ownershipCheck.ownershipCheckContext.codeSteps.get(code) ??
-        kNoStep;
       const named =
-        this.ownershipCheck.ownershipCheckContext.codePlaces.get(code);
-      if (index >= direct && step > call.order && named != undefined) {
-        return { ...named };
+        this.ownershipCheck.ownershipCheckContext.declaredCode.get(code);
+      if (index >= direct && named != undefined && named.at > call.order) {
+        return named.place;
       }
 
       for (const key of this.ownershipCheck.topMoveOwnership.usesOf(code)) {
-        const at =
-          this.ownershipCheck.ownershipCheckContext.declareSteps.get(key) ??
-          kNoStep;
-        const place =
-          this.ownershipCheck.ownershipCheckContext.constants.get(key) ??
-          this.ownershipCheck.ownershipCheckContext.staticPlaces.get(key);
+        const declared =
+          this.ownershipCheck.ownershipCheckContext.declaredPlaces.get(key);
+        if (declared == undefined || declared.at <= call.order) {
+          continue;
+        }
+
         const isReady =
-          place != undefined &&
           this.ownershipCheck.libraryCalleeOwnership.isLibraryModule(
-            place.module,
+            declared.place.module,
           );
-        if (at > call.order && !isReady && place != undefined) {
-          return { ...place };
+        if (!isReady) {
+          return declared.place;
         }
       }
 

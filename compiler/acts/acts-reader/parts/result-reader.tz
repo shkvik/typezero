@@ -410,19 +410,23 @@ export class ResultReader {
       return false;
     }
 
-    const { slot, home } = load;
     const turn =
-      this.actsReaderComposition.actsReaderContext.turns.get(slot) ?? 0;
+      this.actsReaderComposition.actsReaderContext.turns.get(load.slot) ?? 0;
     if (
-      home != this.actsReaderComposition.actsReaderContext.home ||
+      load.home != this.actsReaderComposition.actsReaderContext.home ||
       load.turn != turn
     ) {
       return false;
     }
 
-    this.actsReaderComposition.actsReaderContext.turns.set(slot, turn + 1);
-    this.actsReaderComposition.testReader.testsBroken(slot);
-    this.actsReaderComposition.pieceWriter.act(PieceKind.Clear, slot, 0, 0);
+    this.actsReaderComposition.actsReaderContext.turns.set(load.slot, turn + 1);
+    this.actsReaderComposition.testReader.testsBroken(load.slot);
+    this.actsReaderComposition.pieceWriter.act(
+      PieceKind.Clear,
+      load.slot,
+      0,
+      0,
+    );
 
     return true;
   }

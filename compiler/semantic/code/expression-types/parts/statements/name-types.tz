@@ -1,4 +1,7 @@
-import { ValueTarget } from "../../types/expression-types.types.tz";
+import {
+  GlobalValue,
+  ValueTarget,
+} from "../../types/expression-types.types.tz";
 import { kObjectExamples } from "../../const/expression-types.const.tz";
 import { Code } from "../../../../../diagnostic/code.tz";
 import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
@@ -21,12 +24,10 @@ import { DoorState } from "../../../../types/type-resolver/types/type-resolver.t
 import { ExpressionTypes } from "../../expression-types.tz";
 
 export class NameTypes {
-  private readonly overloadedGlobals: Set<string>;
-  private readonly globalValues: Map<string, ValueTarget>;
+  private readonly globalValues: Map<string, GlobalValue>;
 
   constructor(private readonly expressionTypes: ExpressionTypes) {
-    this.overloadedGlobals = new Set<string>();
-    this.globalValues = new Map<string, ValueTarget>();
+    this.globalValues = new Map<string, GlobalValue>();
   }
 
   public named(expr: NameExpr, wanted: Type | undefined, module: int): Type {
@@ -319,11 +320,12 @@ export class NameTypes {
   }
 
   public readonly globalValue(name: string): ValueTarget | undefined {
-    if (this.overloadedGlobals.has(name)) {
+    const known = this.globalValues.get(name);
+    if (known == undefined || known.isOverloaded) {
       return undefined;
     }
 
-    return this.globalValues.get(name);
+    return known.target;
   }
 
   public indexGlobalValues(): void {
@@ -374,11 +376,9 @@ export class NameTypes {
   }
 
   private keepGlobal(name: string, target: ValueTarget): void {
-    if (this.globalValues.has(name)) {
-      this.overloadedGlobals.add(name);
-    }
+    const isOverloaded = this.globalValues.has(name);
 
-    this.globalValues.set(name, target);
+    this.globalValues.set(name, { target, isOverloaded });
   }
 
   public readonly exportedValue(

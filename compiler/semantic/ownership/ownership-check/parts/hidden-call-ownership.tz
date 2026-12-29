@@ -351,17 +351,16 @@ export class HiddenCallOwnership {
       mark,
       loc,
     )) {
-      const { key, other, first } = held;
       const callees = ids.slice();
 
       this.ownershipCheck.ownershipCheckContext.givenChecks.push({
         home,
         loc,
         callees,
-        key,
+        key: held.key,
         word,
-        other,
-        first,
+        other: held.other,
+        first: held.first,
       });
     }
 

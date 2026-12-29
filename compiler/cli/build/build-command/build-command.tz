@@ -55,7 +55,8 @@ import {
   kZoneOpening,
   kDomainOpening,
 } from "./const/build-command.const.tz";
-import { BuildOptions, LoweringNotes } from "./types/build-command.types.tz";
+import { BuildOptions } from "./types/build-command.types.tz";
+import { OwnershipNotes } from "../../../semantic/ownership/ownership-check/types/ownership-check.types.tz";
 import { NativeLibraries } from "../native-libraries/native-libraries.tz";
 import { NativeLinks } from "../native-libraries/types/native-libraries.types.tz";
 import { ModuleProblems } from "../../../pipeline/front-end/types/front-end.types.tz";
@@ -114,15 +115,7 @@ export class BuildCommand {
       return;
     }
 
-    const notes: LoweringNotes = {
-      moves: ownership.takeMoves(),
-      borrows: ownership.takeBorrows(),
-      closures: ownership.takeLentClosures(),
-      changed: ownership.takeChangedConstants(),
-      replaced: ownership.takeReplacedConstants(),
-      kept: ownership.takeKeptValues(),
-      held: ownership.takeHeldCopies(),
-    };
+    const notes = ownership.takeNotes();
     const first = this.loweringMade(ownership.values, notes, options);
 
     this.loweredWhole(first, notes, options, 0);
@@ -130,7 +123,7 @@ export class BuildCommand {
 
   private loweredWhole(
     lowering: Own<Lowering>,
-    notes: Read<LoweringNotes>,
+    notes: Read<OwnershipNotes>,
     options: Read<BuildOptions>,
     pass: int,
   ): void {
@@ -149,7 +142,7 @@ export class BuildCommand {
 
   private loweringBoxed(
     before: Own<Lowering>,
-    notes: Read<LoweringNotes>,
+    notes: Read<OwnershipNotes>,
     options: Read<BuildOptions>,
   ): Lowering {
     const any = before.anyBoxed();
@@ -163,18 +156,18 @@ export class BuildCommand {
 
   private readonly loweringMade(
     values: Own<ExpressionTypes>,
-    notes: Read<LoweringNotes>,
+    notes: Read<OwnershipNotes>,
     options: Read<BuildOptions>,
   ): Lowering {
-    const moves = new Set<int>(notes.moves);
-    const borrows = new Set<string>(notes.borrows);
-    const closures = new Set<int>(notes.closures);
-    const lowering = new Lowering(values, moves, borrows, closures);
-
-    lowering.keepChangedConstants(new Set<string>(notes.changed));
-    lowering.keepReplacedConstants(new Set<string>(notes.replaced));
-    lowering.keepTemporaries(new Set<int>(notes.kept));
-    lowering.copyHeld(new Set<int>(notes.held));
+    const lowering = new Lowering(values, {
+      moves: new Set<int>(notes.moves),
+      borrows: new Set<string>(notes.borrows),
+      closures: new Set<int>(notes.closures),
+      changed: new Set<string>(notes.changed),
+      replaced: new Set<string>(notes.replaced),
+      kept: new Set<int>(notes.kept),
+      held: new Set<int>(notes.held),
+    });
 
     if (options.isAuditing) {
       lowering.audit();

@@ -12,6 +12,7 @@ import {
   CalleeKind,
 } from "../../../ledger/types/ledger.types.notes.tz";
 import { IrFunction } from "../../ir-function/ir-function.tz";
+import { IrCallee } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { ForOfStmt } from "../../../program/ast/types/ast.types.statements.tz";
 
@@ -115,7 +116,7 @@ export type Frame = {
 };
 
 export type BindingContext = {
-  readonly binding: Map<int, Type>;
+  binding: Map<int, Type>;
   readonly module: int;
   readonly start: int;
   readonly end: int;
@@ -350,12 +351,7 @@ export type PendingClosure = {
   readonly captures: readonly ClosureCapture[];
   readonly struct: string;
   readonly isLifted?: boolean;
-  readonly bindingKeys: readonly int[];
-  readonly bindingTypes: readonly Type[];
-  readonly instanceModule: int;
-  readonly instanceStart: int;
-  readonly instanceEnd: int;
-  readonly instanceSuffix: string;
+  readonly instance: BindingContext;
 };
 
 export type RuntimeTarget = {
@@ -467,12 +463,21 @@ export type ActPart = {
   readonly kind: ActShapeKind;
 };
 
+export type KnownParts = {
+  readonly parts?: ActPart[];
+};
+
+export type KnownInit = {
+  readonly callee?: IrCallee;
+};
+
 export type ClassLayout = {
   readonly struct: string;
   readonly size: int;
   readonly descriptor: LLVMValue;
   readonly classId: int;
   readonly drop: LLVMValue;
+  readonly home?: int;
 };
 
 export type DictLayout = {
@@ -487,6 +492,14 @@ export type LayoutShape = {
   readonly name: string;
   readonly fields: readonly InstanceField[];
   readonly flags: int;
+};
+
+export type LayoutFacts = {
+  readonly shape: LayoutShape;
+  readonly fields: LayoutField[];
+  readonly slots: LLVMValue[];
+  readonly mark?: LLVMValue;
+  readonly parts?: int[];
 };
 
 export type CellPair = {

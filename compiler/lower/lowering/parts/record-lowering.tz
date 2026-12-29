@@ -283,7 +283,7 @@ export class RecordLowering {
     if (expr.name == kThisName) {
       return frame.self != undefined;
     }
-    if (this.lowering.loweringContext.moves.has(expr.id)) {
+    if (this.lowering.loweringContext.notes.moves.has(expr.id)) {
       return false;
     }
 

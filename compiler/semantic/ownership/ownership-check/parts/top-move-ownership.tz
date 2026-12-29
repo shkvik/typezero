@@ -239,7 +239,7 @@ export class TopMoveOwnership {
     }
     if (id >= 0) {
       return (
-        this.ownershipCheck.ownershipCheckContext.lentClosures.has(id) &&
+        this.ownershipCheck.ownershipCheckContext.notes.closures.has(id) &&
         !this.ownershipCheck.ownershipCheckContext.arrowCode.has(id)
       );
     }

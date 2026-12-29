@@ -2,20 +2,19 @@ import { ParamWriter, Type } from "../../types/type.types.tz";
 import { TypeStoreComposition } from "../type-store-composition.tz";
 
 export class TypeMarks {
-  private readonly bases: Set<int>;
   private readonly opened: Set<string>;
-  private readonly labels: Map<int, string>;
   private readonly writers: Map<string, readonly ParamWriter[]>;
 
   constructor(private readonly typeStoreComposition: TypeStoreComposition) {
-    this.bases = new Set<int>();
     this.opened = new Set<string>();
-    this.labels = new Map<int, string>();
     this.writers = new Map<string, readonly ParamWriter[]>();
   }
 
   public markBase(base: Type): void {
-    this.bases.add(base.id);
+    const row = this.typeStoreComposition.typeStoreContext.rows[base.id];
+    if (row != undefined) {
+      row.isBase = true;
+    }
 
     for (const parent of this.typeStoreComposition.parentStore.parentsOf(
       base,
@@ -33,17 +32,18 @@ export class TypeMarks {
   }
 
   public readonly isBase(type: Type): boolean {
-    return this.bases.has(type.id);
+    return this.typeStoreComposition.typeTable.rowOf(type)?.isBase == true;
   }
 
   public label(type: Type, text: string): void {
-    if (!this.labels.has(type.id)) {
-      this.labels.set(type.id, text);
+    const row = this.typeStoreComposition.typeStoreContext.rows[type.id];
+    if (row != undefined && row.label == undefined) {
+      row.label = text;
     }
   }
 
   public readonly labelOf(type: Type): string | undefined {
-    return this.labels.get(type.id);
+    return this.typeStoreComposition.typeTable.rowOf(type)?.label;
   }
 
   public setWriters(module: int, loc: int, writers: Own<ParamWriter[]>): void {

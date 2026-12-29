@@ -310,7 +310,7 @@ export class ValueIndexTypes {
     for (const fn of tree.functionsOf(decl.methodsList)) {
       if (
         decl.isPartial ||
-        this.expressionTypes.instanceTypes.partOf(decl, fn).id == decl.id
+        this.expressionTypes.instanceTypes.isOwnMethod(decl, fn)
       ) {
         this.indexFunction(fn, record);
       }

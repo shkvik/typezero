@@ -38,11 +38,15 @@ export class SharedCircles {
   }
 
   private circleFrom(pool: Read<SharedPool>): HeldStep[] {
-    const { content, module, from } = pool;
-    const start: HeldStep = { type: content, name: "", module, loc: from };
+    const start: HeldStep = {
+      type: pool.content,
+      name: "",
+      module: pool.module,
+      loc: pool.from,
+    };
     const waiting: HeldStep[] = [start];
     const before: int[] = [-1];
-    const seen = new Set<int>([content.id]);
+    const seen = new Set<int>([pool.content.id]);
 
     for (let index: int = 0; index < waiting.length; index++) {
       const step = waiting[index];
@@ -53,7 +57,7 @@ export class SharedCircles {
         const inside = this.sharedValues.values.types.sharedTypes.sharedContent(
           next.type,
         );
-        if (inside != undefined && inside.id == content.id) {
+        if (inside != undefined && inside.id == pool.content.id) {
           return this.stepsBack(waiting, before, index, next);
         }
         if (seen.has(next.type.id)) {

@@ -62,9 +62,7 @@ export class BoxTestLowering {
 
   public boxWhole(box: Read<IrValue>): IrValue {
     if (this.lowering.boxLowering.isManyBox(box.tz)) {
-      const { type, value, tz } = box;
-
-      return { type, value, tz };
+      return { type: box.type, value: box.value, tz: box.tz };
     }
 
     const tz = this.lowering.values.types.store.plain(TypeKind.Unknown);
@@ -351,14 +349,13 @@ export class BoxTestLowering {
     box: IrValue,
     other: IrValue,
   ): LLVMValue | undefined {
-    const { id, loc, lhsId, rhsId } = expr;
     const same: BinaryExpr = {
       kind: ExprKind.Binary,
-      id,
-      loc,
+      id: expr.id,
+      loc: expr.loc,
       op: BinaryOp.Eq,
-      lhsId,
-      rhsId,
+      lhsId: expr.lhsId,
+      rhsId: expr.rhsId,
     };
     const made = frame.made;
     const types = this.lowering.boxLowering.familyTypes(

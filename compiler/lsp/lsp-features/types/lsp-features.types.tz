@@ -1,0 +1,4 @@
+export type OpenFile = {
+  readonly uri: string;
+  readonly text: string;
+};

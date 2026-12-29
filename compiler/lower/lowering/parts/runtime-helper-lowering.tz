@@ -74,9 +74,7 @@ export class RuntimeHelperLowering {
       return name;
     }
 
-    const { title, kind } = helper;
-
-    return this.knownHelperName(kCountsModule, title, name, kind);
+    return this.knownHelperName(kCountsModule, helper.title, name, helper.kind);
   }
 
   private readonly countsHelperOf(name: string): KnownHelper | undefined {

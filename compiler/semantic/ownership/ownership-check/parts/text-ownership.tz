@@ -69,7 +69,7 @@ export class TextOwnership {
   public noteTextRead(expr: Expr): void {
     if (
       expr.kind != ExprKind.Name ||
-      !this.ownershipCheck.ownershipCheckContext.moveUses.has(expr.id)
+      !this.ownershipCheck.ownershipCheckContext.notes.moves.has(expr.id)
     ) {
       return;
     }
@@ -80,9 +80,9 @@ export class TextOwnership {
     const place = `${this.ownershipCheck.ownershipCheckContext.module} ${this.ownershipCheck.variableOwnership.declaredOf(key)}`;
     if (
       isText &&
-      this.ownershipCheck.ownershipCheckContext.borrowDecls.has(place)
+      this.ownershipCheck.ownershipCheckContext.notes.borrows.has(place)
     ) {
-      this.ownershipCheck.ownershipCheckContext.moveUses.delete(expr.id);
+      this.ownershipCheck.ownershipCheckContext.notes.moves.delete(expr.id);
     }
   }
 
@@ -162,7 +162,7 @@ export class TextOwnership {
     if (source != "") {
       return this.noteCopy(expr, `it only looks at '${source}'`);
     }
-    if (this.ownershipCheck.ownershipCheckContext.moveUses.has(expr.id)) {
+    if (this.ownershipCheck.ownershipCheckContext.notes.moves.has(expr.id)) {
       return;
     }
 
@@ -176,7 +176,7 @@ export class TextOwnership {
     const look = this.ownershipCheck.ownershipCheckContext.textLooks.get(key);
     if (
       look == undefined ||
-      this.ownershipCheck.ownershipCheckContext.heldCopies.has(look.expr.id)
+      this.ownershipCheck.ownershipCheckContext.notes.held.has(look.expr.id)
     ) {
       return "";
     }

@@ -1,4 +1,3 @@
-import { replace } from "tz:mem";
 import { Expr } from "../../../program/ast/types/ast.types.expressions.tz";
 import {
   BodySource,
@@ -163,22 +162,10 @@ export class FunctionLowering {
     if (type.kind != TypeKind.Function) {
       return undefined;
     }
-    if (this.lowering.loweringContext.binding.size == 0) {
-      return this.lowering.values.types.store.functionShapeOf(type);
-    }
 
-    const binding = replace(
-      this.lowering.loweringContext.binding,
-      new Map<int, Type>(),
-    );
-    const shape = this.lowering.genericLowering.shapeWith(
+    return this.lowering.genericLowering.shapeBound(
       this.lowering.values.types.store.functionShapeOf(type),
-      binding,
     );
-
-    this.lowering.loweringContext.binding = binding;
-
-    return shape;
   }
 
   public parameterTypes(
@@ -472,6 +459,6 @@ export class FunctionLowering {
       return name;
     }
 
-    return `${name}.${this.lowering.loweringContext.instanceSuffix}`;
+    return `${name}.${this.lowering.loweringContext.instance.suffix}`;
   }
 }

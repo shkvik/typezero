@@ -27,9 +27,14 @@ export class LockLedger {
   }
 
   private added(lock: Read<LockDraft>, next: int): void {
-    const { value, shape, into, isMaybe, kind } = lock;
-
-    this.locks.push({ value, shape, into, isMaybe, kind, next });
+    this.locks.push({
+      value: lock.value,
+      shape: lock.shape,
+      into: lock.into,
+      isMaybe: lock.isMaybe,
+      kind: lock.kind,
+      next,
+    });
   }
 
   public readonly firstAt(block: LLVMBlock): int {

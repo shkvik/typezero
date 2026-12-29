@@ -187,8 +187,8 @@ export class StatementLowering {
     const noted = this.lowering.ledgerLowering.ledgerType(tz);
     const isNullable =
       this.lowering.optionalLowering.optionalInner(tz) != undefined;
-    const isChanged = this.lowering.loweringContext.changedGlobals.has(key);
-    const isReplaced = this.lowering.loweringContext.replacedGlobals.has(key);
+    const isChanged = this.lowering.loweringContext.notes.changed.has(key);
+    const isReplaced = this.lowering.loweringContext.notes.replaced.has(key);
 
     this.lowering.loweringContext.ledger.globalMade({
       value: pointer,
@@ -329,7 +329,7 @@ export class StatementLowering {
 
     const key = this.lowering.framePlaces.placeKey(frame.module, decl.loc);
     if (
-      this.lowering.loweringContext.borrows.has(key) &&
+      this.lowering.loweringContext.notes.borrows.has(key) &&
       this.lowering.recordPlaceLowering.isRecordView(tz)
     ) {
       return this.viewLocal(frame, decl, tz, key);
@@ -343,7 +343,7 @@ export class StatementLowering {
 
     const pointer = frame.made.slot(type, decl.name);
     const isBorrow =
-      this.lowering.loweringContext.borrows.has(key) &&
+      this.lowering.loweringContext.notes.borrows.has(key) &&
       this.lowering.memoryLowering.isManaged(tz);
     const flag = this.lowering.functionLowering.dropFlag(frame, isBorrow);
     const keeper = this.lowering.textKeeperLowering.keeperOf(frame, type, flag);

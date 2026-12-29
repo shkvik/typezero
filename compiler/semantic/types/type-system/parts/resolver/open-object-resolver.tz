@@ -57,10 +57,14 @@ export class OpenObjectResolver {
       return undefined;
     }
 
-    const { module, place } = open.context;
+    const from = open.context;
     const bindings = new Map<int, Type>(open.context.bindings);
     const decl = open.decl;
-    const context: TypeContext = { module, bindings, place };
+    const context: TypeContext = {
+      module: from.module,
+      bindings,
+      place: from.place,
+    };
     const inherited = open.inherited?.slice();
 
     return { decl, context, inherited };
@@ -179,14 +183,12 @@ export class OpenObjectResolver {
   }
 
   private refersToItself(open: Read<OpenObject>): void {
-    const { decl, context } = open;
-
     this.typeSystem.typeResolver.report(
-      context.module,
-      decl.loc,
+      open.context.module,
+      open.decl.loc,
       Code.AliasRefersToItself,
       {
-        word: decl.name,
+        word: open.decl.name,
       },
     );
   }

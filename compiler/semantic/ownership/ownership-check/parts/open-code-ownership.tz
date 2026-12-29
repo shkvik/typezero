@@ -72,8 +72,7 @@ export class OpenCodeOwnership {
     }
 
     const form = this.forms.formOf(shape);
-    const { size, hasRest, isLoose, result, kinds } = form;
-    const key = `${size} ${hasRest} ${isLoose} ${result} ${kinds.join(" ")}`;
+    const key = `${form.size} ${form.hasRest} ${form.isLoose} ${form.result} ${form.kinds.join(" ")}`;
     const known = this.openCodes.get(key);
     if (known != undefined) {
       return known.code;

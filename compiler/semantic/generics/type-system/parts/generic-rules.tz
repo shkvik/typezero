@@ -9,6 +9,7 @@ import {
   Candidate,
   CandidateStrength,
   GenericDraft,
+  GivenArgument,
   GenericTarget,
   InferenceSet,
 } from "../../../code/expression-types/types/expression-types.types.tz";
@@ -315,8 +316,7 @@ export class GenericRules {
       args,
       wanted,
       bound: new Map<int, Type>(),
-      given: new Map<int, Type>(),
-      settled: new Set<int>(),
+      given: new Map<int, GivenArgument>(),
       literals: [],
       contextual: [],
       inference,

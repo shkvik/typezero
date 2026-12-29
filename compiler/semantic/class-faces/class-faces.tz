@@ -88,8 +88,8 @@ export class ClassFaces {
     const made = this.moduleTexts.expanded(this.values.types.program);
     const names: Renaming[] = [];
 
-    for (const { name, text } of this.faces.values()) {
-      names.push({ from: name, to: text });
+    for (const face of this.faces.values()) {
+      names.push({ from: face.name, to: face.text });
     }
     for (const one of made) {
       one.edits.renamed(names);
@@ -208,8 +208,7 @@ export class ClassFaces {
         continue;
       }
 
-      const { module, decl } = alias;
-      const home: NameHome = { module, name: decl.name };
+      const home: NameHome = { module: alias.module, name: alias.decl.name };
       const mark = `${kFaceMark}${this.faces.size + 1}`;
 
       this.faces.set(one.id, {
@@ -217,7 +216,7 @@ export class ClassFaces {
         name: `${home.name}$${home.module}${mark}`,
         text: this.values.types.typeText.typeText(one),
         classes: [],
-        isGeneric: tree.countOf(decl.typeParamsList) > 0,
+        isGeneric: tree.countOf(alias.decl.typeParamsList) > 0,
         hasPlain: false,
       });
     }
@@ -275,10 +274,10 @@ export class ClassFaces {
   }
 
   private loneFound(): void {
-    for (const { module, typeId } of this.values.types.faces.allRefs()) {
-      const type = this.values.types.store.typeOf(typeId);
+    for (const ref of this.values.types.faces.allRefs()) {
+      const type = this.values.types.store.typeOf(ref.typeId);
       const alias = this.values.types.aliasResolver.aliasHomeOf(type);
-      const isLone = !this.isLibrary(module) && !this.faces.has(typeId);
+      const isLone = !this.isLibrary(ref.module) && !this.faces.has(ref.typeId);
       if (alias != undefined && isLone) {
         this.lone.add(`${alias.module} ${alias.decl.name}`);
       }
@@ -290,19 +289,20 @@ export class ClassFaces {
 
     const writer = new TypeWriter();
 
-    for (const { module, loc, typeId } of this.values.types.faces.allRefs()) {
-      const name = this.faces.get(typeId)?.name;
+    for (const ref of this.values.types.faces.allRefs()) {
+      const name = this.faces.get(ref.typeId)?.name;
       const isSkipped =
-        this.isLibrary(module) || this.heritage.has(`${module} ${loc}`);
+        this.isLibrary(ref.module) ||
+        this.heritage.has(`${ref.module} ${ref.loc}`);
       if (name == undefined || isSkipped) {
         continue;
       }
-      if (this.partsOf(typeId, writer).length == 0) {
+      if (this.partsOf(ref.typeId, writer).length == 0) {
         continue;
       }
 
-      this.refWritten(module, loc, name);
-      this.written.add(typeId);
+      this.refWritten(ref.module, ref.loc, name);
+      this.written.add(ref.typeId);
     }
   }
 
@@ -326,8 +326,9 @@ export class ClassFaces {
       return [];
     }
 
-    const { module, name } = face.home;
-    const isMixed = face.hasPlain || this.lone.has(`${module} ${name}`);
+    const home = face.home;
+    const isMixed =
+      face.hasPlain || this.lone.has(`${home.module} ${home.name}`);
     if (face.isGeneric && isMixed) {
       return [];
     }
@@ -338,7 +339,7 @@ export class ClassFaces {
     );
 
     if (face.hasPlain) {
-      parts.push(writer.named({ module, name }));
+      parts.push(writer.named({ module: home.module, name: home.name }));
     }
 
     return parts;

@@ -148,10 +148,15 @@ export class FilledPlaceOwnership {
     );
 
     for (const one of found) {
-      const { owner, code, end } = one;
       const word = `${one.word} when the loop ends`;
 
-      this.fill({ owner, code, loc: iterable.loc, end, word });
+      this.fill({
+        owner: one.owner,
+        code: one.code,
+        loc: iterable.loc,
+        end: one.end,
+        word,
+      });
     }
 
     this.ownershipCheck.looseValueOwnership.forgetLoose(iterable);

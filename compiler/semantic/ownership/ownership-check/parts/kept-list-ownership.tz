@@ -126,16 +126,20 @@ export class KeptListOwnership {
       return false;
     }
 
-    const { first, second } = places;
-
-    this.ownershipCheck.valueOwnership.changePlaceOf(first, first.loc);
-    this.ownershipCheck.valueOwnership.changePlaceOf(second, second.loc);
-    this.ownershipCheck.callOwnership.checkMemHeld(first);
-    this.ownershipCheck.callOwnership.checkMemHeld(second);
+    this.ownershipCheck.valueOwnership.changePlaceOf(
+      places.first,
+      places.first.loc,
+    );
+    this.ownershipCheck.valueOwnership.changePlaceOf(
+      places.second,
+      places.second.loc,
+    );
+    this.ownershipCheck.callOwnership.checkMemHeld(places.first);
+    this.ownershipCheck.callOwnership.checkMemHeld(places.second);
     this.ownershipCheck.values.keptListTypes.noteItemSwap(
       stmt.id,
-      first,
-      second,
+      places.first,
+      places.second,
     );
 
     return true;

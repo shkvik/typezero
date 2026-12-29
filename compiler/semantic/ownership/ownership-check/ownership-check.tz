@@ -1,4 +1,5 @@
 import { replace } from "tz:mem";
+import { emptyNotes } from "./empty-notes.tz";
 import { UseOwnership } from "./parts/use-ownership.tz";
 import { CallOwnership } from "./parts/call-ownership.tz";
 import { FlowOwnership } from "./parts/flow-ownership.tz";
@@ -22,7 +23,10 @@ import { ClosureOwnership } from "./parts/closure-ownership.tz";
 import { DefaultOwnership } from "./parts/default-ownership.tz";
 import { PromiseOwnership } from "./parts/promise-ownership.tz";
 import { MoveUseOwnership } from "./parts/move-use-ownership.tz";
-import { OwnershipHint } from "./types/ownership-check.types.tz";
+import {
+  OwnershipHint,
+  OwnershipNotes,
+} from "./types/ownership-check.types.tz";
 import { TopMoveOwnership } from "./parts/top-move-ownership.tz";
 import { CallbackOwnership } from "./parts/callback-ownership.tz";
 import { FunctionOwnership } from "./parts/function-ownership.tz";
@@ -257,38 +261,8 @@ export class OwnershipCheck {
     this.namespaceCalleeOwnership = new NamespaceCalleeOwnership(this);
   }
 
-  public takeMoves(): Set<int> {
-    return replace(this.ownershipCheckContext.moveUses, new Set<int>());
-  }
-
-  public takeBorrows(): Set<string> {
-    return replace(this.ownershipCheckContext.borrowDecls, new Set<string>());
-  }
-
-  public takeKeptValues(): Set<int> {
-    return replace(this.ownershipCheckContext.keptValues, new Set<int>());
-  }
-
-  public takeHeldCopies(): Set<int> {
-    return replace(this.ownershipCheckContext.heldCopies, new Set<int>());
-  }
-
-  public takeLentClosures(): Set<int> {
-    return replace(this.ownershipCheckContext.lentClosures, new Set<int>());
-  }
-
-  public takeChangedConstants(): Set<string> {
-    return replace(
-      this.ownershipCheckContext.changedConstants,
-      new Set<string>(),
-    );
-  }
-
-  public takeReplacedConstants(): Set<string> {
-    return replace(
-      this.ownershipCheckContext.replacedConstants,
-      new Set<string>(),
-    );
+  public takeNotes(): OwnershipNotes {
+    return replace(this.ownershipCheckContext.notes, emptyNotes());
   }
 
   public traceStates(): void {

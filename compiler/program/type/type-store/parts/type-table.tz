@@ -1,28 +1,31 @@
-import { ObjectField, Type, TypeId, TypeKind } from "../../types/type.types.tz";
+import {
+  ObjectField,
+  Type,
+  TypeId,
+  TypeKind,
+  TypeRow,
+} from "../../types/type.types.tz";
 import { TypeStoreComposition } from "../type-store-composition.tz";
 
 export class TypeTable {
-  private readonly defined: Map<int, Type>;
+  constructor(private readonly typeStoreComposition: TypeStoreComposition) {}
 
-  constructor(private readonly typeStoreComposition: TypeStoreComposition) {
-    this.defined = new Map<int, Type>();
+  public readonly rowOf(type: Type | undefined): Read<TypeRow> | undefined {
+    return this.typeStoreComposition.typeStoreContext.rows[type?.id ?? -1];
   }
 
   public readonly typeOf(id: TypeId): Type {
-    const type = this.typeStoreComposition.typeStoreContext.all[id];
-    if (type == undefined) {
-      return this.typeStoreComposition.typeStoreContext.errorPlain;
-    }
+    const row = this.typeStoreComposition.typeStoreContext.rows[id];
 
-    return type;
+    return row?.type ?? this.typeStoreComposition.typeStoreContext.errorPlain;
   }
 
   public readonly typeCount(): int {
-    return this.typeStoreComposition.typeStoreContext.all.length;
+    return this.typeStoreComposition.typeStoreContext.rows.length;
   }
 
   public definedOf(type: Type): Type {
-    const known = this.defined.get(type.id);
+    const known = this.rowOf(type)?.defined;
     if (known != undefined) {
       return known;
     }
@@ -33,8 +36,10 @@ export class TypeTable {
     }
 
     const defined = this.typeStoreComposition.unionStore.unionOf(parts);
-    if (type.kind == TypeKind.Union && !type.recursive) {
-      this.defined.set(type.id, defined);
+    const row = this.typeStoreComposition.typeStoreContext.rows[type.id];
+    const isKept = type.kind == TypeKind.Union && !type.recursive;
+    if (row != undefined && isKept) {
+      row.defined = defined;
     }
 
     return defined;
@@ -63,19 +68,21 @@ export class TypeTable {
     return ids.join(" ");
   }
 
-  public keep(key: string, made: Type): Type {
-    this.typeStoreComposition.typeStoreContext.byKey.set(key, made);
+  public keep(key: string, row: Own<TypeRow>): Type {
+    this.typeStoreComposition.typeStoreContext.byKey.set(key, row.type);
 
-    return this.recorded(made);
+    return this.recorded(row);
   }
 
-  public recorded(made: Type): Type {
-    this.typeStoreComposition.typeStoreContext.all.push(made);
+  public recorded(row: Own<TypeRow>): Type {
+    const made = row.type;
+
+    this.typeStoreComposition.typeStoreContext.rows.push(row);
 
     return made;
   }
 
   public readonly nextId(): int {
-    return this.typeStoreComposition.typeStoreContext.all.length;
+    return this.typeStoreComposition.typeStoreContext.rows.length;
   }
 }

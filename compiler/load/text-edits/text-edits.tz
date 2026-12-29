@@ -134,8 +134,8 @@ export class TextEdits {
   }
 
   public renamed(names: Read<Renaming[]>): void {
-    for (const { from, to } of names) {
-      this.names.push({ from, to });
+    for (const name of names) {
+      this.names.push({ from: name.from, to: name.to });
     }
   }
 
@@ -160,12 +160,12 @@ export class TextEdits {
       return text;
     }
 
-    const { field, key } = span.part;
+    const part = span.part;
     if (!text.startsWith(kThisWord)) {
-      return text.replaceAll(`${field}${kMark}`, "");
+      return text.replaceAll(`${part.field}${kMark}`, "");
     }
 
-    const own = `${kThisWord}.${field}`;
+    const own = `${kThisWord}.${part.field}`;
     const rest = text.slice(own.length);
     const isOwn =
       text.startsWith(own) &&
@@ -182,6 +182,6 @@ export class TextEdits {
       return text;
     }
 
-    return `${kThisWord}.${key}${tail}`;
+    return `${kThisWord}.${part.key}${tail}`;
   }
 }

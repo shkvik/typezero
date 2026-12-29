@@ -1,6 +1,7 @@
 import { Code } from "../../../../diagnostic/code.tz";
 import { TypeKind } from "../../../../program/type/types/type.types.tz";
 import {
+  AliasDepth,
   EnumStep,
   GenericBuiltin,
   GenericTypeName,
@@ -58,6 +59,7 @@ export const kBuiltinNames = [
 export const kLengthMember = "length";
 export const kAliasDepthLimit = 1000;
 export const kAliasNestLimit = 50;
+export const kFreshDepth: AliasDepth = { working: 0, nested: 0 };
 export const kFalseText = "false";
 export const kTrueText = "true";
 

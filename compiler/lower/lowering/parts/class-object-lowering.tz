@@ -29,7 +29,7 @@ import {
   ClassLayout,
   Frame,
   IrValue,
-  LayoutShape,
+  LayoutFacts,
   Place,
 } from "../types/lowering.types.tz";
 import { Lowering } from "../lowering.tz";
@@ -220,24 +220,21 @@ export class ClassObjectLowering {
     }
 
     const rest = fields.filter((field) => !names.includes(field.name));
-    const layoutShape = this.lowering.loweringContext.layoutShapes.get(
-      layout.classId,
-    );
-    const shape: LayoutShape = {
-      name: layoutShape?.name ?? "",
-      fields: ordered.concat(rest),
-      flags: layoutShape?.flags ?? 0,
+    const own = this.lowering.loweringContext.layoutFacts.get(layout.classId);
+    const facts: LayoutFacts = {
+      shape: {
+        name: own?.shape.name ?? "",
+        fields: ordered.concat(rest),
+        flags: own?.shape.flags ?? 0,
+      },
+      fields: own?.fields.slice() ?? [],
+      slots: own?.slots.slice() ?? [],
+      mark: own?.mark,
     };
-    const placed = this.lowering.layoutLowering.fieldsOf(layout);
-    const slots =
-      this.lowering.loweringContext.layoutSlots.get(layout.classId)?.slice() ??
-      [];
     const descriptor = this.lowering.layoutDescriptorLowering.layoutDescriptor(
-      shape,
-      layout.drop,
-      placed,
       layout.classId,
-      slots,
+      layout.drop,
+      facts,
     );
 
     this.orderedDescriptors.set(key, descriptor);

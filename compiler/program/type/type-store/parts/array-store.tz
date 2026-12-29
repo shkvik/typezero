@@ -35,7 +35,7 @@ export class ArrayStore {
       form: ArrayForm.Lent,
     };
 
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, { type: made });
   }
 
   public readonly isLentArray(type: Type): boolean {
@@ -56,7 +56,7 @@ export class ArrayStore {
       form: ArrayForm.Readonly,
     };
 
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, { type: made });
   }
 
   public arrayOf(item: Type): Type {
@@ -73,7 +73,7 @@ export class ArrayStore {
       form: ArrayForm.Plain,
     };
 
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, { type: made });
   }
 
   public tupleOf(shape: Read<TupleShape>): Type {
@@ -96,12 +96,9 @@ export class ArrayStore {
       lent,
     };
 
-    this.typeStoreComposition.typeStoreContext.itemTable.set(
-      id,
-      shape.items.slice(),
-    );
+    const items = shape.items.slice();
 
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, { type: made, items });
   }
 
   public lentTuple(items: Own<Type[]>): Type {

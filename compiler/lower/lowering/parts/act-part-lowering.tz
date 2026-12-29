@@ -1,4 +1,9 @@
-import { ActPart, ClassLayout, LayoutField } from "../types/lowering.types.tz";
+import {
+  ActPart,
+  ClassLayout,
+  KnownParts,
+  LayoutField,
+} from "../types/lowering.types.tz";
 import { HeapKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { kLeafShape } from "../../../ledger/const/ledger.const.tz";
 import { InstanceField } from "../../../program/expression-answers/types/expression-answers.types.tz";
@@ -9,34 +14,24 @@ import { kPointerType } from "../const/lowering.const.tz";
 import { Lowering } from "../lowering.tz";
 
 export class ActPartLowering {
-  private readonly actPartless: Set<int>;
-  private readonly actParts: Map<int, ActPart[]>;
+  private readonly actParts: Map<int, KnownParts>;
 
   constructor(private readonly lowering: Lowering) {
-    this.actPartless = new Set<int>();
-    this.actParts = new Map<int, ActPart[]>();
+    this.actParts = new Map<int, KnownParts>();
   }
 
   public partsOfKey(key: int): ActPart[] | undefined {
     const known = this.actParts.get(key);
     if (known != undefined) {
-      return known.slice();
-    }
-    if (this.actPartless.has(key)) {
-      return undefined;
+      return known.parts?.slice();
     }
 
     const members = this.lowering.loweringContext.familyLists
       .get(key)
       ?.slice() ?? [key];
     const made = this.partsOfMembers(members);
-    if (made == undefined) {
-      this.actPartless.add(key);
 
-      return undefined;
-    }
-
-    this.actParts.set(key, made.slice());
+    this.actParts.set(key, { parts: made?.slice() });
 
     return made;
   }
@@ -231,26 +226,22 @@ export class ActPartLowering {
   }
 
   public partOf(layout: Read<ClassLayout>, name: string): int {
-    const captured = this.lowering.loweringContext.closureFields.get(
-      `${layout.classId} ${name}`,
-    );
+    const fields = this.lowering.layoutLowering.shapeFieldsOf(layout);
+    const at = fields.findIndex((one) => one.name == name);
+    const facts = this.lowering.loweringContext.layoutFacts.get(layout.classId);
+    const captured = facts?.parts?.[at];
     if (captured != undefined) {
       return captured;
     }
 
-    const field = this.lowering.layoutLowering
-      .shapeFieldsOf(layout)
-      .find((one) => one.name == name);
+    const field = fields[at];
     if (field == undefined || this.heldByField(field.type) == undefined) {
       return -1;
     }
 
-    const home = this.lowering.loweringContext.layoutHomes.get(layout.classId);
+    const home = layout.home;
     if (home == undefined) {
-      const own = this.partsAmong(
-        undefined,
-        this.lowering.layoutLowering.shapeFieldsOf(layout),
-      );
+      const own = this.partsAmong(undefined, fields);
       const part = this.lowering.actFamilyLowering.topField(undefined, field);
 
       return own.findIndex((one) => this.isSamePart(one, part));

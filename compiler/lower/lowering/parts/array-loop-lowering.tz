@@ -301,7 +301,7 @@ export class ArrayLoopLowering {
     const binding = statement.binding;
     const key = this.lowering.framePlaces.placeKey(frame.module, binding.loc);
 
-    return !this.lowering.loweringContext.borrows.has(key);
+    return !this.lowering.loweringContext.notes.borrows.has(key);
   }
 
   public loopItemType(frame: Frame, expr: Expr): Type | undefined {

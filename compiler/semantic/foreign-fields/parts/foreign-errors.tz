@@ -18,9 +18,10 @@ export class ForeignErrors {
     }
 
     for (const gap of this.missing.slice()) {
-      const { word, other } = gap;
-
-      this.report(gap.module, gap.loc, Code.PartMissing, { word, other });
+      this.report(gap.module, gap.loc, Code.PartMissing, {
+        word: gap.word,
+        other: gap.other,
+      });
     }
   }
 

@@ -13,63 +13,64 @@ export class HeldStepTypes {
   constructor(private readonly expressionTypes: ExpressionTypes) {}
 
   public heldSteps(step: HeldStep): HeldStep[] {
-    const { type, name, module, loc } = step;
-
-    switch (type.kind) {
+    switch (step.type.kind) {
       case TypeKind.Array:
         return [
           {
-            type: this.expressionTypes.types.store.itemOf(type),
-            name,
-            module,
-            loc,
+            type: this.expressionTypes.types.store.itemOf(step.type),
+            name: step.name,
+            module: step.module,
+            loc: step.loc,
           },
         ];
       case TypeKind.Tuple:
         return this.stepParts(
-          this.expressionTypes.types.store.itemsOf(type),
+          this.expressionTypes.types.store.itemsOf(step.type),
           step,
         );
       case TypeKind.Union:
         return this.stepParts(
-          this.expressionTypes.types.store.partsOf(type),
+          this.expressionTypes.types.store.partsOf(step.type),
           step,
         );
       case TypeKind.Dict:
         return [
           {
-            type: this.expressionTypes.types.store.valueOf(type),
-            name,
-            module,
-            loc,
+            type: this.expressionTypes.types.store.valueOf(step.type),
+            name: step.name,
+            module: step.module,
+            loc: step.loc,
           },
         ];
       case TypeKind.Result: {
-        const value = this.expressionTypes.types.store.valueOf(type);
-        const error = this.expressionTypes.types.store.errorOf(type);
+        const value = this.expressionTypes.types.store.valueOf(step.type);
+        const error = this.expressionTypes.types.store.errorOf(step.type);
 
         return this.stepParts([value, error], step);
       }
       case TypeKind.Object:
         return this.expressionTypes.types.store
-          .fieldsOf(type)
+          .fieldsOf(step.type)
           .map((field): HeldStep => {
-            return { type: field.type, name, module, loc };
+            return {
+              type: field.type,
+              name: step.name,
+              module: step.module,
+              loc: step.loc,
+            };
           });
       case TypeKind.Instance:
-        return this.fieldSteps(type, step);
+        return this.fieldSteps(step.type, step);
       case TypeKind.Function:
-        return this.captureSteps(type);
+        return this.captureSteps(step.type);
       default:
         return [];
     }
   }
 
   private readonly stepParts(parts: Read<Type[]>, step: HeldStep): HeldStep[] {
-    const { name, module, loc } = step;
-
     return parts.map((type): HeldStep => {
-      return { type, name, module, loc };
+      return { type, name: step.name, module: step.module, loc: step.loc };
     });
   }
 
@@ -129,10 +130,14 @@ export class HeldStepTypes {
     for (const field of this.expressionTypes.instanceTypes.instanceFields(
       type,
     ) ?? []) {
-      const { loc } = field;
       const name = `${type.name}.${field.name}`;
 
-      found.push({ type: field.type, name, module: type.module, loc });
+      found.push({
+        type: field.type,
+        name,
+        module: type.module,
+        loc: field.loc,
+      });
     }
   }
 
@@ -194,13 +199,19 @@ export class HeldStepTypes {
       const isValue =
         symbol.kind == SymbolKind.Variable ||
         symbol.kind == SymbolKind.Parameter;
-      const { loc, kind } = symbol;
-      const type = this.expressionTypes.variableTypes.variableOf(module, loc);
+      const type = this.expressionTypes.variableTypes.variableOf(
+        module,
+        symbol.loc,
+      );
       if (!isOutside || !isValue || type == undefined) {
         continue;
       }
       if (
-        this.expressionTypes.globalTypes.isGlobalTarget({ module, loc, kind })
+        this.expressionTypes.globalTypes.isGlobalTarget({
+          module,
+          loc: symbol.loc,
+          kind: symbol.kind,
+        })
       ) {
         continue;
       }

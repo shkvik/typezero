@@ -24,7 +24,7 @@ export class HolderStore {
       wraps: true,
     };
 
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, { type: made });
   }
 
   public resultOf(value: Type, error: Type): Type {
@@ -41,7 +41,7 @@ export class HolderStore {
       errorId: error.id,
     };
 
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, { type: made });
   }
 
   public promiseOf(value: Type): Type {
@@ -57,7 +57,7 @@ export class HolderStore {
       valueId: value.id,
     };
 
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, { type: made });
   }
 
   public iteratorOf(shape: IteratorShape): Type {
@@ -72,12 +72,16 @@ export class HolderStore {
       return known;
     }
 
-    const id = this.typeStoreComposition.typeTable.nextId();
-    const made: Type = { id, kind: TypeKind.Iterator, isAsync: shape.async };
+    const made: Type = {
+      id: this.typeStoreComposition.typeTable.nextId(),
+      kind: TypeKind.Iterator,
+      isAsync: shape.async,
+      yieldedId: shape.yielded.id,
+      returnedId: shape.returned.id,
+      sentId: shape.sent.id,
+    };
 
-    this.typeStoreComposition.typeStoreContext.iteratorTable.set(id, shape);
-
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, { type: made });
   }
 
   public dictOf(dict: DictKind, key: Type, value: Type): Type {
@@ -96,7 +100,7 @@ export class HolderStore {
       valueId: value.id,
     };
 
-    return this.typeStoreComposition.typeTable.keep(text, made);
+    return this.typeStoreComposition.typeTable.keep(text, { type: made });
   }
 
   private readonly dictWord(dict: DictKind): string {

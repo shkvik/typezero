@@ -20,6 +20,7 @@ import { FunctionDecl } from "../../../../../program/ast/types/ast.types.functio
 import {
   ClassLookup,
   ClassMemberEntry,
+  StaticOwner,
 } from "../../types/expression-types.types.tz";
 import { InstanceField } from "../../../../../program/expression-answers/types/expression-answers.types.tz";
 import { ExpressionTypes } from "../../expression-types.tz";
@@ -449,11 +450,11 @@ export class InstanceTypes {
     }
 
     const instance = entry.instance;
-    const part = this.partOf(entry.owner, method);
+    const part = this.partOf(entry.owner, instance.module, method);
     const context = this.expressionTypes.types.memberResolver.classContext(
       instance,
-      tree.typeParamsOf(part.typeParamsList),
-      this.partModule(part, instance.module),
+      tree.typeParamsOf(part.decl.typeParamsList),
+      part.module,
     );
 
     return this.expressionTypes.types.signatureResolver.signature(
@@ -470,11 +471,10 @@ export class InstanceTypes {
     const tree = this.expressionTypes.types.program.tree;
 
     const instance = entry.instance;
-    const part = this.partOf(entry.owner, method);
-    const home = this.partModule(part, instance.module);
+    const part = this.partOf(entry.owner, instance.module, method);
     const opened = this.expressionTypes.types.typeSubstitution.parameterTypes(
-      home,
-      tree.typeParamsOf(part.typeParamsList),
+      part.module,
+      tree.typeParamsOf(part.decl.typeParamsList),
     );
     const generic = this.expressionTypes.classTypes.methodFunction(
       entry.owner,
@@ -501,28 +501,31 @@ export class InstanceTypes {
     );
   }
 
-  public readonly partOf(owner: ClassDecl, method: FunctionDecl): ClassDecl {
-    return (
-      this.expressionTypes.expressionTypesContext.methodParts.get(method.id) ??
-      owner
+  public readonly partOf(
+    owner: ClassDecl,
+    module: int,
+    method: FunctionDecl,
+  ): StaticOwner {
+    const part = this.expressionTypes.expressionTypesContext.methodParts.get(
+      method.id,
     );
+
+    return part ?? { decl: owner, module };
+  }
+
+  public readonly isOwnMethod(owner: ClassDecl, method: FunctionDecl): boolean {
+    const part = this.expressionTypes.expressionTypesContext.methodParts.get(
+      method.id,
+    );
+
+    return part == undefined || part.decl.id == owner.id;
   }
 
   public readonly methodHome(module: int, method: FunctionDecl): int {
     const part = this.expressionTypes.expressionTypesContext.methodParts.get(
       method.id,
     );
-    if (part == undefined) {
-      return module;
-    }
 
-    return this.partModule(part, module);
-  }
-
-  public readonly partModule(part: ClassDecl, module: int): int {
-    return (
-      this.expressionTypes.expressionTypesContext.partHomes.get(part.id) ??
-      module
-    );
+    return part?.module ?? module;
   }
 }

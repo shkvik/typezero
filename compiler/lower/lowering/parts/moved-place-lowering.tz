@@ -11,7 +11,7 @@ export class MovedPlaceLowering {
 
   public isMoveHere(frame: Read<Frame>, given: Read<Expr>): boolean {
     const body = frame.body;
-    if (!this.lowering.loweringContext.moves.has(given.id)) {
+    if (!this.lowering.loweringContext.notes.moves.has(given.id)) {
       return false;
     }
     if (body.kind != BodyKind.Inline) {

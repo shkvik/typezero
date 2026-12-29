@@ -6,10 +6,7 @@ import { ProcessRules } from "../../library/process-rules/process-rules.tz";
 import { EmbeddedFiles } from "../../../load/embedded-files/embedded-files.tz";
 import { LibraryTables } from "../../library/library-tables/library-tables.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
-import {
-  ClassDecl,
-  ClassField,
-} from "../../../program/ast/types/ast.types.classes.tz";
+import { ClassField } from "../../../program/ast/types/ast.types.classes.tz";
 import {
   ConstructorCast,
   FunctionDoor,
@@ -58,7 +55,6 @@ export class ExpressionTypesContext {
   readonly printedValues: Set<int>;
   readonly thisPlaces: ThisPlace[];
   readonly walkedClasses: Set<int>;
-  readonly partHomes: Map<int, int>;
   readonly writtenTargets: Set<int>;
   pathSources: Map<string, string[]>;
   readonly fixedLengths: Set<string>;
@@ -76,7 +72,7 @@ export class ExpressionTypesContext {
   readonly records: Map<int, ValueRecord>;
   readonly doorTexts: Map<string, string[]>;
   readonly doors: Map<string, VariableDoor>;
-  readonly methodParts: Map<int, ClassDecl>;
+  readonly methodParts: Map<int, StaticOwner>;
   readonly metadataRecords: Map<string, Type>;
   readonly constructorCasts: ConstructorCast[];
   readonly initializing: InitializingVariable[];
@@ -120,7 +116,6 @@ export class ExpressionTypesContext {
     this.printedValues = new Set<int>();
     this.thisPlaces = [];
     this.walkedClasses = new Set<int>();
-    this.partHomes = new Map<int, int>();
     this.writtenTargets = new Set<int>();
     this.pathSources = new Map<string, string[]>();
     this.fixedLengths = new Set<string>();
@@ -138,7 +133,7 @@ export class ExpressionTypesContext {
     this.records = new Map<int, ValueRecord>();
     this.doorTexts = new Map<string, string[]>();
     this.doors = new Map<string, VariableDoor>();
-    this.methodParts = new Map<int, ClassDecl>();
+    this.methodParts = new Map<int, StaticOwner>();
     this.metadataRecords = new Map<string, Type>();
     this.constructorCasts = [];
     this.initializing = [];

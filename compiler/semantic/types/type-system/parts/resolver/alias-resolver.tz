@@ -1,6 +1,7 @@
 import { TypeAliasDecl } from "../../../../../program/ast/types/ast.types.classes.tz";
 import {
   AliasHome,
+  AliasDepth,
   AliasDoor,
   DoorState,
   TypeContext,
@@ -21,20 +22,19 @@ import {
 import {
   kAliasDepthLimit,
   kAliasNestLimit,
+  kFreshDepth,
 } from "../../../type-resolver/const/type-resolver.const.tables.tz";
 import { TypeSystem } from "../../type-system.tz";
 
 export class AliasResolver {
   private readonly endless: Set<string>;
-  private readonly nesting: Map<string, int>;
-  private readonly working: Map<string, int>;
+  private readonly depths: Map<string, AliasDepth>;
   private readonly extending: TypeAliasDecl[];
   private readonly aliasHomes: Map<int, AliasHome>;
 
   constructor(private readonly typeSystem: TypeSystem) {
     this.endless = new Set<string>();
-    this.nesting = new Map<string, int>();
-    this.working = new Map<string, int>();
+    this.depths = new Map<string, AliasDepth>();
     this.extending = [];
     this.aliasHomes = new Map<int, AliasHome>();
   }
@@ -66,11 +66,10 @@ export class AliasResolver {
       return this.reenter(module, decl, key, args, label);
     }
 
-    const depth = this.working.get(home) ?? 0;
-    const nested = this.nesting.get(home) ?? 0;
+    const depth = this.depths.get(home) ?? kFreshDepth;
     const seen = new Set<int>();
     if (
-      depth > 0 &&
+      depth.working > 0 &&
       this.typeSystem.conditionalResolver.anyDepends(args, seen)
     ) {
       return this.typeSystem.operationResolver.operation(
@@ -82,12 +81,12 @@ export class AliasResolver {
 
     const error = this.typeSystem.store.plain(TypeKind.Error);
 
-    if (depth >= kAliasDepthLimit) {
+    if (depth.working >= kAliasDepthLimit) {
       this.reportDepth(module, decl, home, false);
 
       return error;
     }
-    if (nested >= kAliasNestLimit) {
+    if (depth.nested >= kAliasNestLimit) {
       this.reportDepth(module, decl, home, true);
 
       return error;
@@ -107,10 +106,10 @@ export class AliasResolver {
     };
 
     this.typeSystem.typeSystemContext.doors.set(key, door);
-    const step = this.nestingStep(isTail);
-
-    this.working.set(home, depth + 1);
-    this.nesting.set(home, nested + step);
+    this.depths.set(home, {
+      working: depth.working + 1,
+      nested: depth.nested + this.nestingStep(isTail),
+    });
 
     const body = this.aliasBody(
       decl,
@@ -123,8 +122,7 @@ export class AliasResolver {
 
     const result = this.endedOr(home, settled);
 
-    this.working.set(home, depth);
-    this.nesting.set(home, nested);
+    this.depths.set(home, depth);
     this.aliasDone(key, result);
     this.labelAlias(decl, result, label);
     this.labelLibraryUnion(module, decl, result, label);

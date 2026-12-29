@@ -11,11 +11,9 @@ import {
 import { OwnershipCheck } from "../ownership-check.tz";
 
 export class StaticLookOwnership {
-  private readonly overrideIds: Map<string, int[]>;
   private readonly staticLooks: Map<int, Set<int>>;
 
   constructor(private readonly ownershipCheck: OwnershipCheck) {
-    this.overrideIds = new Map<string, int[]>();
     this.staticLooks = new Map<int, Set<int>>();
   }
 
@@ -206,25 +204,5 @@ export class StaticLookOwnership {
     }
 
     return false;
-  }
-
-  public readonly overridesNamed(name: string): int[] {
-    const known = this.overrideIds.get(name);
-    if (known == undefined) {
-      return [];
-    }
-
-    return known.slice();
-  }
-
-  public noteOverride(name: string, id: int): void {
-    const known = this.overrideIds.get(name);
-    if (known != undefined) {
-      known.push(id);
-
-      return;
-    }
-
-    this.overrideIds.set(name, [id]);
   }
 }

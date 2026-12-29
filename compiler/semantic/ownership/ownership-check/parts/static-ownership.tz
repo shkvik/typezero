@@ -65,16 +65,10 @@ export class StaticOwnership {
     const loc = field.loc;
     const name = field.word;
 
-    this.ownershipCheck.ownershipCheckContext.staticPlaces.set(key, {
-      module,
-      loc,
-      name,
-      isReadOnly: false,
+    this.ownershipCheck.ownershipCheckContext.declaredPlaces.set(key, {
+      at: this.ownershipCheck.ownershipCheckContext.steps.length,
+      place: { module, loc, name, isReadOnly: false },
     });
-    this.ownershipCheck.ownershipCheckContext.declareSteps.set(
-      key,
-      this.ownershipCheck.ownershipCheckContext.steps.length,
-    );
     this.ownershipCheck.codeStepOwnership.addStep({
       kind: StepKind.Declare,
       before: [this.ownershipCheck.ownershipCheckContext.state.at],

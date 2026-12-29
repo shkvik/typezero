@@ -287,7 +287,7 @@ export class ArenaLowering {
     tz: Type,
   ): LLVMValue | undefined {
     if (
-      !this.lowering.loweringContext.borrows.has(key) ||
+      !this.lowering.loweringContext.notes.borrows.has(key) ||
       !this.lowering.memoryLowering.isManaged(tz)
     ) {
       return undefined;
@@ -302,7 +302,7 @@ export class ArenaLowering {
     const isGlobal =
       place.owner == kNoOwner &&
       !this.lowering.loweringContext.letKeys.has(key);
-    const isChanged = this.lowering.loweringContext.changedGlobals.has(key);
+    const isChanged = this.lowering.loweringContext.notes.changed.has(key);
     const isKept = isGlobal && !isChanged && this.isImmortalKind(place.tz);
 
     return isKept && this.lowering.loweringContext.immortalGlobals.has(key);

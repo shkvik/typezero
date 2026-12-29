@@ -308,10 +308,13 @@ export class ResultChainLowering {
     chain: Read<ResultChain>,
     isOk: boolean,
   ): IrValue | undefined {
-    const { result, layout, type } = chain;
     const loc = chain.call.loc;
 
-    return this.partPassed(frame, { result, layout, type, loc }, isOk);
+    return this.partPassed(
+      frame,
+      { result: chain.result, layout: chain.layout, type: chain.type, loc },
+      isOk,
+    );
   }
 
   private partPassed(
@@ -319,10 +322,9 @@ export class ResultChainLowering {
     part: Read<ResultPart>,
     isOk: boolean,
   ): IrValue | undefined {
-    const { result, layout, type, loc } = part;
-    const from = this.partType(result, isOk);
-    const value = this.lowering.values.types.store.valueOf(type);
-    const error = this.lowering.values.types.store.errorOf(type);
+    const from = this.partType(part.result, isOk);
+    const value = this.lowering.values.types.store.valueOf(part.type);
+    const error = this.lowering.values.types.store.errorOf(part.type);
     const wanted = this.lowering.resultLowering.pickType(isOk, value, error);
     const isClosed = this.isHalfClosed(from, wanted);
     if (isClosed) {
@@ -333,53 +335,58 @@ export class ResultChainLowering {
       (this.lowering.resultLowering.isEmptyHalf(wanted) &&
         !this.lowering.resultLowering.isEmptyHalf(from))
     ) {
-      this.lowering.memoryLowering.dropping(frame, result);
+      this.lowering.memoryLowering.dropping(frame, part.result);
 
       return this.lowering.resultLowering.madeResult(
         frame,
-        type,
+        part.type,
         isOk,
         undefined,
-        loc,
+        part.loc,
       );
     }
 
-    const site = frame.made.extract(result.value, layout.site);
+    const site = frame.made.extract(part.result.value, part.layout.site);
     if (this.lowering.resultLowering.isEmptyHalf(from)) {
       return this.lowering.resultLowering.madeResult(
         frame,
-        type,
+        part.type,
         isOk,
         undefined,
-        loc,
+        part.loc,
         site,
       );
     }
 
     const position = this.lowering.arrayLowering.choose(
       isOk,
-      layout.value,
-      layout.error,
+      part.layout.value,
+      part.layout.error,
     );
     const half = this.lowering.resultLowering.resultHalf(
       frame,
-      result,
+      part.result,
       position,
       from,
     );
-    if (result.owned != true) {
+    if (part.result.owned != true) {
       return this.lowering.resultLowering.madeResult(
         frame,
-        type,
+        part.type,
         isOk,
         half,
-        loc,
+        part.loc,
         site,
       );
     }
 
-    this.lowering.actResultLowering.halfNamed(half, result, position, true);
-    this.lowering.actResultLowering.resultLeft(frame, result);
+    this.lowering.actResultLowering.halfNamed(
+      half,
+      part.result,
+      position,
+      true,
+    );
+    this.lowering.actResultLowering.resultLeft(frame, part.result);
 
     const taken: IrValue = {
       type: half.type,
@@ -390,10 +397,10 @@ export class ResultChainLowering {
 
     return this.lowering.resultLowering.madeResult(
       frame,
-      type,
+      part.type,
       isOk,
       taken,
-      loc,
+      part.loc,
       site,
     );
   }

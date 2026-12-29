@@ -172,6 +172,11 @@ export type ValueTarget = {
   readonly loc: int;
 };
 
+export type GlobalValue = {
+  readonly target: ValueTarget;
+  readonly isOverloaded: boolean;
+};
+
 export type MetadataRecord = {
   readonly title: string;
   readonly type: Type | undefined;
@@ -352,9 +357,13 @@ export type VariableDoor = {
   readonly isWhole: boolean;
 };
 
+export type ArrayPart = {
+  readonly type: Type;
+  readonly spread?: Type;
+};
+
 export type ArrayDraft = {
-  readonly types: Map<int, Type>;
-  readonly spreads: Map<int, Type>;
+  readonly parts: Map<int, ArrayPart>;
   seen?: Type;
   hasDecimal: boolean;
 };
@@ -522,14 +531,18 @@ export enum ArgumentForm {
   LiteralText,
 }
 
+export type GivenArgument = {
+  readonly type: Type;
+  readonly isSettled: boolean;
+};
+
 export type GenericDraft = {
   readonly target: GenericTarget;
   readonly argsList?: AstList;
   readonly args: CallArgument[];
   readonly wanted?: Type;
   readonly bound: Map<int, Type>;
-  readonly given: Map<int, Type>;
-  readonly settled: Set<int>;
+  readonly given: Map<int, GivenArgument>;
   readonly literals: int[];
   contextual: int[];
   readonly inference: InferenceSet;

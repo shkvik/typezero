@@ -86,8 +86,10 @@ export class GeneratorSourceLowering {
         return undefined;
       }
 
-      const binding = new Map<int, Type>(this.lowering.loweringContext.binding);
-      const suffix = this.lowering.loweringContext.instanceSuffix;
+      const binding = new Map<int, Type>(
+        this.lowering.loweringContext.instance.binding,
+      );
+      const suffix = this.lowering.loweringContext.instance.suffix;
 
       return { module, fn, shape, args, loc: call.loc, binding, suffix };
     }
@@ -133,12 +135,18 @@ export class GeneratorSourceLowering {
       return undefined;
     }
 
-    const { owner, decl, fn } = found;
-    if (!fn.isGenerator || fn.isAsync || owner.kind != TypeKind.Instance) {
+    if (
+      !found.fn.isGenerator ||
+      found.fn.isAsync ||
+      found.owner.kind != TypeKind.Instance
+    ) {
       return undefined;
     }
 
-    const shape = this.lowering.classLowering.methodShape(owner.module, fn);
+    const shape = this.lowering.classLowering.methodShape(
+      found.owner.module,
+      found.fn,
+    );
     const home = this.lowering.values.instanceTypes.classDeclOf(type);
     const hasMany =
       home != undefined && this.lowering.inheritanceLowering.hasChildren(home);
@@ -147,14 +155,14 @@ export class GeneratorSourceLowering {
     }
 
     const module = this.lowering.values.instanceTypes.methodHome(
-      owner.module,
-      fn,
+      found.owner.module,
+      found.fn,
     );
     const params = this.lowering.values.types.typeSubstitution.parameterTypes(
-      owner.module,
-      tree.typeParamsOf(decl.typeParamsList),
+      found.owner.module,
+      tree.typeParamsOf(found.decl.typeParamsList),
     );
-    const types = this.lowering.values.types.store.argsOf(owner).slice();
+    const types = this.lowering.values.types.store.argsOf(found.owner).slice();
     const binding = this.lowering.genericLowering.bindingOf(params, types);
     const bound = this.lowering.genericLowering.shapeWith(shape, binding);
     const args = tree.argumentsOf(call?.argsList).slice();
@@ -164,7 +172,7 @@ export class GeneratorSourceLowering {
 
     return {
       module,
-      fn,
+      fn: found.fn,
       shape: bound,
       args,
       loc,

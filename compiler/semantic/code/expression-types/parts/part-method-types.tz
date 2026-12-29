@@ -7,21 +7,14 @@ export class PartMethodTypes {
   public indexPart(part: ClassDecl, module: int): void {
     const tree = this.expressionTypes.types.program.tree;
 
-    if (!this.expressionTypes.expressionTypesContext.partHomes.has(part.id)) {
-      this.expressionTypes.expressionTypesContext.partHomes.set(
-        part.id,
-        module,
-      );
-    }
-
     for (const method of tree.functionsOf(part.methodsList)) {
       if (
         !this.expressionTypes.expressionTypesContext.methodParts.has(method.id)
       ) {
-        this.expressionTypes.expressionTypesContext.methodParts.set(
-          method.id,
-          part,
-        );
+        this.expressionTypes.expressionTypesContext.methodParts.set(method.id, {
+          decl: part,
+          module,
+        });
       }
     }
   }

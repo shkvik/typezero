@@ -34,8 +34,8 @@ export class ProgramExpansion {
     this.original = undefined;
     this.chosen = [];
 
-    for (const { path, textFile } of overlays) {
-      this.overlays.push({ path, textFile });
+    for (const overlay of overlays) {
+      this.overlays.push({ path: overlay.path, textFile: overlay.textFile });
     }
   }
 

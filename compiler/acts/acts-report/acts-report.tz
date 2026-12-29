@@ -37,10 +37,9 @@ export class ActsReport {
 
       const why = refused.get(one.index);
       if (gap != undefined || why != undefined) {
-        const { module, loc } = one;
         const text = this.textOf(this.titleOf(one), gap, why);
 
-        doubts.push({ module, loc, text });
+        doubts.push({ module: one.module, loc: one.loc, text });
       }
     }
 

@@ -281,8 +281,7 @@ export class GenericTypes {
         module,
       );
 
-      draft.given.set(index, given);
-      draft.settled.add(index);
+      draft.given.set(index, { type: given, isSettled: true });
     }
   }
 
@@ -314,8 +313,7 @@ export class GenericTypes {
     for (let index = 0; index < draft.args.length; index++) {
       const arg = draft.args[index];
       const given = draft.given.get(index);
-      const isOpen = arg != undefined && !draft.settled.has(index);
-      if (isOpen && arg != undefined && given != undefined) {
+      if (arg != undefined && given != undefined && !given.isSettled) {
         const to = this.expressionTypes.types.genericRules.slotAt(
           shape,
           index,
@@ -324,7 +322,12 @@ export class GenericTypes {
 
         const expr = tree.exprOf(arg.exprId);
 
-        this.boundArgument(draft, expr, { given, wanted: to }, module);
+        this.boundArgument(
+          draft,
+          expr,
+          { given: given.type, wanted: to },
+          module,
+        );
       }
 
       const param = shape.params[index];

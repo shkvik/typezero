@@ -16,11 +16,8 @@ export class ClassReflects {
   constructor(private readonly classValues: ClassValues) {}
 
   public reflectsWritten(): void {
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walked.slice()) {
-      this.reflectWritten(id, module);
+    for (const one of this.classValues.classValuesContext.walked.slice()) {
+      this.reflectWritten(one.id, one.module);
     }
   }
 
@@ -82,26 +79,22 @@ export class ClassReflects {
   public reflectsFound(): void {
     const tree = this.classValues.values.types.program.tree;
 
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walked.slice()) {
-      const expr = tree.exprOf(id);
+    for (const walked of this.classValues.classValuesContext.walked.slice()) {
+      const expr = tree.exprOf(walked.id);
       if (expr.kind != ExprKind.Call) {
         continue;
       }
-      if (this.isReflect(tree.exprOf(expr.calleeId), module)) {
+      if (this.isReflect(tree.exprOf(expr.calleeId), walked.module)) {
         this.classValues.classValuesContext.isReflecting = true;
       }
     }
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walkedFunctions.slice()) {
-      const params = tree.typeParamsOf(tree.functionOf(id).typeParamsList);
+    for (const walked of this.classValues.classValuesContext.walkedFunctions.slice()) {
+      const params = tree.typeParamsOf(
+        tree.functionOf(walked.id).typeParamsList,
+      );
       const types =
         this.classValues.values.types.typeSubstitution.parameterTypes(
-          module,
+          walked.module,
           params,
         );
       if (

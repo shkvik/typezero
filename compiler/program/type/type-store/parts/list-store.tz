@@ -60,107 +60,65 @@ export class ListStore {
   }
 
   public readonly partsOf(type: Type | undefined): Type[] {
-    const parts = this.typeStoreComposition.typeStoreContext.partTable.get(
-      type?.id ?? -1,
-    );
-    if (parts == undefined) {
-      return [];
-    }
+    const row = this.typeStoreComposition.typeTable.rowOf(type);
 
-    return parts.slice();
-  }
-
-  private readonly partCount(type: Type | undefined): int {
-    return (
-      this.typeStoreComposition.typeStoreContext.partTable.get(type?.id ?? -1)
-        ?.length ?? 0
-    );
+    return row?.parts?.slice() ?? [];
   }
 
   public readonly itemsOf(type: Type | undefined): Type[] {
-    const items = this.typeStoreComposition.typeStoreContext.itemTable.get(
-      type?.id ?? -1,
-    );
-    if (items == undefined) {
-      return [];
-    }
+    const row = this.typeStoreComposition.typeTable.rowOf(type);
 
-    return items.slice();
+    return row?.items?.slice() ?? [];
   }
 
   public readonly argsOf(type: Type | undefined): Type[] {
-    const args = this.typeStoreComposition.typeStoreContext.argTable.get(
-      type?.id ?? -1,
-    );
-    if (args == undefined) {
-      return [];
-    }
+    const row = this.typeStoreComposition.typeTable.rowOf(type);
 
-    return args.slice();
+    return row?.args?.slice() ?? [];
   }
 
   public readonly fieldsOf(type: Type | undefined): ObjectField[] {
-    const fields = this.typeStoreComposition.typeStoreContext.fieldTable.get(
-      type?.id ?? -1,
-    );
-    if (fields == undefined) {
-      return [];
-    }
+    const row = this.typeStoreComposition.typeTable.rowOf(type);
 
-    return fields.slice();
+    return row?.fields?.slice() ?? [];
   }
 
   public readonly fieldNamed(
     type: Type | undefined,
     name: string,
   ): ObjectField | undefined {
-    const fields = this.typeStoreComposition.typeStoreContext.fieldTable.get(
-      type?.id ?? -1,
-    );
-    if (fields == undefined) {
-      return undefined;
-    }
+    const row = this.typeStoreComposition.typeTable.rowOf(type);
 
-    return fields.find((field) => field.name == name);
+    return row?.fields?.find((field) => field.name == name);
   }
 
   public readonly textsOf(type: Type | undefined): string[] {
-    const texts = this.typeStoreComposition.typeStoreContext.textTable.get(
-      type?.id ?? -1,
-    );
-    if (texts == undefined) {
-      return [];
-    }
+    const row = this.typeStoreComposition.typeTable.rowOf(type);
 
-    return texts.slice();
+    return row?.texts?.slice() ?? [];
   }
 
   public readonly operandsOf(type: Type | undefined): Type[] {
-    const shape = this.typeStoreComposition.typeStoreContext.operationTable.get(
-      type?.id ?? -1,
-    );
-    if (shape == undefined) {
-      return [];
-    }
+    const row = this.typeStoreComposition.typeTable.rowOf(type);
 
-    return shape.operands.slice();
+    return row?.operation?.operands.slice() ?? [];
   }
 
   public readonly iteratorShapeOf(type: Type | undefined): IteratorShape {
-    const shape = this.typeStoreComposition.typeStoreContext.iteratorTable.get(
-      type?.id ?? -1,
-    );
-    if (shape == undefined) {
+    if (type == undefined || type.kind != TypeKind.Iterator) {
       return this.emptyIterator();
     }
 
-    return shape;
+    return {
+      yielded: this.typeStoreComposition.typeTable.typeOf(type.yieldedId),
+      returned: this.typeStoreComposition.typeTable.typeOf(type.returnedId),
+      sent: this.typeStoreComposition.typeTable.typeOf(type.sentId),
+      async: type.isAsync,
+    };
   }
 
   public readonly operationShapeOf(type: Type | undefined): OperationShape {
-    const shape = this.typeStoreComposition.typeStoreContext.operationTable.get(
-      type?.id ?? -1,
-    );
+    const shape = this.typeStoreComposition.typeTable.rowOf(type)?.operation;
     if (shape == undefined) {
       return this.emptyOperation();
     }

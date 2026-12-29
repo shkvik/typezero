@@ -87,11 +87,11 @@ export class InferredEventTypes {
     const tree = this.expressionTypes.types.program.tree;
 
     const rest = tree.argumentsOf(expr.argsList).slice(1);
-    const emitted =
-      this.expressionTypes.expressionTypesContext.eventMarks.firstEmits.get(
-        `${key} ${event}`,
-      );
-    const firstArgs = emitted?.args.slice();
+    const marks = this.expressionTypes.expressionTypesContext.eventMarks;
+    const firstArgs = marks.emitted
+      .get(key ?? "")
+      ?.get(event)
+      ?.args.slice();
     if (key == undefined || firstArgs == undefined) {
       return this.inferredLoose(rest, module);
     }
@@ -186,35 +186,22 @@ export class InferredEventTypes {
       this.emittedType(tree.exprOf(arg.exprId), module),
     );
     if (key == undefined) {
-      this.expressionTypes.expressionTypesContext.eventMarks.looseEmitModules.add(
-        module,
-      );
+      this.expressionTypes.expressionTypesContext.eventMarks.hasLooseEmit = true;
 
       return;
     }
 
     const marks = this.expressionTypes.expressionTypesContext.eventMarks;
-    const isNamed = marks.emittedNames.get(key)?.includes(event) ?? false;
 
-    if (!marks.emittedNames.has(key)) {
-      marks.emittedNames.set(key, []);
-    }
-    if (!isNamed) {
-      marks.emittedNames.get(key)?.push(event);
+    if (!marks.emitted.has(key)) {
+      marks.emitted.set(key, new Map<string, FirstEmit>());
     }
 
-    const slot = `${key} ${event}`;
-    const first =
-      this.expressionTypes.expressionTypesContext.eventMarks.firstEmits.get(
-        slot,
-      );
+    const first = marks.emitted.get(key)?.get(event);
     if (first == undefined) {
       const place = this.placeText(module, name.loc);
 
-      this.expressionTypes.expressionTypesContext.eventMarks.firstEmits.set(
-        slot,
-        { args: given, place },
-      );
+      marks.emitted.get(key)?.set(event, { args: given, place });
 
       return;
     }
@@ -324,11 +311,18 @@ export class InferredEventTypes {
     return `${file}:${place.line}:${place.column}`;
   }
 
+  private readonly emittedNames(key: string): string[] {
+    const emitted =
+      this.expressionTypes.expressionTypesContext.eventMarks.emitted.get(key);
+    if (emitted == undefined) {
+      return [];
+    }
+
+    return Array.from(emitted.keys());
+  }
+
   public unemittedListensCheck(module: int): void {
-    if (
-      this.expressionTypes.expressionTypesContext.eventMarks.looseEmitModules
-        .size > 0
-    ) {
+    if (this.expressionTypes.expressionTypesContext.eventMarks.hasLooseEmit) {
       return;
     }
 
@@ -338,10 +332,7 @@ export class InferredEventTypes {
         continue;
       }
 
-      const names =
-        this.expressionTypes.expressionTypesContext.eventMarks.emittedNames
-          .get(listen.key)
-          ?.slice() ?? [];
+      const names = this.emittedNames(listen.key);
       if (names.includes(listen.event)) {
         continue;
       }

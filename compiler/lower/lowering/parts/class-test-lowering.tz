@@ -56,12 +56,11 @@ export class ClassTestLowering {
       return undefined;
     }
     if (this.lowering.boxLowering.isBoxed(value.tz)) {
-      const { decl, module } = wanted;
       const test = this.lowering.boxTestLowering.boxInstanceTest(
         frame,
         value,
-        decl,
-        module,
+        wanted.decl,
+        wanted.module,
       );
       const tz = this.lowering.values.types.store.plain(TypeKind.Boolean);
 

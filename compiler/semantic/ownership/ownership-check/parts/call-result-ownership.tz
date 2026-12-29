@@ -375,7 +375,7 @@ export class CallResultOwnership {
 
     this.addHidden(key, name, key);
     this.ownershipCheck.variableOwnership.arrive(key);
-    this.ownershipCheck.ownershipCheckContext.keptValues.add(source.id);
+    this.ownershipCheck.ownershipCheckContext.notes.kept.add(source.id);
 
     return this.ownershipCheck.placeOwnership.loanOn(
       this.ownershipCheck.placeOwnership.wholePlace(key),

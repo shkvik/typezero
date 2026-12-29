@@ -12,11 +12,8 @@ export class ClassLists {
   constructor(private readonly classValues: ClassValues) {}
 
   public listsWritten(): void {
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walkedFunctions.slice()) {
-      this.listsOf(id, module);
+    for (const walked of this.classValues.classValuesContext.walkedFunctions.slice()) {
+      this.listsOf(walked.id, walked.module);
     }
     for (
       let module = 0;

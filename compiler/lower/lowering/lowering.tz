@@ -16,6 +16,7 @@ import { JsonLowering } from "./parts/json-lowering.tz";
 import { JumpLowering } from "./parts/jump-lowering.tz";
 import { LoopLowering } from "./parts/loop-lowering.tz";
 import { LoweringContext } from "./lowering-context.tz";
+import { OwnershipNotes } from "../../semantic/ownership/ownership-check/types/ownership-check.types.tz";
 import { TextLowering } from "./parts/text-lowering.tz";
 import { TypeLowering } from "./parts/type-lowering.tz";
 import { ArenaLowering } from "./parts/arena-lowering.tz";
@@ -336,18 +337,13 @@ export class Lowering {
   readonly generatorSourceLowering: GeneratorSourceLowering;
   readonly layoutDescriptorLowering: LayoutDescriptorLowering;
 
-  constructor(
-    values: Own<ExpressionTypes>,
-    moves: Own<Set<int>>,
-    borrows: Own<Set<string>>,
-    closures: Own<Set<int>>,
-  ) {
+  constructor(values: Own<ExpressionTypes>, notes: Own<OwnershipNotes>) {
     const name = values.types.program.modules[0]?.name ?? "";
 
     this.ir = new IrModule(name);
     this.values = values;
 
-    this.loweringContext = new LoweringContext(moves, borrows, closures);
+    this.loweringContext = new LoweringContext(notes);
 
     this.bitLowering = new BitLowering(this);
     this.boxLowering = new BoxLowering(this);
@@ -509,22 +505,6 @@ export class Lowering {
 
   public audit(): void {
     this.loweringContext.isAuditing = true;
-  }
-
-  public keepTemporaries(ids: Own<Set<int>>): void {
-    this.loweringContext.kept = ids;
-  }
-
-  public copyHeld(ids: Own<Set<int>>): void {
-    this.loweringContext.heldCopies = ids;
-  }
-
-  public keepChangedConstants(keys: Own<Set<string>>): void {
-    this.loweringContext.changedGlobals = keys;
-  }
-
-  public keepReplacedConstants(keys: Own<Set<string>>): void {
-    this.loweringContext.replacedGlobals = keys;
   }
 
   public checkCounts(): void {

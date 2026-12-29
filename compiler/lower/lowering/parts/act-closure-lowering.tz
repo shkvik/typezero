@@ -15,7 +15,7 @@ import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
 import { InstanceType, Type } from "../../../program/type/types/type.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { kLostPart, kNoPart } from "../const/lowering.const.tz";
-import { ClassLayout, ClosureCapture } from "../types/lowering.types.tz";
+import { ClosureCapture } from "../types/lowering.types.tz";
 import { Lowering } from "../lowering.tz";
 
 export class ActClosureLowering {
@@ -91,21 +91,14 @@ export class ActClosureLowering {
     return part;
   }
 
-  public capturesNoted(
-    layout: Read<ClassLayout>,
-    captures: Read<ClosureCapture[]>,
-  ): void {
-    for (const capture of captures) {
-      let part = capture.part;
-      if (capture.isShared || part < 0) {
-        part = kNoPart;
+  public readonly capturedParts(captures: Read<ClosureCapture[]>): int[] {
+    return captures.map((capture) => {
+      if (capture.isShared || capture.part < 0) {
+        return kNoPart;
       }
 
-      this.lowering.loweringContext.closureFields.set(
-        `${layout.classId} ${capture.field}`,
-        part,
-      );
-    }
+      return capture.part;
+    });
   }
 
   public closureBound(

@@ -20,13 +20,14 @@ export class OpenMakers {
         continue;
       }
 
-      const { module, loc } = use;
       const types = use.types.slice();
 
       if (
-        !this.classValues.values.types.moduleQuestions.isLibraryModule(module)
+        !this.classValues.values.types.moduleQuestions.isLibraryModule(
+          use.module,
+        )
       ) {
-        this.givenWritten(module, loc, types);
+        this.givenWritten(use.module, use.loc, types);
       }
     }
   }

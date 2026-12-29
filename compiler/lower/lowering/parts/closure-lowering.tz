@@ -30,6 +30,7 @@ import {
   ClosureCapture,
   Frame,
   IrValue,
+  LayoutFacts,
   LayoutShape,
   PassRule,
   PendingClosure,
@@ -89,7 +90,7 @@ export class ClosureLowering {
       return undefined;
     }
 
-    const isLent = this.lowering.loweringContext.lentClosures.has(fn.id);
+    const isLent = this.lowering.loweringContext.notes.closures.has(fn.id);
     const seen = this.capturesOf(frame, fn, isLent);
     const captures = this.lowering.actClosureLowering.capturesPlaced(seen);
     const name = this.lowering.ir.uniqueName(`tz.c${frame.module}.${fn.loc}.`);
@@ -102,8 +103,6 @@ export class ClosureLowering {
       fn,
     );
     const layout = this.closureLayout(name, title, captures, code.fn);
-
-    this.lowering.actClosureLowering.capturesNoted(layout, captures);
 
     const object = this.lowering.classObjectLowering.allocated(frame, layout);
 
@@ -125,12 +124,7 @@ export class ClosureLowering {
       shape,
       captures: captures.map((one) => this.placedCapture(layout, one)),
       struct: layout.struct,
-      bindingKeys: this.lowering.liftedFunctionLowering.bindingKeys(),
-      bindingTypes: this.lowering.liftedFunctionLowering.bindingTypes(),
-      instanceModule: this.lowering.loweringContext.instanceModule,
-      instanceStart: this.lowering.loweringContext.instanceStart,
-      instanceEnd: this.lowering.loweringContext.instanceEnd,
-      instanceSuffix: this.lowering.loweringContext.instanceSuffix,
+      instance: this.lowering.genericLowering.instanceNow(),
     });
 
     return { type: kPointerType, value: object, tz: type, owned: true };
@@ -264,17 +258,17 @@ export class ClosureLowering {
       fields,
       flags: kFunctionLayoutFlag,
     };
-    const descriptor = this.lowering.layoutDescriptorLowering.layoutDescriptor(
+    const facts: LayoutFacts = {
       shape,
-      drop,
-      placed,
+      fields: placed,
+      slots: [code],
+      parts: this.lowering.actClosureLowering.capturedParts(captures),
+    };
+    const descriptor = this.lowering.layoutLowering.describedLayout(
       classId,
-      [code],
+      drop,
+      facts,
     );
-
-    this.lowering.loweringContext.layoutFields.set(classId, placed);
-    this.lowering.loweringContext.layoutShapes.set(classId, shape);
-    this.lowering.loweringContext.layoutSlots.set(classId, [code]);
 
     return { struct, size, descriptor, classId, drop };
   }
@@ -354,29 +348,11 @@ export class ClosureLowering {
   }
 
   private closureLowered(pending: Read<PendingClosure>): void {
-    const binding = new Map<int, Type>();
-
-    for (let index = 0; index < pending.bindingKeys.length; index++) {
-      const key = pending.bindingKeys[index];
-      const type = pending.bindingTypes[index];
-      if (key != undefined && type != undefined) {
-        binding.set(key, type);
-      }
-    }
-
-    const savedBinding = replace(
-      this.lowering.loweringContext.binding,
-      binding,
+    const before = replace(
+      this.lowering.loweringContext.instance,
+      this.lowering.genericLowering.instanceCopied(pending.instance),
     );
-    const savedModule = this.lowering.loweringContext.instanceModule;
-    const savedStart = this.lowering.loweringContext.instanceStart;
-    const savedEnd = this.lowering.loweringContext.instanceEnd;
-    const savedSuffix = this.lowering.loweringContext.instanceSuffix;
 
-    this.lowering.loweringContext.instanceModule = pending.instanceModule;
-    this.lowering.loweringContext.instanceStart = pending.instanceStart;
-    this.lowering.loweringContext.instanceEnd = pending.instanceEnd;
-    this.lowering.loweringContext.instanceSuffix = pending.instanceSuffix;
     this.lowering.genericLowering.forgetExpressions();
     if (pending.isLifted == true) {
       this.lowering.liftedFunctionLowering.liftedBody(pending);
@@ -384,11 +360,7 @@ export class ClosureLowering {
       this.closureBody(pending);
     }
 
-    replace(this.lowering.loweringContext.binding, savedBinding);
-    this.lowering.loweringContext.instanceModule = savedModule;
-    this.lowering.loweringContext.instanceStart = savedStart;
-    this.lowering.loweringContext.instanceEnd = savedEnd;
-    this.lowering.loweringContext.instanceSuffix = savedSuffix;
+    replace(this.lowering.loweringContext.instance, before);
     this.lowering.genericLowering.forgetExpressions();
   }
 

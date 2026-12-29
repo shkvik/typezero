@@ -60,11 +60,8 @@ export class ClassDesigns {
   public designsFound(): void {
     const tree = this.classValues.values.types.program.tree;
 
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walked.slice()) {
-      const expr = tree.exprOf(id);
+    for (const one of this.classValues.classValuesContext.walked.slice()) {
+      const expr = tree.exprOf(one.id);
       if (expr.kind != ExprKind.Call) {
         continue;
       }
@@ -72,12 +69,12 @@ export class ClassDesigns {
       const callee = tree.exprOf(expr.calleeId);
       if (
         callee.kind != ExprKind.Member ||
-        !this.classValues.classReflects.isReflect(callee, module)
+        !this.classValues.classReflects.isReflect(callee, one.module)
       ) {
         continue;
       }
 
-      const design = this.designCallOf(expr, callee.name, module);
+      const design = this.designCallOf(expr, callee.name, one.module);
       if (design != undefined) {
         this.classValues.classValuesContext.designs.set(design.name, design);
       }
@@ -182,10 +179,10 @@ export class ClassDesigns {
       for (const one of Array.from(
         this.classValues.classValuesContext.classes.values(),
       )) {
-        for (const { name, text } of this.designCases(one, design)) {
-          const place = JSON.stringify(`${one.number} ${name}`);
+        for (const designCase of this.designCases(one, design)) {
+          const place = JSON.stringify(`${one.number} ${designCase.name}`);
 
-          lines.push(`    case ${place}:`, `      return ${text};`);
+          lines.push(`    case ${place}:`, `      return ${designCase.text};`);
         }
       }
 

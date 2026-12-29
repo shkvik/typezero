@@ -62,13 +62,12 @@ export class TextKeeperLowering {
     place: Read<Place>,
     keeper: LLVMValue,
   ): IrValue {
-    const { type, tz, pointer } = place;
-    const value = frame.made.load(type, keeper);
+    const value = frame.made.load(place.type, keeper);
 
-    this.lowering.actHolderLowering.emptied(frame, type, keeper);
-    this.lowering.actHolderLowering.emptied(frame, type, pointer);
+    this.lowering.actHolderLowering.emptied(frame, place.type, keeper);
+    this.lowering.actHolderLowering.emptied(frame, place.type, place.pointer);
 
-    return { type, value, tz, owned: true };
+    return { type: place.type, value, tz: place.tz, owned: true };
   }
 
   public keeperReleased(
@@ -87,34 +86,33 @@ export class TextKeeperLowering {
     value: Read<IrValue>,
     ownedFlag: LLVMValue | undefined,
   ): void {
-    const { type, keeper, flag, pointer } = place;
-    if (keeper == undefined || flag == undefined) {
+    if (place.keeper == undefined || place.flag == undefined) {
       return;
     }
     if (ownedFlag != undefined) {
-      const none = this.lowering.ir.zero(type);
+      const none = this.lowering.ir.zero(place.type);
       const kept = frame.made.select(ownedFlag, value.value, none);
 
       this.lowering.loweringContext.ledger.texts.picked(kept);
-      frame.made.store(kept, keeper);
-      frame.made.store(value.value, pointer);
-      frame.made.store(ownedFlag, flag);
+      frame.made.store(kept, place.keeper);
+      frame.made.store(value.value, place.pointer);
+      frame.made.store(ownedFlag, place.flag);
 
       return;
     }
     if (!this.lowering.optionalLowering.isOwnedBranch(value)) {
-      this.lowering.actHolderLowering.emptied(frame, type, keeper);
-      frame.made.store(value.value, pointer);
-      frame.made.store(this.lowering.ir.zero(kBooleanType), flag);
+      this.lowering.actHolderLowering.emptied(frame, place.type, place.keeper);
+      frame.made.store(value.value, place.pointer);
+      frame.made.store(this.lowering.ir.zero(kBooleanType), place.flag);
 
       return;
     }
 
-    frame.made.store(value.value, keeper);
+    frame.made.store(value.value, place.keeper);
 
-    const kept = frame.made.load(type, keeper);
+    const kept = frame.made.load(place.type, place.keeper);
 
-    frame.made.store(kept, pointer);
-    frame.made.store(this.lowering.ir.integer(kBooleanType, "1"), flag);
+    frame.made.store(kept, place.pointer);
+    frame.made.store(this.lowering.ir.integer(kBooleanType, "1"), place.flag);
   }
 }

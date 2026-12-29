@@ -83,12 +83,10 @@ export class HiddenCodeTypes {
     for (const module of this.ownModules()) {
       for (const decl of this.ownClasses(module)) {
         for (const method of tree.functionsOf(decl.methodsList)) {
-          const { name, id } = method;
-
-          this.indexHiddenMethod(name, id);
+          this.indexHiddenMethod(method.name, method.id);
 
           if (
-            kFreedKeys.includes(name) &&
+            kFreedKeys.includes(method.name) &&
             !this.expressionTypes.traitTypes.isSharedHolder(decl)
           ) {
             this.hasOwnFreed = true;

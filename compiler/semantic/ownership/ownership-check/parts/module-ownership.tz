@@ -85,11 +85,11 @@ export class ModuleOwnership {
       for (const id of this.ownershipCheck.givenFunctionOwnership.codeIds(
         method,
       )) {
-        this.ownershipCheck.heldCallOwnership.noteMethod(method.name, id);
-
-        if (method.role?.isOverride == true) {
-          this.ownershipCheck.staticLookOwnership.noteOverride(method.name, id);
-        }
+        this.ownershipCheck.heldCallOwnership.noteMethod(
+          method.name,
+          id,
+          method.role?.isOverride == true,
+        );
       }
     }
     for (const made of tree.functionsOf(decl.constructorsList)) {

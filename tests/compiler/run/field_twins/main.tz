@@ -1,0 +1,50 @@
+type Key = "a" | "b";
+type First = { a: int; b: int; c: int };
+type Second = { a: int; aa: int; b: int };
+type Third = { readonly a: double; readonly b: double; readonly c: double };
+type Fourth = { readonly a: double; readonly aa: double; readonly b: double };
+
+const keys: readonly Key[] = ["a", "b"];
+
+function firstOf(one: Read<First>, key: Key): int {
+  return one[key];
+}
+
+function secondOf(one: Read<Second>, key: Key): int {
+  return one[key];
+}
+
+function thirdOf(one: Third, key: Key): double {
+  return one[key];
+}
+
+function fourthOf(one: Fourth, key: Key): double {
+  return one[key];
+}
+
+function firstGrown(one: Mut<First>, key: Key): void {
+  one[key] += 5;
+}
+
+function secondGrown(one: Mut<Second>, key: Key): void {
+  one[key] += 7;
+}
+
+function run(): void {
+  const first: First = { a: 1, b: 2, c: 3 };
+  const second: Second = { a: 10, aa: 20, b: 30 };
+  const third: Third = { a: 1.5, b: 2.5, c: 3.5 };
+  const fourth: Fourth = { a: 10.5, aa: 20.5, b: 30.5 };
+
+  for (const key of keys) {
+    console.log(key, firstOf(first, key), secondOf(second, key));
+    console.log(key, thirdOf(third, key), fourthOf(fourth, key));
+    firstGrown(first, key);
+    secondGrown(second, key);
+  }
+
+  console.log(first.a, first.b, first.c);
+  console.log(second.a, second.aa, second.b);
+}
+
+run();

@@ -23,26 +23,26 @@ export class ObjectStore {
     const id = this.typeStoreComposition.typeTable.nextId();
     const made: Type = { id, kind: TypeKind.Object };
 
-    this.typeStoreComposition.typeStoreContext.fieldTable.set(id, fields);
-
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, {
+      type: made,
+      fields,
+    });
   }
 
   public reserveObject(): Type {
     const id = this.typeStoreComposition.typeTable.nextId();
     const made: Type = { id, kind: TypeKind.Object };
 
-    this.typeStoreComposition.typeStoreContext.fieldTable.set(id, []);
-
-    return this.typeStoreComposition.typeTable.recorded(made);
+    return this.typeStoreComposition.typeTable.recorded({
+      type: made,
+      fields: [],
+    });
   }
 
   public fillObject(reserved: Type, fields: Read<ObjectField[]>): void {
-    const known = this.typeStoreComposition.typeStoreContext.fieldTable.get(
-      reserved.id,
-    );
-    if (reserved.kind == TypeKind.Object && known != undefined) {
-      known.push(...fields);
+    const row = this.typeStoreComposition.typeStoreContext.rows[reserved.id];
+    if (reserved.kind == TypeKind.Object) {
+      row?.fields?.push(...fields);
     }
   }
 
@@ -50,17 +50,16 @@ export class ObjectStore {
     const id = this.typeStoreComposition.typeTable.nextId();
     const made: Type = { id, kind: TypeKind.Union, recursive: true };
 
-    this.typeStoreComposition.typeStoreContext.partTable.set(id, []);
-
-    return this.typeStoreComposition.typeTable.recorded(made);
+    return this.typeStoreComposition.typeTable.recorded({
+      type: made,
+      parts: [],
+    });
   }
 
   public fillUnion(reserved: Type, parts: Read<Type[]>): void {
-    const known = this.typeStoreComposition.typeStoreContext.partTable.get(
-      reserved.id,
-    );
-    if (reserved.kind == TypeKind.Union && known != undefined) {
-      known.push(...parts);
+    const row = this.typeStoreComposition.typeStoreContext.rows[reserved.id];
+    if (reserved.kind == TypeKind.Union) {
+      row?.parts?.push(...parts);
     }
   }
 
@@ -80,9 +79,7 @@ export class ObjectStore {
     const id = this.typeStoreComposition.typeTable.nextId();
     const made: Type = { id, kind: TypeKind.Instance, module, loc, name };
 
-    this.typeStoreComposition.typeStoreContext.argTable.set(id, args);
-
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, { type: made, args });
   }
 
   public classOf(instance: Type, exact: boolean): Type {
@@ -99,6 +96,6 @@ export class ObjectStore {
       exact,
     };
 
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, { type: made });
   }
 }

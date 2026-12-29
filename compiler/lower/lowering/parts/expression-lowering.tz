@@ -40,10 +40,10 @@ export class ExpressionLowering {
       return made;
     }
 
-    if (this.lowering.loweringContext.heldCopies.has(expr.id)) {
+    if (this.lowering.loweringContext.notes.held.has(expr.id)) {
       return this.lowering.memoryLowering.owning(frame, made);
     }
-    if (!this.lowering.loweringContext.kept.has(expr.id)) {
+    if (!this.lowering.loweringContext.notes.kept.has(expr.id)) {
       return made;
     }
 

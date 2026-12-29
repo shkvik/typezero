@@ -414,15 +414,17 @@ export class ForeignTexts {
       );
     }
 
-    const { home, name } = slot;
-
-    this.aliases.set(`${home} ${name}`, { module, home, name });
+    this.aliases.set(`${slot.home} ${slot.name}`, {
+      module,
+      home: slot.home,
+      name: slot.name,
+    });
 
     if (entry.module != module) {
-      const place: SlotPlace = { module, home, name };
+      const place: SlotPlace = { module, home: slot.home, name: slot.name };
 
       this.foreignFields.foreignFieldsContext.imports.set(
-        `${module} ${home} ${name}`,
+        `${module} ${slot.home} ${slot.name}`,
         place,
       );
     }

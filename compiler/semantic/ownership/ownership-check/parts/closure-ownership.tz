@@ -68,7 +68,7 @@ export class ClosureOwnership {
       this.ownershipCheck.ownershipCheckContext.keptCode.add(fn.id);
       this.ownershipCheck.keptCodeOwnership.noteKeptEdge(fn);
     } else {
-      this.ownershipCheck.ownershipCheckContext.lentClosures.add(fn.id);
+      this.ownershipCheck.ownershipCheckContext.notes.closures.add(fn.id);
     }
 
     for (const key of captured) {

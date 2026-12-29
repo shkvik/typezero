@@ -175,6 +175,11 @@ export type AliasDoor = {
   readonly reserved?: Type;
 };
 
+export type AliasDepth = {
+  readonly working: int;
+  readonly nested: int;
+};
+
 export type OpenObject = {
   readonly decl: TypeAliasDecl;
   readonly context: TypeContext;
@@ -248,4 +253,3 @@ export type SubstitutionWalk = {
   readonly ids: Set<int>;
   readonly visiting: Set<int>;
 };
-

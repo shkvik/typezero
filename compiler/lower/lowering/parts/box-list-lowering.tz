@@ -111,12 +111,17 @@ export class BoxListLowering {
   }
 
   private listKept(frame: Frame, list: IrValue, ownedFlag: LLVMValue): IrValue {
-    const { type, tz } = list;
-    const pointer = frame.made.slot(type, "box.list");
+    const pointer = frame.made.slot(list.type, "box.list");
     const flag = this.lowering.functionLowering.dropFlag(frame, true);
-    const place: Place = { pointer, type, tz, owner: frame.id, flag };
+    const place: Place = {
+      pointer,
+      type: list.type,
+      tz: list.tz,
+      owner: frame.id,
+      flag,
+    };
 
-    this.lowering.actHolderLowering.emptyStarted(frame, type, pointer);
+    this.lowering.actHolderLowering.emptyStarted(frame, list.type, pointer);
     this.lowering.memoryLowering.keepPlace(frame, place);
     this.lowering.variableLowering.flaggedInitialized(
       frame,

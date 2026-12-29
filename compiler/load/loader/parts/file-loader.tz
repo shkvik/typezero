@@ -15,7 +15,12 @@ import {
 } from "../../../program/module/types/module.types.tz";
 import { JsonModule } from "../../json-module/json-module.tz";
 import { Lexer } from "../../lexer/lexer.tz";
-import { ModuleState, OpenModule, Overlay } from "../types/loader.types.tz";
+import {
+  KeptOverlay,
+  ModuleState,
+  OpenModule,
+  Overlay,
+} from "../types/loader.types.tz";
 import {
   kNewlineByte,
   kReferenceWord,
@@ -32,31 +37,41 @@ import { LoaderComposition } from "../loader-composition.tz";
 
 export class FileLoader {
   private readonly byFile: Map<string, int>;
-  private readonly overlays: Map<string, string>;
-  private readonly overlayTexts: Map<string, Buffer>;
+  private readonly overlays: Map<string, KeptOverlay>;
 
   constructor(
     private readonly loaderComposition: LoaderComposition,
     private readonly entryDirectory: string,
   ) {
     this.byFile = new Map<string, int>();
-    this.overlays = new Map<string, string>();
-    this.overlayTexts = new Map<string, Buffer>();
+    this.overlays = new Map<string, KeptOverlay>();
   }
 
   public keepOverlay(overlay: Read<Overlay>): void {
-    const key = this.keyOf(overlay.path);
+    let text: Buffer | undefined = undefined;
 
-    const text = overlay.text;
-    if (overlay.isLate == true) {
-      this.loaderComposition.loaderContext.lateKeys.add(key);
-    }
-    if (text == undefined) {
-      this.overlays.set(key, overlay.textFile);
-    } else {
-      this.overlayTexts.set(key, Buffer.from(text));
+    if (overlay.text != undefined) {
+      text = Buffer.from(overlay.text);
       this.loaderComposition.moduleLoader.give(overlay.path);
     }
+
+    this.overlays.set(this.keyOf(overlay.path), {
+      textFile: overlay.textFile,
+      text,
+      isLate: overlay.isLate == true,
+    });
+  }
+
+  public readonly isLate(path: string): boolean {
+    return this.overlayOf(path)?.isLate == true;
+  }
+
+  private readonly overlayOf(file: string): Read<KeptOverlay> | undefined {
+    if (this.overlays.size == 0) {
+      return undefined;
+    }
+
+    return this.overlays.get(this.keyOf(file));
   }
 
   public linkedFile(from: ModulePath, file: string, owner: int): ModuleLink {
@@ -241,19 +256,11 @@ export class FileLoader {
   }
 
   private readonly isGiven(file: string): boolean {
-    if (this.overlayTexts.size == 0) {
-      return false;
-    }
-
-    return this.overlayTexts.has(this.keyOf(file));
+    return this.overlayOf(file)?.text != undefined;
   }
 
   private readonly givenText(file: string): Buffer | undefined {
-    if (this.overlayTexts.size == 0) {
-      return undefined;
-    }
-
-    const text = this.overlayTexts.get(this.keyOf(file));
+    const text = this.overlayOf(file)?.text;
     if (text == undefined) {
       return undefined;
     }
@@ -262,13 +269,7 @@ export class FileLoader {
   }
 
   private readonly textFileOf(file: string): string {
-    if (this.overlays.size == 0) {
-      return file;
-    }
-
-    const key = this.keyOf(file);
-
-    return this.overlays.get(key) ?? file;
+    return this.overlayOf(file)?.textFile ?? file;
   }
 
   private declarationOf(

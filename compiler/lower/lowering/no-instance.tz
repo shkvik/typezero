@@ -1,0 +1,9 @@
+import { Type } from "../../program/type/types/type.types.tz";
+import { kNoModule } from "./const/lowering.const.tz";
+import { BindingContext } from "./types/lowering.types.tz";
+
+export function noInstance(): BindingContext {
+  const binding = new Map<int, Type>();
+
+  return { binding, module: kNoModule, start: 0, end: 0, suffix: "" };
+}

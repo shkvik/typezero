@@ -233,11 +233,11 @@ export class McpServer {
       return { text: message, failed: true };
     }
 
-    const known = this.mcpServerComposition.answersOf.get(key);
+    const known = this.mcpServerComposition.cached.get(key);
     const isOutside =
       target.isPlace() &&
       known != undefined &&
-      known.moduleAt(target.file) == kNone;
+      known.answers.moduleAt(target.file) == kNone;
     if (isOutside) {
       const alone = resolve(target.file);
       if (alone == entry) {
@@ -254,12 +254,12 @@ export class McpServer {
       key = alone;
     }
 
-    const answers = this.mcpServerComposition.answersOf.get(key);
-    if (answers == undefined) {
+    const cached = this.mcpServerComposition.cached.get(key);
+    if (cached == undefined) {
       return { text: "tz did not answer", failed: true };
     }
 
-    const asked = answers.ask(request);
+    const asked = cached.answers.ask(request);
 
     return { text: asked.text, failed: asked.failed };
   }
@@ -287,8 +287,9 @@ export class McpServer {
 
     const index = new KnowledgeIndex(known);
 
-    this.mcpServerComposition.answersOf.set(entry, new KnowledgeAnswers(index));
-    this.mcpServerComposition.stampsOf.set(entry, stamps);
+    const answers = new KnowledgeAnswers(index);
+
+    this.mcpServerComposition.cached.set(entry, { answers, stamps });
 
     return "";
   }
@@ -298,15 +299,12 @@ export class McpServer {
   }
 
   private readonly isFresh(entry: string): boolean {
-    const stamps = this.mcpServerComposition.stampsOf.get(entry);
-    if (
-      stamps == undefined ||
-      !this.mcpServerComposition.answersOf.has(entry)
-    ) {
+    const cached = this.mcpServerComposition.cached.get(entry);
+    if (cached == undefined) {
       return false;
     }
 
-    for (const stamp of stamps) {
+    for (const stamp of cached.stamps) {
       const now = this.stampOf(stamp.file);
       if (now.time != stamp.time || now.size != stamp.size) {
         return false;

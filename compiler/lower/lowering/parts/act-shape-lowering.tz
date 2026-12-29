@@ -114,7 +114,7 @@ export class ActShapeLowering {
   }
 
   public madeActShape(layout: Read<ClassLayout>): int {
-    const home = this.lowering.loweringContext.layoutHomes.get(layout.classId);
+    const home = layout.home;
     if (home == undefined) {
       const fields = this.lowering.layoutLowering.shapeFieldsOf(layout);
       const parts = this.lowering.actPartLowering.partsAmong(undefined, fields);
@@ -155,7 +155,7 @@ export class ActShapeLowering {
   }
 
   public isInsideObject(object: LLVMValue, layout: Read<ClassLayout>): boolean {
-    const home = this.lowering.loweringContext.layoutHomes.get(layout.classId);
+    const home = layout.home;
     if (
       home == undefined ||
       this.lowering.loweringContext.openObjects.has(object)

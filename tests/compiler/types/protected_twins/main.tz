@@ -1,0 +1,22 @@
+import { One } from "./one.tz";
+import { Two } from "./two.tz";
+
+class Child extends Two {
+  public static foreign(): int {
+    return One.secret() + One.limit;
+  }
+
+  public static mine(): int {
+    return Two.secret() + Two.limit;
+  }
+
+  public other(one: Read<One>): int {
+    return one.own();
+  }
+
+  public inside(): int {
+    return this.own();
+  }
+}
+
+console.log(Child.foreign(), Child.mine(), new Child().inside());

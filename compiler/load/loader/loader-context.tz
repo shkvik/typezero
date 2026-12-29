@@ -8,7 +8,6 @@ export class LoaderContext {
   unreadable: string[];
   readonly order: int[];
   readonly parser: Parser;
-  readonly lateKeys: Set<string>;
   readonly flattener: AstFlattener;
   readonly packageOf: Map<int, int>;
 
@@ -18,7 +17,6 @@ export class LoaderContext {
     this.unreadable = [];
     this.order = [];
     this.parser = new Parser();
-    this.lateKeys = new Set<string>();
     this.flattener = new AstFlattener();
     this.packageOf = new Map<int, int>();
   }

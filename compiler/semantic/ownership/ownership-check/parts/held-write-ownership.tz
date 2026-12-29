@@ -132,7 +132,7 @@ export class HeldWriteOwnership {
         continue;
       }
       if (kind == HoldKind.Copy) {
-        this.ownershipCheck.ownershipCheckContext.heldCopies.add(id);
+        this.ownershipCheck.ownershipCheckContext.notes.held.add(id);
         this.ownershipCheck.textOwnership.noteCopy(read, kHeldCopyWhy);
 
         continue;
@@ -173,7 +173,7 @@ export class HeldWriteOwnership {
       if (write == WriteKind.Whole) {
         const why = this.ownershipCheck.textOwnership.lookWhy(key, loc, false);
 
-        this.ownershipCheck.ownershipCheckContext.heldCopies.add(id);
+        this.ownershipCheck.ownershipCheckContext.notes.held.add(id);
         this.ownershipCheck.textOwnership.noteCopy(init, why);
 
         continue;
@@ -205,7 +205,7 @@ export class HeldWriteOwnership {
       if (held != undefined && held.kind == HoldKind.Copy) {
         const read = held.expr;
 
-        this.ownershipCheck.ownershipCheckContext.heldCopies.add(read.id);
+        this.ownershipCheck.ownershipCheckContext.notes.held.add(read.id);
         this.ownershipCheck.textOwnership.noteCopy(read, kAwaitCopyWhy);
       }
     }
@@ -215,7 +215,7 @@ export class HeldWriteOwnership {
     )) {
       const init = this.liveLook(key, loc);
       if (init != undefined) {
-        this.ownershipCheck.ownershipCheckContext.heldCopies.add(init.id);
+        this.ownershipCheck.ownershipCheckContext.notes.held.add(init.id);
         this.ownershipCheck.textOwnership.noteCopy(init, kAwaitCopyWhy);
       }
     }
@@ -308,7 +308,7 @@ export class HeldWriteOwnership {
         continue;
       }
       if (hold.kind == HoldKind.Copy) {
-        this.ownershipCheck.ownershipCheckContext.heldCopies.add(hold.expr.id);
+        this.ownershipCheck.ownershipCheckContext.notes.held.add(hold.expr.id);
 
         continue;
       }
@@ -331,7 +331,7 @@ export class HeldWriteOwnership {
 
       const isLive = this.ownershipCheck.placeOwnership.isLive(variable, loc);
       if (isLive && this.isStaticHeld(look, place, isFixed)) {
-        this.ownershipCheck.ownershipCheckContext.heldCopies.add(look.expr.id);
+        this.ownershipCheck.ownershipCheckContext.notes.held.add(look.expr.id);
       }
     }
 

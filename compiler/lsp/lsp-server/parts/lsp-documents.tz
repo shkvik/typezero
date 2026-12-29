@@ -74,9 +74,17 @@ export class LspDocuments {
   public closed(params: Read<JsonNode>): void {
     const item = this.lspServerComposition.json.fieldOf(params, "textDocument");
     const uri = this.lspServerComposition.json.textField(item, "uri");
-    if (uri != undefined) {
-      this.lspServerComposition.documents.delete(uri);
+    if (uri == undefined) {
+      return;
     }
+
+    const entry = this.lspServerComposition.documents.get(uri)?.entry.slice();
+    if (entry == undefined) {
+      return;
+    }
+
+    this.lspServerComposition.documents.delete(uri);
+    this.dirty.add(entry);
   }
 
   public watched(): void {

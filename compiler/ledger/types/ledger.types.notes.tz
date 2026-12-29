@@ -144,6 +144,16 @@ export type LayoutDropNote = {
 export type LedgerNote =
   VirtualNote | ClosureNote | ArrayNote | DropNote | LayoutDropNote;
 
+export type ClosureCode = {
+  readonly type: int;
+  readonly isOpen: boolean;
+};
+
+export enum RecordKind {
+  Whole,
+  View,
+}
+
 export type LedgerSlotCall = {
   readonly type: int;
   readonly slot: int;
@@ -230,4 +240,3 @@ export type LedgerGlobal = {
   readonly isKept: boolean;
   readonly isNullable: boolean;
 };
-

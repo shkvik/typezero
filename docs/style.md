@@ -322,6 +322,9 @@ export class Listening {
 - **У поля и конструктора `public` не пишут** (решено 28 декабря): `readonly url: URL;`,
   `constructor(url: URL) {`. Слово стоит только у закрытых: `private stopping: boolean;`. В
   `.d.tz` — так же.
+- **К полям обращаются через точку** (решено 29 декабря, сделано в `compiler/`): `fit.type`, а не
+  `const { type } = fit;` и не `for (const { type } of fits)`. По строке видно, чьё это поле. Пара
+  из `Map` остаётся парой: `for (const [key, value] of map)`.
 - **Параметры и результат подписаны** (`: Promise<void>`, `: Result<Listening, ListenError>`) — у
   методов и у функций. Контракт читается без тела.
 - **Локальные `const` — без типа.** Тип выводит компилятор: `const handled = handler(request,

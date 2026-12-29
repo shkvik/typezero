@@ -119,7 +119,6 @@ export class MemoryReader {
     const register = this.actsReaderComposition.registerReader.registerOf(
       lock.value,
     );
-    const { shape, into } = lock;
     if (lock.kind == LockKind.Lock) {
       return this.actsReaderComposition.pieceWriter.added(
         this.actsReaderComposition.pieceWriter.piece(
@@ -127,7 +126,7 @@ export class MemoryReader {
           register,
           0,
           0,
-          shape,
+          lock.shape,
         ),
       );
     }
@@ -138,7 +137,7 @@ export class MemoryReader {
           register,
           0,
           0,
-          shape,
+          lock.shape,
         ),
       );
     }
@@ -157,10 +156,10 @@ export class MemoryReader {
         register,
         0,
         0,
-        shape,
+        lock.shape,
       ),
     );
-    this.actsReaderComposition.listReader.fullMade(register, into);
+    this.actsReaderComposition.listReader.fullMade(register, lock.into);
     this.actsReaderComposition.textReader.jumped(after);
     this.actsReaderComposition.actsReaderContext.now = after;
     this.actsReaderComposition.actsReaderContext.ends.set(

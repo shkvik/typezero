@@ -13,16 +13,20 @@ import {
 import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { kPointerType, kTrue, kVoidType } from "../const/lowering.const.tz";
-import { BodyKind, Frame, IrValue, Place } from "../types/lowering.types.tz";
+import {
+  BodyKind,
+  Frame,
+  IrValue,
+  KnownInit,
+  Place,
+} from "../types/lowering.types.tz";
 import { Lowering } from "../lowering.tz";
 
 export class FieldInitLowering {
-  private readonly noInits: Set<int>;
-  private readonly initFunctions: Map<int, IrCallee>;
+  private readonly initFunctions: Map<int, KnownInit>;
 
   constructor(private readonly lowering: Lowering) {
-    this.noInits = new Set<int>();
-    this.initFunctions = new Map<int, IrCallee>();
+    this.initFunctions = new Map<int, KnownInit>();
   }
 
   public fieldsInitialized(
@@ -38,20 +42,15 @@ export class FieldInitLowering {
 
   private initFunction(type: Type): IrCallee | undefined {
     const known = this.initFunctions.get(type.id);
-    if (known != undefined || this.noInits.has(type.id)) {
-      return known;
+    if (known != undefined) {
+      return known.callee;
     }
 
-    const made = this.initMade(type);
-    if (made == undefined) {
-      this.noInits.add(type.id);
+    const callee = this.initMade(type);
 
-      return undefined;
-    }
+    this.initFunctions.set(type.id, { callee });
 
-    this.initFunctions.set(type.id, made);
-
-    return made;
+    return callee;
   }
 
   private initMade(type: Type): IrCallee | undefined {

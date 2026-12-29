@@ -12,10 +12,12 @@ import {
 import { TypeStoreComposition } from "../type-store-composition.tz";
 
 export class FunctionStore {
-  private readonly functionTable: Map<int, FunctionShape>;
+  constructor(private readonly typeStoreComposition: TypeStoreComposition) {}
 
-  constructor(private readonly typeStoreComposition: TypeStoreComposition) {
-    this.functionTable = new Map<int, FunctionShape>();
+  private readonly shapeOf(
+    type: Type | undefined,
+  ): Read<FunctionShape> | undefined {
+    return this.typeStoreComposition.typeTable.rowOf(type)?.shape;
   }
 
   public functionOf(shape: Own<FunctionShape>): Type {
@@ -34,9 +36,7 @@ export class FunctionStore {
     const id = this.typeStoreComposition.typeTable.nextId();
     const made: Type = { id, kind: TypeKind.Function };
 
-    this.functionTable.set(id, shape);
-
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, { type: made, shape });
   }
 
   private readonly guardKey(guard: FunctionGuard | undefined): string {
@@ -48,18 +48,23 @@ export class FunctionStore {
   }
 
   public readonly guardOf(type: Type | undefined): FunctionGuard | undefined {
-    return this.functionTable.get(type?.id ?? -1)?.guard;
+    return this.shapeOf(type)?.guard;
   }
 
   public guardedFunction(type: Type, guard: FunctionGuard | undefined): Type {
-    const shape = this.functionTable.get(type.id);
+    const shape = this.shapeOf(type);
     if (shape == undefined) {
       return type;
     }
 
     const params = shape.params.slice();
-    const { result, give } = shape;
-    const made = this.shaped(this.selfOf(shape), params, result, give, guard);
+    const made = this.shaped(
+      this.selfOf(shape),
+      params,
+      shape.result,
+      shape.give,
+      guard,
+    );
 
     return this.functionOf(made);
   }
@@ -148,9 +153,13 @@ export class FunctionStore {
     params: Own<FunctionParameter[]>,
     result: Type,
   ): FunctionShape {
-    const { give, guard } = shape;
-
-    return this.shaped(this.selfOf(shape), params, result, give, guard);
+    return this.shaped(
+      this.selfOf(shape),
+      params,
+      result,
+      shape.give,
+      shape.guard,
+    );
   }
 
   public plainFunction(params: Own<FunctionParameter[]>, result: Type): Type {
@@ -169,7 +178,7 @@ export class FunctionStore {
   }
 
   public readonly giveOfType(type: Type | undefined): GiveKind {
-    return this.functionTable.get(type?.id ?? -1)?.give ?? GiveKind.Own;
+    return this.shapeOf(type)?.give ?? GiveKind.Own;
   }
 
   public readonly selfOf(shape: Read<FunctionShape>): Type | undefined {
@@ -191,7 +200,7 @@ export class FunctionStore {
   }
 
   public readonly returnTypeOf(type: Type | undefined): Type {
-    const shape = this.functionTable.get(type?.id ?? -1);
+    const shape = this.shapeOf(type);
     if (shape == undefined) {
       return this.typeStoreComposition.typeStoreContext.errorPlain;
     }
@@ -200,7 +209,7 @@ export class FunctionStore {
   }
 
   public readonly selfTypeOf(type: Type | undefined): Type | undefined {
-    const shape = this.functionTable.get(type?.id ?? -1);
+    const shape = this.shapeOf(type);
     if (shape == undefined) {
       return undefined;
     }
@@ -209,13 +218,13 @@ export class FunctionStore {
   }
 
   public readonly hasRest(type: Type | undefined): boolean {
-    const shape = this.functionTable.get(type?.id ?? -1);
+    const shape = this.shapeOf(type);
 
     return shape != undefined && this.takesRest(shape);
   }
 
   public readonly functionShapeOf(type: Type | undefined): FunctionShape {
-    const shape = this.functionTable.get(type?.id ?? -1);
+    const shape = this.shapeOf(type);
     if (shape == undefined) {
       return this.emptyFunction();
     }
@@ -224,7 +233,7 @@ export class FunctionStore {
   }
 
   public readonly paramsOf(type: Type | undefined): FunctionParameter[] {
-    const shape = this.functionTable.get(type?.id ?? -1);
+    const shape = this.shapeOf(type);
     if (shape == undefined) {
       return [];
     }
@@ -233,7 +242,7 @@ export class FunctionStore {
   }
 
   public readonly paramCount(type: Type | undefined): int {
-    return this.functionTable.get(type?.id ?? -1)?.params.length ?? 0;
+    return this.shapeOf(type)?.params.length ?? 0;
   }
 
   private readonly emptyFunction(): FunctionShape {

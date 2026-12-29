@@ -158,8 +158,8 @@ export class Loader {
       );
     const declaration = this.flatDeclaration(module.declaration);
     const errors = this.mergedByPlace(module.parsed.errors, module.problems);
-    const isLate = this.loaderComposition.loaderContext.lateKeys.has(
-      this.loaderComposition.fileLoader.keyOf(module.parsed.source.path),
+    const isLate = this.loaderComposition.fileLoader.isLate(
+      module.parsed.source.path,
     );
 
     return {

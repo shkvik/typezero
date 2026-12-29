@@ -206,9 +206,8 @@ export class LogicalValueLowering {
     left: IrValue,
     expr: Expr,
   ): LLVMValue | undefined {
-    const { type, value, tz } = left;
-    const looked: IrValue = { type, value, tz };
-    const inner = this.lowering.optionalLowering.optionalInner(tz);
+    const looked: IrValue = { type: left.type, value: left.value, tz: left.tz };
+    const inner = this.lowering.optionalLowering.optionalInner(left.tz);
     if (inner == undefined) {
       return this.lowering.expressionLowering.truthOf(frame, looked, expr);
     }

@@ -3,6 +3,7 @@ import {
   Callee,
   HeldCopy,
   HoldKind,
+  MethodCodes,
   Place,
 } from "../types/ownership-check.types.tz";
 import { Code } from "../../../../diagnostic/code.tz";
@@ -22,7 +23,7 @@ export class HeldCallOwnership {
   private readonly mutCallees: Set<int>;
   private readonly heldChecks: HeldCheck[];
   private readonly callersOf: Map<int, int[]>;
-  private readonly methodIds: Map<string, int[]>;
+  private readonly methods: Map<string, MethodCodes>;
   private readonly familyCalls: Map<int, Set<int>>;
   private readonly mayWrite: Map<string, Set<int>>;
   private readonly stepWriters: Map<string, Set<int>>;
@@ -32,7 +33,7 @@ export class HeldCallOwnership {
     this.mutCallees = new Set<int>();
     this.heldChecks = [];
     this.callersOf = new Map<int, int[]>();
-    this.methodIds = new Map<string, int[]>();
+    this.methods = new Map<string, MethodCodes>();
     this.familyCalls = new Map<int, Set<int>>();
     this.mayWrite = new Map<string, Set<int>>();
     this.stepWriters = new Map<string, Set<int>>();
@@ -63,19 +64,20 @@ export class HeldCallOwnership {
     this.stepWriters.set(step, made);
   }
 
-  public noteMethod(name: string, id: int): void {
-    const known = this.methodIds.get(name);
-    if (known != undefined) {
-      known.push(id);
-
-      return;
+  public noteMethod(name: string, id: int, isOverride: boolean): void {
+    if (!this.methods.has(name)) {
+      this.methods.set(name, { ids: [], overrides: [] });
     }
 
-    this.methodIds.set(name, [id]);
+    this.methods.get(name)?.ids.push(id);
+
+    if (isOverride) {
+      this.methods.get(name)?.overrides.push(id);
+    }
   }
 
   private noteFamily(name: string, called: int | undefined): void {
-    const family = this.methodIds.get(name);
+    const family = this.methods.get(name)?.ids;
     if (family == undefined) {
       return;
     }
@@ -206,12 +208,11 @@ export class HeldCallOwnership {
   }
 
   public readonly methodsNamed(name: string): int[] {
-    const known = this.methodIds.get(name);
-    if (known == undefined) {
-      return [];
-    }
+    return this.methods.get(name)?.ids.slice() ?? [];
+  }
 
-    return known.slice();
+  public readonly overridesNamed(name: string): int[] {
+    return this.methods.get(name)?.overrides.slice() ?? [];
   }
 
   public reportHeld(): void {
@@ -226,7 +227,7 @@ export class HeldCallOwnership {
     for (const check of checks) {
       const write = check.write;
       if (write.kind == HoldKind.Copy) {
-        this.ownershipCheck.ownershipCheckContext.heldCopies.add(write.id);
+        this.ownershipCheck.ownershipCheckContext.notes.held.add(write.id);
         this.noteCalledCopy(check.home, write);
 
         continue;

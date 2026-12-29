@@ -40,9 +40,10 @@ export class UnionStore {
     const id = this.typeStoreComposition.typeTable.nextId();
     const made: Type = { id, kind: TypeKind.Union, recursive: false };
 
-    this.typeStoreComposition.typeStoreContext.partTable.set(id, kept);
-
-    return this.typeStoreComposition.typeTable.keep(key, made);
+    return this.typeStoreComposition.typeTable.keep(key, {
+      type: made,
+      parts: kept,
+    });
   }
 
   private readonly singlePart(parts: Read<Type[]>): Type | undefined {
@@ -148,11 +149,11 @@ export class UnionStore {
       return false;
     }
 
-    const fields =
-      this.typeStoreComposition.typeStoreContext.fieldTable.get(part.id) ?? [];
-
-    return fields.some(
+    const row = this.typeStoreComposition.typeStoreContext.rows[part.id];
+    const hasNever = row?.fields?.some(
       (field) => !field.optional && field.type.kind == TypeKind.Never,
     );
+
+    return hasNever == true;
   }
 }

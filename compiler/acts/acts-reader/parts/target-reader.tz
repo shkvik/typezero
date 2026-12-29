@@ -21,9 +21,8 @@ export class TargetReader {
       return found;
     }
 
-    const note = this.actsReaderComposition.actsReaderContext.ledger.noteAt(
-      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call),
-    );
+    const note =
+      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call);
     if (note != undefined && note.kind == NoteKind.Closure) {
       return this.actsReaderComposition.functionReader.fitting(note.type);
     }
@@ -46,9 +45,8 @@ export class TargetReader {
   }
 
   public readonly isTrackedDispatch(call: LLVMValue): boolean {
-    const note = this.actsReaderComposition.actsReaderContext.ledger.noteAt(
-      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call),
-    );
+    const note =
+      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call);
     if (note != undefined && note.kind == NoteKind.Closure) {
       return this.actsReaderComposition.functionReader.isTrackedAnswer(
         note.signature,
@@ -84,9 +82,8 @@ export class TargetReader {
   }
 
   public dispatched(call: LLVMValue, into: int): void {
-    const note = this.actsReaderComposition.actsReaderContext.ledger.noteAt(
-      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call),
-    );
+    const note =
+      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call);
     const isUnmade = this.isUnmade(note);
     if (note != undefined && note.kind == NoteKind.Closure) {
       const type = note.type;

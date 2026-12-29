@@ -82,7 +82,9 @@ export class ArrayLowering {
 
     const context: TypeContext = {
       module: frame.module,
-      bindings: new Map<int, Type>(this.lowering.loweringContext.binding),
+      bindings: new Map<int, Type>(
+        this.lowering.loweringContext.instance.binding,
+      ),
       place: TypePlace.Plain,
     };
     const item = this.lowering.values.types.typeResolver.resolve(

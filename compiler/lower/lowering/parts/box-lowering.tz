@@ -538,7 +538,6 @@ export class BoxLowering {
     loc: int,
   ): IrValue | undefined {
     const made = frame.made;
-    const { type, value, owned, ownedFlag } = box;
     const tz = this.lowering.optionalLowering.optionalInner(box.tz) ?? box.tz;
     const has = this.lowering.optionalLowering.hasValue(frame, box);
     const before = made.currentBlock();
@@ -552,7 +551,13 @@ export class BoxLowering {
     made.conditionalBranch(has, test, done);
     made.open(test);
 
-    const whole: IrValue = { type, value, tz, owned, ownedFlag };
+    const whole: IrValue = {
+      type: box.type,
+      value: box.value,
+      tz,
+      owned: box.owned,
+      ownedFlag: box.ownedFlag,
+    };
     const found = this.unboxed(frame, whole, inner, loc);
     const shifted = this.lowering.functionLowering.convertedOrNone(
       frame,

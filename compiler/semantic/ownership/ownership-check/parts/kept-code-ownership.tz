@@ -124,22 +124,22 @@ export class KeptCodeOwnership {
     const edges = this.keptEdges.splice(0, this.keptEdges.length);
     const calls = this.givenCalls.splice(0, this.givenCalls.length);
 
-    for (const { callers, id } of edges) {
-      if (this.returnedArrows.has(id) || this.takenArrows.has(id)) {
+    for (const edge of edges) {
+      if (this.returnedArrows.has(edge.id) || this.takenArrows.has(edge.id)) {
         continue;
       }
 
-      for (const caller of callers) {
-        this.ownershipCheck.staticCallOwnership.addCall(caller, id);
+      for (const caller of edge.callers) {
+        this.ownershipCheck.staticCallOwnership.addCall(caller, edge.id);
       }
     }
-    for (const { code, callees, ids } of calls) {
-      if (!callees.some((one) => running.has(one))) {
+    for (const call of calls) {
+      if (!call.callees.some((one) => running.has(one))) {
         continue;
       }
 
-      for (const id of ids) {
-        this.ownershipCheck.staticCallOwnership.addCall(code, id);
+      for (const id of call.ids) {
+        this.ownershipCheck.staticCallOwnership.addCall(call.code, id);
       }
     }
   }
@@ -151,10 +151,10 @@ export class KeptCodeOwnership {
     while (isGrowing) {
       isGrowing = false;
 
-      for (const { owner, within } of this.givenRuns) {
-        const isRun = within.every((id) => this.isReached(id, running));
-        if (isRun && !running.has(owner)) {
-          running.add(owner);
+      for (const run of this.givenRuns) {
+        const isRun = run.within.every((id) => this.isReached(id, running));
+        if (isRun && !running.has(run.owner)) {
+          running.add(run.owner);
           isGrowing = true;
         }
       }

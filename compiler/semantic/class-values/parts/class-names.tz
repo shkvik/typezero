@@ -78,19 +78,18 @@ export class ClassNames {
   public classesFound(): void {
     const tree = this.classValues.values.types.program.tree;
 
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walked.slice()) {
-      const expr = tree.exprOf(id);
+    for (const one of this.classValues.classValuesContext.walked.slice()) {
+      const expr = tree.exprOf(one.id);
       const owner = this.classValues.values.classTypes.classOfName(
         expr,
-        module,
+        one.module,
       );
-      if (this.classValues.classValuesContext.statics.has(id)) {
+      if (this.classValues.classValuesContext.statics.has(one.id)) {
         continue;
       }
-      if (this.classValues.values.classValueTypes.isPlainClass(expr, module)) {
+      if (
+        this.classValues.values.classValueTypes.isPlainClass(expr, one.module)
+      ) {
         this.classValues.classValuesContext.arePlainsUsed = true;
       }
       if (owner != undefined) {
@@ -102,9 +101,7 @@ export class ClassNames {
   public classNoted(decl: ClassDecl, module: int): ValueClass {
     const known = this.classValues.classValuesContext.classes.get(decl.id);
     if (known != undefined) {
-      const { number, declId, name, written } = known;
-
-      return { number, declId, module: known.module, name, written };
+      return { ...known };
     }
 
     const name = decl.name ?? "";
@@ -115,62 +112,65 @@ export class ClassNames {
       declId: decl.id,
       module,
       name,
+      parent: this.parentOf(decl, module),
       written,
     };
 
     this.classValues.classValuesContext.classes.set(decl.id, made);
-    this.parentNoted(decl, module, number);
 
     return made;
   }
 
-  private parentNoted(decl: ClassDecl, module: int, number: int): void {
+  private parentOf(decl: ClassDecl, module: int): string {
     const type = this.classValues.values.types.declaredResolver.classInstance(
       module,
       decl,
       [],
     );
     const base = this.classValues.values.types.typeQuestions.baseClassOf(type);
-    if (base != undefined && base.kind == TypeKind.Instance) {
-      this.classValues.classValuesContext.parents.set(number, base.name);
+    if (base == undefined || base.kind != TypeKind.Instance) {
+      return "";
     }
+
+    return base.name;
   }
 
   public refsWritten(): void {
-    for (const {
-      module,
-      loc,
-      kind,
-    } of this.classValues.values.types.classes.allRefs()) {
+    for (const ref of this.classValues.values.types.classes.allRefs()) {
       if (
-        this.classValues.values.types.moduleQuestions.isLibraryModule(module)
+        this.classValues.values.types.moduleQuestions.isLibraryModule(
+          ref.module,
+        )
       ) {
         continue;
       }
 
-      let start = loc;
-      let end = this.classValues.classTexts.wordEnd(module, loc);
+      let start = ref.loc;
+      let end = this.classValues.classTexts.wordEnd(ref.module, ref.loc);
 
-      if (kind == ClassRefKind.TypeOf) {
-        const index = this.classValues.classTexts.tokenIndex(module, loc);
+      if (ref.kind == ClassRefKind.TypeOf) {
+        const index = this.classValues.classTexts.tokenIndex(
+          ref.module,
+          ref.loc,
+        );
         const isWord =
-          this.classValues.classTexts.wordAt(module, loc) == "typeof";
+          this.classValues.classTexts.wordAt(ref.module, ref.loc) == "typeof";
         const before = this.classValues.classValuesContext.moduleTexts.token(
-          module,
+          ref.module,
           index - 1,
         )?.start;
         const after = this.classValues.classValuesContext.moduleTexts.token(
-          module,
+          ref.module,
           index + 1,
         )?.end;
 
-        start = isWord ? loc : (before ?? loc);
+        start = isWord ? ref.loc : (before ?? ref.loc);
         end = isWord ? (after ?? end) : end;
       }
 
-      this.classValues.classTexts.nameUsed(kClassName, module);
+      this.classValues.classTexts.nameUsed(kClassName, ref.module);
       this.classValues.classValuesContext.moduleTexts.edited(
-        module,
+        ref.module,
         start,
         end,
         kClassName,
@@ -181,27 +181,26 @@ export class ClassNames {
   public namesWritten(): void {
     const tree = this.classValues.values.types.program.tree;
 
-    for (const {
-      id,
-      module,
-    } of this.classValues.classValuesContext.walked.slice()) {
-      const expr = tree.exprOf(id);
+    for (const one of this.classValues.classValuesContext.walked.slice()) {
+      const expr = tree.exprOf(one.id);
       if (
         expr.kind != ExprKind.Name ||
-        this.classValues.classValuesContext.statics.has(id)
+        this.classValues.classValuesContext.statics.has(one.id)
       ) {
         continue;
       }
 
-      if (this.classValues.values.classValueTypes.isPlainClass(expr, module)) {
-        this.nameWritten(expr, `${expr.name}${kClassMark}`, module);
+      if (
+        this.classValues.values.classValueTypes.isPlainClass(expr, one.module)
+      ) {
+        this.nameWritten(expr, `${expr.name}${kClassMark}`, one.module);
 
         continue;
       }
 
       const owner = this.classValues.values.classTypes.classOfName(
         expr,
-        module,
+        one.module,
       );
       if (owner == undefined) {
         continue;
@@ -209,7 +208,7 @@ export class ClassNames {
 
       const known = this.classNoted(owner.decl, owner.module);
 
-      this.nameWritten(expr, `${known.written}${kClassMark}`, module);
+      this.nameWritten(expr, `${known.written}${kClassMark}`, one.module);
     }
   }
 

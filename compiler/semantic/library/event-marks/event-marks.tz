@@ -11,25 +11,23 @@ export class EventMarks {
   readonly errorListened: Set<string>;
   readonly encodedStreams: Set<string>;
   readonly listenedStreams: Map<string, string>;
-  readonly emittedNames: Map<string, string[]>;
-  readonly firstEmits: Map<string, FirstEmit>;
+  readonly emitted: Map<string, Map<string, FirstEmit>>;
   readonly listens: EventListen[];
-  readonly looseEmitModules: Set<int>;
   readonly selfListeners: Set<string>;
   readonly droppedNews: DroppedNew[];
   readonly errorPending: ErrorPending[];
+  hasLooseEmit: boolean;
 
   constructor() {
     this.errorEmits = [];
     this.errorListened = new Set<string>();
     this.encodedStreams = new Set<string>();
     this.listenedStreams = new Map<string, string>();
-    this.emittedNames = new Map<string, string[]>();
-    this.firstEmits = new Map<string, FirstEmit>();
+    this.emitted = new Map<string, Map<string, FirstEmit>>();
     this.listens = [];
-    this.looseEmitModules = new Set<int>();
     this.selfListeners = new Set<string>();
     this.droppedNews = [];
     this.errorPending = [];
+    this.hasLooseEmit = false;
   }
 }

@@ -276,24 +276,26 @@ export class ActsGuard {
   }
 
   private isPlaceMended(place: ActsPlace): boolean {
-    const { block, piece, register, callee, wrong } = place;
-    if (wrong != undefined && this.isRemaking(wrong)) {
-      this.remadeAt(block, piece, wrong);
+    if (place.wrong != undefined && this.isRemaking(place.wrong)) {
+      this.remadeAt(place.block, place.piece, place.wrong);
 
       return true;
     }
-    if (wrong != undefined && this.isTwinned(wrong)) {
-      this.twinCalled(block, piece, callee, wrong);
+    if (place.wrong != undefined && this.isTwinned(place.wrong)) {
+      this.twinCalled(place.block, place.piece, place.callee, place.wrong);
 
       return true;
     }
-    if (register >= 0) {
-      this.inliner.testedAt(block, piece, register);
+    if (place.register >= 0) {
+      this.inliner.testedAt(place.block, place.piece, place.register);
 
       return true;
     }
 
-    return callee != kNoCallee && this.inliner.isWrittenAt(block, piece);
+    return (
+      place.callee != kNoCallee &&
+      this.inliner.isWrittenAt(place.block, place.piece)
+    );
   }
 
   private readonly isRemaking(wrong: Read<ActsWrong>): boolean {

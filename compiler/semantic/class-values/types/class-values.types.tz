@@ -16,6 +16,7 @@ export type ValueClass = {
   readonly declId: int;
   readonly module: int;
   readonly name: string;
+  readonly parent: string;
   readonly written: string;
 };
 

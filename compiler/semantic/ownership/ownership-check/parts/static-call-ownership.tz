@@ -293,7 +293,7 @@ export class StaticCallOwnership {
 
       if (decl.role != undefined) {
         ids.push(
-          ...this.ownershipCheck.staticLookOwnership.overridesNamed(decl.name),
+          ...this.ownershipCheck.heldCallOwnership.overridesNamed(decl.name),
         );
       }
     }
@@ -410,18 +410,17 @@ export class StaticCallOwnership {
   }
 
   public noteRisks(risks: Read<StaticRisk[]>, site: Read<CallSite>): void {
-    const { code, loc, word } = site;
     const home = this.ownershipCheck.ownershipCheckContext.home;
 
     for (const risk of risks) {
       this.ownershipCheck.ownershipCheckContext.staticChecks.push({
-        code,
+        code: site.code,
         home,
-        loc,
+        loc: site.loc,
         callees: site.callees.slice(),
         key: this.ownershipCheck.staticWriteOwnership.universalKey(risk.key),
         borrower: risk.borrower,
-        word,
+        word: site.word,
         other: risk.other,
         first: risk.first,
         second: risk.second,

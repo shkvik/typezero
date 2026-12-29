@@ -10,7 +10,7 @@ import {
   TypeKind,
 } from "../../../../../program/type/types/type.types.tz";
 import { kNoPlace } from "../../const/expression-types.const.tz";
-import { ArrayDraft } from "../../types/expression-types.types.tz";
+import { ArrayDraft, ArrayPart } from "../../types/expression-types.types.tz";
 import { ExpressionTypes } from "../../expression-types.tz";
 
 export class ArrayTypes {
@@ -153,8 +153,7 @@ export class ArrayTypes {
     module: int,
   ): Type {
     const draft: ArrayDraft = {
-      types: new Map<int, Type>(),
-      spreads: new Map<int, Type>(),
+      parts: new Map<int, ArrayPart>(),
       hasDecimal: false,
     };
 
@@ -245,7 +244,7 @@ export class ArrayTypes {
       module,
     );
 
-    draft.types.set(index, type);
+    draft.parts.set(index, { type });
     draft.hasDecimal =
       draft.hasDecimal ||
       this.expressionTypes.types.arrayRules.isDecimalLike(type);
@@ -287,8 +286,7 @@ export class ArrayTypes {
         ? this.expressionTypes.types.arrayRules.spreadSource(type)
         : this.expressionTypes.types.store.arrayOf(listed);
 
-    draft.types.set(index, element);
-    draft.spreads.set(index, source);
+    draft.parts.set(index, { type: element, spread: source });
 
     if (type.kind == TypeKind.Array) {
       draft.hasDecimal =
@@ -387,7 +385,7 @@ export class ArrayTypes {
     let index = 0;
 
     for (const element of tree.elementsOf(expr.elementsList)) {
-      if (!draft.types.has(index)) {
+      if (!draft.parts.has(index)) {
         const exprExpr = tree.exprOf(element.exprId);
         const type = this.expressionTypes.expressionTyping.typed(
           exprExpr,
@@ -395,7 +393,7 @@ export class ArrayTypes {
           module,
         );
 
-        draft.types.set(index, type);
+        draft.parts.set(index, { type });
       }
 
       index += 1;
@@ -411,8 +409,8 @@ export class ArrayTypes {
       expr,
       draft,
     );
-    const hasVoid = Array.from(draft.types.values()).some(
-      (type) => type.kind == TypeKind.Void,
+    const hasVoid = Array.from(draft.parts.values()).some(
+      (part) => part.type.kind == TypeKind.Void,
     );
     if (
       !hasVoid &&
@@ -441,10 +439,10 @@ export class ArrayTypes {
     let index = 0;
 
     for (const item of tree.elementsOf(expr.elementsList)) {
+      const part = draft.parts.get(index);
       const given =
-        draft.types.get(index) ??
-        this.expressionTypes.types.store.plain(TypeKind.Error);
-      const spread = draft.spreads.get(index) ?? given;
+        part?.type ?? this.expressionTypes.types.store.plain(TypeKind.Error);
+      const spread = part?.spread ?? given;
       const source =
         this.expressionTypes.matchTypes.matchList(spread) ?? spread;
 

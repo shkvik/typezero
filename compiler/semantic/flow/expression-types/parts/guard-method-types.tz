@@ -115,10 +115,9 @@ export class GuardMethodTypes {
       method,
       ownerModule,
     );
-    const part = this.expressionTypes.instanceTypes.partOf(owner, method);
-    const home = this.expressionTypes.instanceTypes.partModule(
-      part,
+    const home = this.expressionTypes.instanceTypes.methodHome(
       ownerModule,
+      method,
     );
     const summary = this.expressionTypes.guardSummaryTypes.summaryAt(
       `${home} ${method.loc}`,

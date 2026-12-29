@@ -18,14 +18,13 @@ export class GenericListTypes {
     args: Read<CallArgument[]>,
     module: int,
   ): GenericTarget | undefined {
-    const { name, params, decls, home, shape, loc, isLenient } = target;
     const bound = new Map<int, Type>();
-    if (isLenient) {
+    if (target.isLenient) {
       return undefined;
     }
 
-    for (let index = 0; index < params.length; index++) {
-      const param = params[index];
+    for (let index = 0; index < target.params.length; index++) {
+      const param = target.params[index];
       if (
         param == undefined ||
         !this.expressionTypes.types.typeParts.isListParameter(param)
@@ -37,7 +36,7 @@ export class GenericListTypes {
       let given: Type | undefined = undefined;
 
       if (written == undefined) {
-        given = this.listGiven(param, shape, args, module);
+        given = this.listGiven(param, target.shape, args, module);
       } else {
         const types = this.expressionTypes.constructionTypes.writtenArguments(
           [written],
@@ -55,37 +54,37 @@ export class GenericListTypes {
 
     const isKept: boolean[] = [];
 
-    for (const param of params) {
+    for (const param of target.params) {
       isKept.push(!bound.has(param.id));
     }
 
     const passed: FunctionParameter[] = [];
 
-    for (const param of shape.params) {
+    for (const param of target.shape.params) {
       const type = this.listExpanded(param.type, bound);
 
       passed.push(this.expressionTypes.types.store.retyped(param, type));
     }
 
     const result = this.expressionTypes.types.typeSubstitution.substitute(
-      shape.result,
+      target.shape.result,
       bound,
     );
 
     return {
-      name,
-      params: params.filter((param, index) => isKept[index] == true),
-      decls: decls.filter((decl, index) => isKept[index] == true),
-      home,
+      name: target.name,
+      params: target.params.filter((param, index) => isKept[index] == true),
+      decls: target.decls.filter((decl, index) => isKept[index] == true),
+      home: target.home,
       shape: this.expressionTypes.types.store.shaped(
         undefined,
         passed,
         result,
-        shape.give,
+        target.shape.give,
       ),
-      loc,
+      loc: target.loc,
       typeArgs: target.typeArgs.filter((one, index) => isKept[index] == true),
-      isLenient,
+      isLenient: target.isLenient,
     };
   }
 

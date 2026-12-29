@@ -101,13 +101,15 @@ export class FoldLowering {
     result: Type,
     loc: int,
   ): IrValue | undefined {
-    const { array, place } = fold;
     const type = this.lowering.typeLowering.irType(result);
     if (type == undefined) {
       return undefined;
     }
 
-    const length = this.lowering.arrayLowering.arrayLength(frame, array.value);
+    const length = this.lowering.arrayLowering.arrayLength(
+      frame,
+      fold.array.value,
+    );
     const isEmpty = frame.made.integerCompare(
       IrIntPredicate.Equal,
       length,
@@ -121,14 +123,14 @@ export class FoldLowering {
     frame.made.open(full);
 
     const first = this.firstItemOf(frame, fold);
-    if (!this.foldStored(frame, place, first, loc)) {
+    if (!this.foldStored(frame, fold.place, first, loc)) {
       return undefined;
     }
     if (!this.foldLoop(frame, fold, "1")) {
       return undefined;
     }
 
-    const whole = this.foldTaken(frame, place);
+    const whole = this.foldTaken(frame, fold.place);
     const given = this.lowering.numberLowering.converted(
       frame,
       whole,
@@ -147,7 +149,7 @@ export class FoldLowering {
     const none = this.lowering.ir.zero(type);
     const value = frame.made.phi(type, [none, given.value], [before, after]);
 
-    this.lowering.memoryLowering.dropping(frame, array);
+    this.lowering.memoryLowering.dropping(frame, fold.array);
 
     return { type, value, tz: result, owned: true };
   }
@@ -231,35 +233,33 @@ export class FoldLowering {
   }
 
   private foldLoop(frame: Frame, fold: FoldTarget, from: string): boolean {
-    const { action, array, item, place } = fold;
-    const { isBack } = fold;
     const loop = this.lowering.arrayMethodLowering.eachStart(
       frame,
-      array.value,
-      item,
+      fold.array.value,
+      fold.item,
       from,
-      isBack,
+      fold.isBack,
     );
     if (loop == undefined) {
       return false;
     }
 
-    const isStatic = array.owned != true && array.isStatic == true;
+    const isStatic = fold.array.owned != true && fold.array.isStatic == true;
     const given = this.lowering.arenaLowering.staticOrSame(loop.item, isStatic);
     const borrowed: IrValue = {
-      type: array.type,
-      value: array.value,
-      tz: array.tz,
+      type: fold.array.type,
+      value: fold.array.value,
+      tz: fold.array.tz,
     };
-    const before = this.foldTaken(frame, place);
+    const before = this.foldTaken(frame, fold.place);
     const args = [before, given, loop.index, borrowed];
     const returned = this.lowering.callbackLowering.inlineCall(
       frame,
-      action,
+      fold.action,
       args,
-      place.tz,
+      fold.place.tz,
     );
-    if (!this.foldStored(frame, place, returned, action.loc)) {
+    if (!this.foldStored(frame, fold.place, returned, fold.action.loc)) {
       return false;
     }
 

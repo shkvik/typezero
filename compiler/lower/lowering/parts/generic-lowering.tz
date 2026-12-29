@@ -1,4 +1,5 @@
 import {
+  BindingContext,
   PendingInstance,
   Frame,
   IrValue,
@@ -19,6 +20,7 @@ import {
 } from "../../../program/type/types/type.types.tz";
 import { CalleeKind } from "../../../ledger/types/ledger.types.notes.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { noInstance } from "../no-instance.tz";
 import { Lowering } from "../lowering.tz";
 
 export class GenericLowering {
@@ -31,13 +33,13 @@ export class GenericLowering {
   }
 
   public bound(type: Type): Type {
-    if (this.lowering.loweringContext.binding.size == 0) {
+    if (this.lowering.loweringContext.instance.binding.size == 0) {
       return type;
     }
 
     return this.lowering.values.types.typeSubstitution.substitute(
       type,
-      this.lowering.loweringContext.binding,
+      this.lowering.loweringContext.instance.binding,
     );
   }
 
@@ -190,14 +192,13 @@ export class GenericLowering {
   ): IrValue | undefined {
     const tree = this.lowering.values.types.program.tree;
 
-    const { module, name } = target;
-    const homeId = this.moduleIdNamed(module);
-    const fn = this.functionNamed(homeId, name);
+    const homeId = this.moduleIdNamed(target.module);
+    const fn = this.functionNamed(homeId, target.name);
     if (homeId == undefined || fn == undefined) {
       this.lowering.unloweredNotes.notLowered(
         frame.module,
         loc,
-        `${module} ${name}`,
+        `${target.module} ${target.name}`,
       );
 
       return undefined;
@@ -216,7 +217,7 @@ export class GenericLowering {
       this.lowering.unloweredNotes.notLowered(
         frame.module,
         loc,
-        `${module} ${name}`,
+        `${target.module} ${target.name}`,
       );
 
       return undefined;
@@ -239,7 +240,7 @@ export class GenericLowering {
       this.lowering.unloweredNotes.notLowered(
         frame.module,
         loc,
-        `${module} ${name}`,
+        `${target.module} ${target.name}`,
       );
 
       return undefined;
@@ -348,20 +349,16 @@ export class GenericLowering {
 
     const suffixAt = instance.name.lastIndexOf(".") + 1;
 
-    this.lowering.loweringContext.binding = this.bindingOf(
-      instance.params,
-      instance.args,
-    );
-    this.lowering.loweringContext.instanceModule = instance.module;
-    this.lowering.loweringContext.instanceStart = body?.loc ?? fn.loc;
-    this.lowering.loweringContext.instanceEnd = body?.end ?? fn.loc;
-    this.lowering.loweringContext.instanceSuffix =
-      instance.name.slice(suffixAt);
+    this.lowering.loweringContext.instance = {
+      binding: this.bindingOf(instance.params, instance.args),
+      module: instance.module,
+      start: body?.loc ?? fn.loc,
+      end: body?.end ?? fn.loc,
+      suffix: instance.name.slice(suffixAt),
+    };
     this.forgetExpressions();
     this.instanceBody(instance);
-    this.lowering.loweringContext.binding = new Map<int, Type>();
-    this.lowering.loweringContext.instanceModule = -1;
-    this.lowering.loweringContext.instanceSuffix = "";
+    this.lowering.loweringContext.instance = noInstance();
     this.forgetExpressions();
   }
 
@@ -395,10 +392,40 @@ export class GenericLowering {
   }
 
   public readonly isInsideInstance(module: int, loc: int): boolean {
+    const instance = this.lowering.loweringContext.instance;
+
     return (
-      module == this.lowering.loweringContext.instanceModule &&
-      loc > this.lowering.loweringContext.instanceStart &&
-      loc < this.lowering.loweringContext.instanceEnd
+      module == instance.module && loc > instance.start && loc < instance.end
     );
+  }
+
+  public readonly instanceNow(): BindingContext {
+    return this.instanceCopied(this.lowering.loweringContext.instance);
+  }
+
+  public readonly instanceCopied(from: Read<BindingContext>): BindingContext {
+    return {
+      binding: new Map<int, Type>(from.binding),
+      module: from.module,
+      start: from.start,
+      end: from.end,
+      suffix: from.suffix,
+    };
+  }
+
+  public shapeBound(shape: Own<FunctionShape>): FunctionShape {
+    if (this.lowering.loweringContext.instance.binding.size == 0) {
+      return shape;
+    }
+
+    const binding = replace(
+      this.lowering.loweringContext.instance.binding,
+      new Map<int, Type>(),
+    );
+    const bound = this.shapeWith(shape, binding);
+
+    this.lowering.loweringContext.instance.binding = binding;
+
+    return bound;
   }
 }
