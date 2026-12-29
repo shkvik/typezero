@@ -1,0 +1,21 @@
+export class Tally {
+  public total: int;
+
+  public constructor() {
+    this.total = 0;
+  }
+
+  public count(): int {
+    this.total += 1;
+
+    return this.total;
+  }
+}
+
+export class Score {
+  public size: int;
+
+  public constructor() {
+    this.size = 4;
+  }
+}

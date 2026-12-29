@@ -95,7 +95,10 @@ export class SourceTypes {
     if (callee.kind != ExprKind.Member) {
       return this.givenPaths(callee, module);
     }
-    if (this.expressionTypes.readingTypes.isOnlyReading(candidates)) {
+    if (
+      this.expressionTypes.readingTypes.isOnlyReading(candidates) ||
+      this.expressionTypes.calledMethodTypes.isPromisedReading(callee, module)
+    ) {
       return [];
     }
 

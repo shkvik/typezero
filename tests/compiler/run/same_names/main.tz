@@ -1,0 +1,5 @@
+import { rooms } from "./rooms.tz";
+import { Score, Tally } from "./other.tz";
+
+console.log(new Tally().count(), new Score().size);
+rooms();

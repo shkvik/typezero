@@ -1,0 +1,44 @@
+class Animal {
+  public name: string | undefined;
+
+  public constructor() {
+    this.name = "Rex";
+  }
+
+  public count(): int {
+    return 1;
+  }
+
+  public twice(): int {
+    return this.count() * 2;
+  }
+
+  public shown(): void {
+    if (this.name != undefined) {
+      console.log(this.twice());
+      console.log(this.name.length);
+    }
+  }
+}
+
+class Dog extends Animal {}
+
+class Puppy extends Dog {
+  public override count(): int {
+    this.name = undefined;
+
+    return 2;
+  }
+}
+
+function show(dog: Dog): void {
+  if (dog.name != undefined) {
+    console.log(dog.count());
+    console.log(dog.name.length);
+  }
+}
+
+export function animals(): void {
+  show(new Puppy());
+  new Puppy().shown();
+}

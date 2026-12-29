@@ -1,0 +1,23 @@
+export class Room {
+  public title: string | undefined;
+  public hits: int;
+
+  public constructor() {
+    this.title = "abc";
+    this.hits = 0;
+  }
+
+  public count(): int {
+    return this.hits;
+  }
+
+  public size(): int {
+    return 7;
+  }
+
+  public clear(): int {
+    this.title = undefined;
+
+    return 0;
+  }
+}

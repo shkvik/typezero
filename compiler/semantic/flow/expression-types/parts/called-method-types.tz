@@ -1,0 +1,343 @@
+import { ClassDecl } from "../../../../program/ast/types/ast.types.classes.tz";
+import {
+  Expr,
+  ExprKind,
+  MemberExpr,
+  NameExpr,
+  NewExpr,
+  NewKind,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import { SymbolKind } from "../../../../program/scopes/types/scopes.types.tz";
+import {
+  FieldForm,
+  InstanceType,
+  Type,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import { TypeRef } from "../../../../program/ast/types/ast.types.types.tz";
+import { TypePlace } from "../../../types/type-resolver/types/type-resolver.types.tz";
+import { kMostBounds } from "../../../code/expression-types/const/expression-types.const.tz";
+import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
+
+export class CalledMethodTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public calledMethods(
+    callee: MemberExpr,
+    module: int,
+  ): FunctionDecl[] | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(callee.objectId);
+    if (this.expressionTypes.classRuleTypes.isSuperName(object, module)) {
+      return this.parentMethods(object.loc, callee.name, module);
+    }
+
+    const type = this.receiverType(object, module);
+    if (type == undefined) {
+      return undefined;
+    }
+
+    return this.methodsOf(type, callee.name, 0);
+  }
+
+  public isPromisedReading(callee: MemberExpr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const type = this.receiverType(tree.exprOf(callee.objectId), module);
+    if (type == undefined) {
+      return false;
+    }
+
+    const parts = this.expressionTypes.types.typeQuestions.definedParts(type);
+
+    return (
+      parts.length > 0 &&
+      parts.every((part) => this.isPromisedIn(part, callee.name))
+    );
+  }
+
+  private readonly isPromisedIn(type: Type, name: string): boolean {
+    if (type.kind != TypeKind.Object) {
+      return false;
+    }
+
+    return this.expressionTypes.types.store
+      .fieldsOf(type)
+      .some(
+        (field) => field.name == name && field.form == FieldForm.ReadonlyMethod,
+      );
+  }
+
+  public receiverType(object: Expr, module: int): Type | undefined {
+    const seen = this.expressionTypes.stepTypes.seenTypeOf(object, module);
+    if (seen != undefined && seen.kind != TypeKind.Error) {
+      return seen;
+    }
+    if (this.expressionTypes.classTypes.isThisName(object, module)) {
+      return this.selfAt(object.loc, module);
+    }
+    if (object.kind == ExprKind.Member) {
+      return this.fieldType(object, module) ?? seen;
+    }
+    if (object.kind == ExprKind.Name) {
+      return this.variableType(object, module) ?? seen;
+    }
+
+    return seen;
+  }
+
+  private variableType(name: NameExpr, module: int): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const target = this.expressionTypes.nameTypes.targetOfName(name, module);
+    if (target == undefined || target.kind != SymbolKind.Variable) {
+      return undefined;
+    }
+
+    const variable = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.variables.get(target.loc);
+    const init = tree.exprAt(variable?.decl.initId);
+    const written = tree.typeRefAt(variable?.decl.typeAnnId);
+    if (
+      init != undefined &&
+      init.kind == ExprKind.New &&
+      written == undefined
+    ) {
+      return this.madeType(init, target.module);
+    }
+    if (!this.expressionTypes.globalTypes.isGlobalTarget(target)) {
+      return undefined;
+    }
+    if (written != undefined) {
+      return this.writtenType(written, target.module);
+    }
+    if (init == undefined || init.kind != ExprKind.Call) {
+      return undefined;
+    }
+
+    return this.givenType(tree.exprOf(init.calleeId), target.module);
+  }
+
+  private givenType(callee: Expr, module: int): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (callee.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfName(callee, module);
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return undefined;
+    }
+
+    const fn = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.functions.get(target.loc);
+    const written = tree.typeRefAt(fn?.returnTypeId);
+    if (
+      fn == undefined ||
+      written == undefined ||
+      tree.typeParamsOf(fn.typeParamsList).length > 0
+    ) {
+      return undefined;
+    }
+
+    return this.writtenType(written, target.module);
+  }
+
+  private writtenType(written: TypeRef, module: int): Type {
+    return this.expressionTypes.types.resolverRules.value(written, {
+      module,
+      bindings: new Map<int, Type>(),
+      place: TypePlace.Plain,
+    });
+  }
+
+  private madeType(made: NewExpr, module: int): Type | undefined {
+    const form = made.form;
+    if (form.kind != NewKind.Named) {
+      return undefined;
+    }
+
+    const target = this.expressionTypes.nameTypes.targetOfUse(
+      made.loc,
+      form.name,
+      module,
+    );
+    if (target == undefined) {
+      return undefined;
+    }
+
+    const decl = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.classes.get(target.loc);
+    if (decl == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.instanceTypes.declaredClassType(
+      target.module,
+      decl,
+    );
+  }
+
+  private fieldType(member: MemberExpr, module: int): Type | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const owner = this.receiverType(tree.exprOf(member.objectId), module);
+    if (owner == undefined || !this.isOwnInstance(owner)) {
+      return undefined;
+    }
+    if (owner.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    const lookup = this.expressionTypes.instanceTypes.classMember(
+      owner,
+      member.name,
+    );
+    const entry = lookup.entry;
+    const field = entry?.field;
+    if (
+      entry == undefined ||
+      field == undefined ||
+      tree.typeRefAt(field.typeId) == undefined
+    ) {
+      return undefined;
+    }
+
+    const type = this.expressionTypes.instanceTypes.fieldTypeOf(entry, field);
+    if (type.kind == TypeKind.Error) {
+      return undefined;
+    }
+
+    return type;
+  }
+
+  private selfAt(loc: int, module: int): InstanceType | undefined {
+    const decl = this.classAt(loc, module);
+    if (decl == undefined) {
+      return undefined;
+    }
+
+    const self = this.expressionTypes.instanceTypes.declaredClassType(
+      module,
+      decl,
+    );
+    if (self.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    return self;
+  }
+
+  private readonly classAt(loc: int, module: int): ClassDecl | undefined {
+    const record = this.expressionTypes.variableTypes.record(module);
+    if (record == undefined) {
+      return undefined;
+    }
+
+    for (const decl of record.classes.values()) {
+      const span = decl.source;
+      if (span != undefined && loc >= span.start && loc < span.end) {
+        return decl;
+      }
+    }
+
+    return undefined;
+  }
+
+  private parentMethods(
+    loc: int,
+    name: string,
+    module: int,
+  ): FunctionDecl[] | undefined {
+    const self = this.selfAt(loc, module);
+    if (self == undefined) {
+      return undefined;
+    }
+
+    const parent = this.expressionTypes.types.typeQuestions.baseClassOf(self);
+    if (
+      parent == undefined ||
+      parent.kind != TypeKind.Instance ||
+      !this.isOwnInstance(parent)
+    ) {
+      return undefined;
+    }
+
+    return this.foundMethods(parent, name);
+  }
+
+  private methodsOf(
+    type: Type,
+    name: string,
+    depth: int,
+  ): FunctionDecl[] | undefined {
+    const parts = this.expressionTypes.types.typeQuestions.definedParts(type);
+    const found: FunctionDecl[] = [];
+
+    for (const part of parts) {
+      const bound = this.expressionTypes.types.store.constraintOf(part);
+      let methods: FunctionDecl[] | undefined = undefined;
+
+      if (bound != undefined && depth < kMostBounds) {
+        methods = this.methodsOf(bound, name, depth + 1);
+      } else if (part.kind == TypeKind.Instance && this.isOwnInstance(part)) {
+        methods = this.instanceMethods(part, name);
+      }
+      if (methods == undefined) {
+        return undefined;
+      }
+
+      found.push(...methods);
+    }
+
+    if (found.length == 0) {
+      return undefined;
+    }
+
+    return found;
+  }
+
+  private instanceMethods(
+    instance: InstanceType,
+    name: string,
+  ): FunctionDecl[] | undefined {
+    const decl = this.expressionTypes.instanceTypes.classOf(instance);
+    const methods = this.foundMethods(instance, name);
+    if (decl == undefined || methods == undefined) {
+      return undefined;
+    }
+
+    const heirs = this.expressionTypes.guardMethodTypes.overridesOf(decl, name);
+
+    return methods.concat(heirs);
+  }
+
+  private foundMethods(
+    instance: InstanceType,
+    name: string,
+  ): FunctionDecl[] | undefined {
+    const lookup = this.expressionTypes.instanceTypes.classMember(
+      instance,
+      name,
+    );
+    const methods = lookup.entry?.methods.slice() ?? [];
+    if (!lookup.isKnown || methods.length == 0) {
+      return undefined;
+    }
+
+    return methods;
+  }
+
+  private readonly isOwnInstance(type: Type): boolean {
+    return (
+      type.kind == TypeKind.Instance &&
+      !this.expressionTypes.types.moduleQuestions.isLibraryModule(type.module)
+    );
+  }
+}

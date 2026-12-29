@@ -1,0 +1,18 @@
+room.tz
+rooms.tz
+  38:11 type Named = { title: string | undefined; readonly size: () => int; readonly clear: () => int }
+  44:7 room: Room
+  45:7 made: Room
+  46:7 house: House
+  48:10 given: () => Room
+  52:10 globals: () => void
+  63:10 counted: () => int
+  67:10 generic: (T) => void
+  74:10 maybe: (Room | undefined) => void
+  81:10 named: (Named) => void
+  88:17 rooms: () => void
+heirs.tz
+  34:10 show: (Dog) => void
+  41:17 animals: () => void
+other.tz
+main.tz

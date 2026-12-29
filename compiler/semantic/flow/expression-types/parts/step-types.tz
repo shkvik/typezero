@@ -73,7 +73,10 @@ export class StepTypes {
           return false;
         }
 
-        const type = this.seenTypeOf(object, module);
+        const type = this.expressionTypes.calledMethodTypes.receiverType(
+          object,
+          module,
+        );
         if (type == undefined || type.kind == TypeKind.Error) {
           return this.ownMemberNames().has(callee.name);
         }
@@ -254,7 +257,10 @@ export class StepTypes {
 
     const callee = tree.exprOf(step.calleeId);
     if (callee.kind == ExprKind.Member) {
-      return this.ownMethodsNamed(callee.name);
+      return (
+        this.expressionTypes.calledMethodTypes.calledMethods(callee, module) ??
+        this.ownMethodsNamed(callee.name)
+      );
     }
     if (callee.kind != ExprKind.Name) {
       return [];

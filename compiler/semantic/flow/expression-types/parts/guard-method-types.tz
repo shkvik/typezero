@@ -199,6 +199,27 @@ export class GuardMethodTypes {
     return owners.some((owner) => this.isDerivedClass(owner, decl));
   }
 
+  public overridesOf(decl: ClassDecl, name: string): FunctionDecl[] {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const owners = this.overrides.get(name)?.slice() ?? [];
+    const found: FunctionDecl[] = [];
+
+    for (const owner of owners) {
+      if (!this.isDerivedClass(owner, decl)) {
+        continue;
+      }
+
+      for (const method of tree.functionsOf(owner.decl.methodsList)) {
+        if (method.name == name) {
+          found.push(method);
+        }
+      }
+    }
+
+    return found;
+  }
+
   private isDerivedClass(owner: StaticOwner, decl: ClassDecl): boolean {
     const tree = this.expressionTypes.types.program.tree;
 

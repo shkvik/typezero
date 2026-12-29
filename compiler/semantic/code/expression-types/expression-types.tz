@@ -133,6 +133,7 @@ import { ReadlineTypes } from "../../library/expression-types/parts/fs/readline-
 import { RecordKeyTypes } from "../../library/expression-types/parts/record-key-types.tz";
 import { ElementPathTypes } from "../../flow/expression-types/parts/element-path-types.tz";
 import { GuardMethodTypes } from "../../flow/expression-types/parts/guard-method-types.tz";
+import { CalledMethodTypes } from "../../flow/expression-types/parts/called-method-types.tz";
 import { WrittenNameTypes } from "../../flow/expression-types/parts/written-name-types.tz";
 import { CopyPlaceTypes } from "../../ownership/expression-types/parts/copy-place-types.tz";
 import { EmitterTypes } from "../../library/expression-types/parts/events/emitter-types.tz";
@@ -365,6 +366,7 @@ export class ExpressionTypes {
   readonly genericListTypes: GenericListTypes;
   readonly genericRuleTypes: GenericRuleTypes;
   readonly guardMethodTypes: GuardMethodTypes;
+  readonly calledMethodTypes: CalledMethodTypes;
   readonly keyOperatorTypes: KeyOperatorTypes;
   readonly keyedObjectTypes: KeyedObjectTypes;
   readonly methodValueTypes: MethodValueTypes;
@@ -579,6 +581,7 @@ export class ExpressionTypes {
     this.genericListTypes = new GenericListTypes(this);
     this.genericRuleTypes = new GenericRuleTypes(this);
     this.guardMethodTypes = new GuardMethodTypes(this);
+    this.calledMethodTypes = new CalledMethodTypes(this);
     this.keyOperatorTypes = new KeyOperatorTypes(this);
     this.keyedObjectTypes = new KeyedObjectTypes(this);
     this.methodValueTypes = new MethodValueTypes(this);

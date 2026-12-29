@@ -1,0 +1,97 @@
+import { Room } from "./room.tz";
+
+export class House {
+  public readonly room: Room;
+
+  public constructor() {
+    this.room = new Room();
+  }
+
+  public once(): void {
+    if (this.room.title != undefined) {
+      console.log(this.room.count());
+      console.log(this.room.title.length);
+    }
+  }
+
+  public looped(): void {
+    if (this.room.title != undefined) {
+      for (let at = 0; at < 2; at++) {
+        console.log(this.room.title.length);
+        console.log(this.room.count());
+      }
+    }
+  }
+}
+
+class Hall extends Room {
+  public told(): void {
+    if (this.title != undefined) {
+      console.log(super.count());
+      console.log(this.title.length);
+      console.log(this.count());
+      console.log(this.title.length);
+    }
+  }
+}
+
+interface Named {
+  title: string | undefined;
+  readonly size(): int;
+  clear(): int;
+}
+
+const room = new Room();
+const made: Room = given();
+const house = new House();
+
+function given(): Room {
+  return new Room();
+}
+
+function globals(): void {
+  if (room.title != undefined && made.title != undefined) {
+    console.log(room.count(), made.count());
+    console.log(room.title.length, made.title.length);
+  }
+  if (house.room.title != undefined) {
+    console.log(house.room.count());
+    console.log(house.room.title.length);
+  }
+}
+
+function counted(): int {
+  return room.count() + made.count() + house.room.count();
+}
+
+function generic<T extends Room>(one: T): void {
+  if (one.title != undefined) {
+    console.log(one.count());
+    console.log(one.title.length);
+  }
+}
+
+function maybe(one: Room | undefined): void {
+  if (one != undefined && one.title != undefined) {
+    console.log(one.count());
+    console.log(one.title.length);
+  }
+}
+
+function named(one: Named): void {
+  if (one.title != undefined) {
+    console.log(one.size());
+    console.log(one.title.length);
+  }
+}
+
+export function rooms(): void {
+  house.once();
+  house.looped();
+  new Hall().told();
+  globals();
+  console.log(counted());
+  generic(new Room());
+  maybe(new Room());
+  named({ title: "ab", size: () => 1, clear: () => 2 });
+}

@@ -1,0 +1,36 @@
+rooms.tz:13:29: error TZ2650: the value may be undefined; check it before reading 'length'
+      console.log(this.room.title.length);
+                            ^
+rooms.tz:20:31: error TZ2650: the value may be undefined; check it before reading 'length'
+        console.log(this.room.title.length);
+                              ^
+rooms.tz:31:24: error TZ2650: the value may be undefined; check it before reading 'length'
+      console.log(this.title.length);
+                       ^
+rooms.tz:33:24: error TZ2650: the value may be undefined; check it before reading 'length'
+      console.log(this.title.length);
+                       ^
+rooms.tz:55:22: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(room.title.length, made.title.length);
+                     ^
+rooms.tz:55:41: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(room.title.length, made.title.length);
+                                        ^
+rooms.tz:59:28: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(house.room.title.length);
+                           ^
+rooms.tz:70:21: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(one.title.length);
+                    ^
+rooms.tz:77:21: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(one.title.length);
+                    ^
+rooms.tz:84:21: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(one.title.length);
+                    ^
+heirs.tz:19:24: error TZ2650: the value may be undefined; check it before reading 'length'
+      console.log(this.name.length);
+                       ^
+heirs.tz:37:21: error TZ2650: the value may be undefined; check it before reading 'length'
+    console.log(dog.name.length);
+                    ^

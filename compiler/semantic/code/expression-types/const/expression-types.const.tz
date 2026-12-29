@@ -15,6 +15,7 @@ export const kPanicName = "panic";
 export const kExitName = "exit";
 export const kProcessName = "process";
 export const kInferenceRounds = 8;
+export const kMostBounds = 8;
 export const kArrayName = "Array";
 export const kFromName = "from";
 export const kObjectGlobal = "Object";
