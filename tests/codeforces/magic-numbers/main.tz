@@ -1,0 +1,5 @@
+import { readText } from "../input.tz";
+
+const isMagic = /^(?:144|14|1)+$/.test(readText());
+
+console.log(isMagic ? "YES" : "NO");

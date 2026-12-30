@@ -1,0 +1,53 @@
+import { readPair } from "../input.tz";
+import { at, filled, put } from "../lists.tz";
+
+const kModulo = 998244353;
+const [suits, ranks] = readPair();
+
+function main(): void {
+  let paths = filled(ranks + 2, 0);
+
+  put(paths, 0, 1);
+
+  for (let card = 0; card < ranks; card++) {
+    const next = filled(ranks + 2, 0);
+
+    for (let extra = 0; extra <= ranks; extra++) {
+      const before = extra > 0 ? at(paths, extra - 1) : 0;
+
+      put(next, extra, (before + at(paths, extra + 1)) % kModulo);
+    }
+
+    paths = next;
+  }
+
+  let ways = filled(ranks + 1, 0);
+
+  put(ways, 0, 1);
+
+  for (let suit = 1; suit < suits; suit++) {
+    const next = filled(ranks + 1, 0);
+
+    for (let extra = 0; extra <= ranks; extra++) {
+      let sum = 0;
+
+      for (let own = 0; own <= extra; own++) {
+        sum = (sum + at(ways, extra - own) * at(paths, own)) % kModulo;
+      }
+
+      put(next, extra, sum);
+    }
+
+    ways = next;
+  }
+
+  let total = 0;
+
+  for (const [extra, count] of ways.entries()) {
+    total = (total + count * at(paths, extra)) % kModulo;
+  }
+
+  console.log(total);
+}
+
+main();

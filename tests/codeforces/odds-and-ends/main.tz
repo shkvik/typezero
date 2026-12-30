@@ -1,0 +1,9 @@
+import { readInt, readInts } from "../input.tz";
+import { at } from "../lists.tz";
+
+const size = readInt();
+const numbers = readInts();
+const isPossible =
+  size % 2 == 1 && at(numbers, 0) % 2 == 1 && at(numbers, size - 1) % 2 == 1;
+
+console.log(isPossible ? "Yes" : "No");

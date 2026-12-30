@@ -30,9 +30,17 @@ Output:
 Count from the end: for each letter keep the number of strings that start with it and can be reduced
 to `a`. Each step makes the strings one letter longer.
 
-## Notes
+## Approach
 
-Small `Map`s with string keys are created, read and written at every step.
+- **Technique:** dynamic programming: the state is the first letter, one layer per length.
+- **Complexity:** O(n·q).
+- **Data:** two hash maps from a letter to a count, a new one for every layer; one read of each map
+  and one write per operation.
+
+The steps and the data are the same in all four languages. What differs:
+
+- The hash map is the standard one of each language: `Map`, `map`, `HashMap`. They hash strings in
+  different ways.
 
 ## Time
 

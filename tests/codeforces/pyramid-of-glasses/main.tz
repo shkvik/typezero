@@ -1,0 +1,30 @@
+import { readPair } from "../input.tz";
+import { add, filled } from "../lists.tz";
+
+const [height, seconds] = readPair();
+const whole = 1 << height;
+
+function main(): void {
+  let level = [seconds * whole];
+  let full = 0;
+
+  for (let row = 0; row < height; row++) {
+    const next = filled(row + 2, 0);
+
+    for (const [index, amount] of level.entries()) {
+      if (amount >= whole) {
+        const rest = (amount - whole) / 2;
+
+        full++;
+        add(next, index, rest);
+        add(next, index + 1, rest);
+      }
+    }
+
+    level = next;
+  }
+
+  console.log(full);
+}
+
+main();

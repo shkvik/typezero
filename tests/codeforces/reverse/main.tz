@@ -1,0 +1,40 @@
+import { readPair } from "../input.tz";
+
+const [from, to] = readPair();
+
+function binary(value: int): string {
+  let text = "";
+
+  for (let rest = value; rest > 0; rest /= 2) {
+    text = `${rest % 2}${text}`;
+  }
+
+  return text;
+}
+
+const start = binary(from);
+const goal = binary(to);
+const turned = (text: string): string => [...text].reverse().join("");
+const stripped = start.slice(0, start.lastIndexOf("1") + 1);
+const cores = [stripped, turned(stripped), `${start}1`, turned(`${start}1`)];
+
+function isReached(core: string): boolean {
+  for (let place = 0; place + core.length <= goal.length; place++) {
+    const before = goal.slice(0, place);
+    const after = goal.slice(place + core.length);
+
+    if (
+      goal.slice(place, place + core.length) == core &&
+      !before.includes("0") &&
+      !after.includes("0")
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+const isPossible = from == to || cores.some((core) => isReached(core));
+
+console.log(isPossible ? "YES" : "NO");

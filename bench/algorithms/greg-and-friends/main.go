@@ -1,6 +1,6 @@
 package solution
 
-import "fmt"
+import "strconv"
 
 func crossRiver(limit int, weights []int) []int {
 	type State struct {
@@ -33,7 +33,7 @@ func crossRiver(limit int, weights []int) []int {
 	}
 
 	keyOf := func(state State) string {
-		return fmt.Sprintf("%d %d %t", state.light, state.heavy, state.isHere)
+		return strconv.Itoa(state.light) + " " + strconv.Itoa(state.heavy) + " " + strconv.FormatBool(state.isHere)
 	}
 
 	queue := []State{{allLight, allHeavy, true}}
@@ -43,6 +43,7 @@ func crossRiver(limit int, weights []int) []int {
 	for at := 0; at < len(queue); at++ {
 		state := queue[at]
 		key := keyOf(state)
+		ridesHere, waysHere := rides[key], ways[key]
 		light, heavy, sign := state.light, state.heavy, -1
 
 		if !state.isHere {
@@ -61,13 +62,12 @@ func crossRiver(limit int, weights []int) []int {
 				known, isKnown := rides[nextKey]
 
 				if !isKnown {
-					known = rides[key] + 1
-					rides[nextKey] = known
+					rides[nextKey] = ridesHere + 1
 					queue = append(queue, next)
 				}
-				if known == rides[key]+1 {
+				if !isKnown || known == ridesHere+1 {
 					boats := choices[light][first] * choices[heavy][second] % modulo
-					ways[nextKey] = (ways[nextKey] + ways[key]*boats) % modulo
+					ways[nextKey] = (ways[nextKey] + waysHere*boats) % modulo
 				}
 			}
 		}

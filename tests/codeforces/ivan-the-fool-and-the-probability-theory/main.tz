@@ -1,0 +1,12 @@
+import { readPair } from "../input.tz";
+import { at } from "../lists.tz";
+
+const kModulo = 1000000007;
+const [rows, columns] = readPair();
+const ways = [1, 1];
+
+for (let size = 2; size <= Math.max(rows, columns); size++) {
+  ways.push((at(ways, size - 1) + at(ways, size - 2)) % kModulo);
+}
+
+console.log((2 * (at(ways, rows) + at(ways, columns) - 1 + kModulo)) % kModulo);

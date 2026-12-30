@@ -1,0 +1,13 @@
+import { readInt } from "../input.tz";
+
+const most = readInt();
+
+if (most <= 2) {
+  console.log(most);
+} else if (most % 2 == 1) {
+  console.log(most * (most - 1) * (most - 2));
+} else if (most % 3 != 0) {
+  console.log(most * (most - 1) * (most - 3));
+} else {
+  console.log((most - 1) * (most - 2) * (most - 3));
+}

@@ -1,0 +1,56 @@
+import { readInts, readTriple } from "../input.tz";
+import { at } from "../lists.tz";
+
+const [games, a, b] = readTriple();
+const alice = [...readInts(), ...readInts(), ...readInts()];
+const bob = [...readInts(), ...readInts(), ...readInts()];
+
+type Jump = { readonly next: int; readonly alice: int; readonly bob: int };
+
+const kNowhere: Jump = { next: 0, alice: 0, bob: 0 };
+
+function wins(own: int, other: int): int {
+  return (own - other + 3) % 3 == 1 ? 1 : 0;
+}
+
+function main(): void {
+  let jumps = alice.map((choice, state): Jump => {
+    const own = state / 3;
+    const other = state % 3;
+
+    return {
+      next: (choice - 1) * 3 + at(bob, state) - 1,
+      alice: wins(own, other),
+      bob: wins(other, own),
+    };
+  });
+  let state = (a - 1) * 3 + b - 1;
+  let first = 0;
+  let second = 0;
+
+  for (let left = games; left > 0; left /= 2) {
+    if (left % 2 == 1) {
+      const jump = jumps[state] ?? kNowhere;
+
+      first += jump.alice;
+      second += jump.bob;
+      state = jump.next;
+    }
+
+    const twice = jumps.map((jump): Jump => {
+      const next = jumps[jump.next] ?? kNowhere;
+
+      return {
+        next: next.next,
+        alice: jump.alice + next.alice,
+        bob: jump.bob + next.bob,
+      };
+    });
+
+    jumps = twice;
+  }
+
+  console.log(`${first} ${second}`);
+}
+
+main();

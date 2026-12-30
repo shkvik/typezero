@@ -1,0 +1,10 @@
+import { readInts } from "../input.tz";
+import { at } from "../lists.tz";
+
+const have = readInts();
+const recipe = [1, 1, 2, 7, 4];
+const counts = recipe.map((part, index) =>
+  part > 0 ? at(have, index) / part : 0,
+);
+
+console.log(Math.min(100, ...counts));

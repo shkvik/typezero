@@ -1,0 +1,41 @@
+import { readPair } from "../input.tz";
+import { at, Factorials, power, put, zeros } from "../lists.tz";
+
+const kModulo = 1_000_000_007;
+const [size, patience] = readPair();
+const factorials = new Factorials(size, kModulo);
+const shares = [1];
+
+function main(): void {
+  let inverse = power(factorials.of(size), kModulo - 2, kModulo);
+  const turned = zeros(size + 1);
+
+  for (let index = size; index >= 0; index--) {
+    put(turned, index, inverse);
+    inverse = (inverse * index) % kModulo;
+  }
+
+  let window = 1;
+  let good = 1;
+
+  for (let length = 1; length < size; length++) {
+    const running = (factorials.of(length - 1) * window) % kModulo;
+    const share = (running * at(turned, length)) % kModulo;
+
+    shares.push(share);
+    good = (good + share) % kModulo;
+    window += share;
+
+    if (length >= patience) {
+      window += kModulo - at(shares, length - patience);
+    }
+
+    window %= kModulo;
+  }
+
+  const right = (good * factorials.of(size - 1)) % kModulo;
+
+  console.log((factorials.of(size) - right + kModulo) % kModulo);
+}
+
+main();

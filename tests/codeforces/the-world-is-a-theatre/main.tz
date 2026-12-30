@@ -1,0 +1,29 @@
+import { readTriple } from "../input.tz";
+
+const [boys, girls, actors] = readTriple();
+
+function choose(all: int, taken: int): int {
+  if (taken < 0 || taken > all) {
+    return 0;
+  }
+
+  let ways = 1;
+
+  for (let index = 1; index <= taken; index++) {
+    ways = (ways * (all - taken + index)) / index;
+  }
+
+  return ways;
+}
+
+function main(): void {
+  let total = 0;
+
+  for (let count = 4; count < actors; count++) {
+    total += choose(boys, count) * choose(girls, actors - count);
+  }
+
+  console.log(total);
+}
+
+main();

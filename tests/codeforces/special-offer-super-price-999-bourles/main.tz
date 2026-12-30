@@ -1,0 +1,25 @@
+import { readPair } from "../input.tz";
+
+function specialPrice(price: int, lowered: int): int {
+  let best = price;
+
+  for (let nines = 10; nines <= 1000000000000000000; nines *= 10) {
+    const candidate = ((price + 1) / nines) * nines - 1;
+
+    if (candidate < price - lowered || candidate < 0) {
+      break;
+    }
+
+    best = candidate;
+
+    if (nines == 1000000000000000000) {
+      break;
+    }
+  }
+
+  return best;
+}
+
+const [price, lowered] = readPair();
+
+console.log(specialPrice(price, lowered));

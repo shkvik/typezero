@@ -1,0 +1,61 @@
+import { readPair } from "../input.tz";
+
+function split(sum: int, length: int): int[] | undefined {
+  const counts = new Map<int, int>();
+  let extra = length;
+  let top = 0;
+
+  for (let bit = 0; bit < 62; bit++) {
+    if (((sum >> bit) & 1) == 1) {
+      counts.set(bit, 1);
+      extra--;
+      top = bit;
+    }
+  }
+
+  if (extra < 0) {
+    return undefined;
+  }
+
+  while (true) {
+    const count = counts.get(top) ?? 0;
+
+    if (count > extra) {
+      break;
+    }
+
+    extra -= count;
+    counts.set(top, 0);
+    counts.set(top - 1, (counts.get(top - 1) ?? 0) + 2 * count);
+    top--;
+  }
+
+  const powers: int[] = [];
+
+  for (let bit = top; bit >= Math.min(top, 0) - 1; bit--) {
+    for (let index = 0; index < (counts.get(bit) ?? 0); index++) {
+      powers.push(bit);
+    }
+  }
+
+  let last = powers.pop() ?? 0;
+
+  for (; extra > 0; extra--) {
+    last--;
+    powers.push(last);
+  }
+
+  powers.push(last);
+
+  return powers;
+}
+
+const [sum, length] = readPair();
+const powers = split(sum, length);
+
+if (powers == undefined) {
+  console.log("No");
+} else {
+  console.log("Yes");
+  console.log(powers.join(" "));
+}

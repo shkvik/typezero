@@ -1,0 +1,19 @@
+import { readLine } from "tz:io";
+
+const kVowels = "aoyeui";
+
+function processed(text: string): string {
+  let result = "";
+
+  for (const letter of text) {
+    if (!kVowels.includes(letter)) {
+      result += `.${letter}`;
+    }
+  }
+
+  return result;
+}
+
+const text = (readLine() ?? "").trim().toLowerCase();
+
+console.log(processed(text));

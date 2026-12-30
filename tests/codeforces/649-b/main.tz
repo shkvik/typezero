@@ -1,0 +1,24 @@
+import { readPair, readTriple } from "../input.tz";
+
+const [porches = 1, floors = 1, flats = 1] = readTriple();
+const [from, to] = readPair();
+
+function climb(count: int): int {
+  return Math.min(5 * count, count + 10);
+}
+
+if (porches > 0 && floors > 0 && flats > 0) {
+  const first = (from - 1) / (floors * flats);
+  const second = (to - 1) / (floors * flats);
+  const low = ((from - 1) / flats) % floors;
+  const high = ((to - 1) / flats) % floors;
+
+  if (first == second) {
+    console.log(climb(Math.abs(low - high)));
+  } else {
+    const gap = Math.abs(first - second);
+    const walk = 15 * Math.min(gap, porches - gap);
+
+    console.log(climb(low) + walk + climb(high));
+  }
+}

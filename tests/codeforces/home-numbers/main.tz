@@ -1,0 +1,5 @@
+import { readPair } from "../input.tz";
+
+const [houses, house] = readPair();
+
+console.log(house % 2 == 1 ? (house + 1) / 2 : (houses - house) / 2 + 1);

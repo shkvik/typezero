@@ -1,0 +1,37 @@
+import { readTriple } from "../input.tz";
+import { at, Factorials, power } from "../lists.tz";
+
+const kModulo = 998244353;
+const [count, least, length] = readTriple();
+const factorials = new Factorials(2 * count + 1, kModulo);
+const shares: int[] = [];
+
+for (let exponent = 0; exponent <= count; exponent++) {
+  const middle = factorials.choose(2 * exponent, exponent);
+  const whole = (middle * (2 * exponent + 1)) % kModulo;
+  const share = power(whole, kModulo - 2, kModulo);
+
+  shares.push((share * power(2, exponent, kModulo)) % kModulo);
+}
+
+function main(): void {
+  let answer = 0;
+
+  for (let covering = least; covering <= count; covering++) {
+    let own = 0;
+
+    for (let more = 0; covering + more <= count; more++) {
+      const ways = factorials.choose(count - covering, more);
+      const part = (ways * at(shares, covering + more)) % kModulo;
+
+      own += more % 2 == 0 ? part : kModulo - part;
+    }
+
+    answer =
+      (answer + (own % kModulo) * factorials.choose(count, covering)) % kModulo;
+  }
+
+  console.log((answer * (length % kModulo)) % kModulo);
+}
+
+main();

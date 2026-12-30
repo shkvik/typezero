@@ -1,0 +1,5 @@
+import { readText } from "../input.tz";
+
+const flipped = [...readText()].filter((side) => "aeiou13579".includes(side));
+
+console.log(flipped.length);

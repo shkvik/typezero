@@ -1,0 +1,8 @@
+import { readText } from "../input.tz";
+
+const guest = readText();
+const host = readText();
+const pile = readText();
+const sorted = (text: string): string => [...text].sort().join("");
+
+console.log(sorted(`${guest}${host}`) == sorted(pile) ? "YES" : "NO");

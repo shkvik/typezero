@@ -1,0 +1,73 @@
+import { readLine } from "tz:io";
+
+class PrefixSums {
+  private readonly sums: int[];
+
+  constructor(size: int) {
+    this.sums = [0];
+
+    for (let index = 0; index < size; index++) {
+      this.sums.push(0);
+    }
+  }
+
+  public add(place: int): void {
+    for (let at = place; at > 0 && at < this.sums.length; at += at & -at) {
+      this.sums[at] += 1;
+    }
+  }
+
+  public upTo(place: int): int {
+    let total = 0;
+
+    for (let at = place; at > 0; at -= at & -at) {
+      total += this.sums[at] ?? 0;
+    }
+
+    return total;
+  }
+
+  public between(first: int, last: int): int {
+    if (first > last) {
+      return 0;
+    }
+
+    return this.upTo(last) - this.upTo(first - 1);
+  }
+}
+
+const words = (readLine() ?? "").trim().split(" ");
+const count = parseInt(words[0] ?? "").unwrapOr(0);
+const given = parseInt(words[1] ?? "").unwrapOr(0);
+const step = Math.min(given, count - given);
+
+function counted(): int[] {
+  const ends = new PrefixSums(count);
+  const answers: int[] = [];
+  let sections = 1;
+  let from = 1;
+
+  for (let index = 0; index < count; index++) {
+    let to = from + step;
+    let crossed = 0;
+
+    if (to > count) {
+      to -= count;
+      crossed = ends.between(from + 1, count) + ends.between(1, to - 1);
+    } else {
+      crossed = ends.between(from + 1, to - 1);
+    }
+
+    sections += crossed + 1;
+    answers.push(sections);
+    ends.add(from);
+    ends.add(to);
+    from = to;
+  }
+
+  return answers;
+}
+
+const answers = counted();
+
+console.log(answers.join(" "));

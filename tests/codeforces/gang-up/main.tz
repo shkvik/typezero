@@ -1,0 +1,153 @@
+import { readInts, readPair } from "../input.tz";
+import { at, filled, put } from "../lists.tz";
+
+type Arc = {
+  readonly from: int;
+  readonly to: int;
+  readonly room: int;
+  readonly cost: int;
+  readonly isSquare: boolean;
+  flow: int;
+};
+
+const kFar = 1000000000;
+const [crossroads = 0, streets = 0, people = 0, waiting = 0, crowd = 0] =
+  readInts();
+const homes = readInts();
+const time = crossroads + people + 1;
+const source = crossroads * time;
+const sink = source + 1;
+const arcs: Arc[] = [];
+const near: int[][] = [];
+
+for (let node = 0; node <= sink; node++) {
+  near.push([]);
+}
+
+function connect(
+  from: int,
+  to: int,
+  room: int,
+  cost: int,
+  isSquare: boolean,
+): void {
+  near[from]?.push(arcs.length);
+  near[to]?.push(arcs.length);
+  arcs.push({ from, to, room, cost, isSquare, flow: 0 });
+}
+
+for (const home of homes) {
+  connect(source, (home - 1) * time, 1, 0, false);
+}
+
+for (let moment = 0; moment < time; moment++) {
+  connect(moment, sink, people, moment * waiting, false);
+
+  for (let place = 0; place < crossroads && moment + 1 < time; place++) {
+    const node = place * time + moment;
+
+    connect(node, node + 1, people, 0, false);
+  }
+}
+
+for (let street = 0; street < streets; street++) {
+  const [x, y] = readPair();
+
+  for (let moment = 0; moment + 1 < time; moment++) {
+    const first = (x - 1) * time + moment;
+    const second = (y - 1) * time + moment;
+
+    connect(first, second + 1, people, crowd, true);
+    connect(second, first + 1, people, crowd, true);
+  }
+}
+
+function costOf(arc: Read<Arc>, isBack: boolean): int {
+  if (!arc.isSquare) {
+    return isBack ? -arc.cost : arc.cost;
+  }
+
+  return isBack
+    ? -arc.cost * (2 * arc.flow - 1)
+    : arc.cost * (2 * arc.flow + 1);
+}
+
+function change(index: int, step: int): void {
+  const arc = arcs[index];
+
+  if (arc != undefined) {
+    arc.flow += step;
+  }
+}
+
+function send(): int {
+  const costs = filled(sink + 1, kFar);
+  const through = filled(sink + 1, -1);
+  const isQueued = filled(sink + 1, 0);
+  const queue = [source];
+
+  put(costs, source, 0);
+
+  for (let head = 0; head < queue.length; head++) {
+    const node = at(queue, head);
+
+    put(isQueued, node, 0);
+
+    for (const index of near[node] ?? []) {
+      const arc = arcs[index];
+
+      if (arc == undefined) {
+        continue;
+      }
+
+      const isBack = arc.to == node;
+
+      if (isBack ? arc.flow == 0 : arc.flow == arc.room) {
+        continue;
+      }
+
+      const goal = isBack ? arc.from : arc.to;
+      const cost = at(costs, node) + costOf(arc, isBack);
+
+      if (cost < at(costs, goal)) {
+        put(costs, goal, cost);
+        put(through, goal, index);
+
+        if (at(isQueued, goal) == 0) {
+          put(isQueued, goal, 1);
+          queue.push(goal);
+        }
+      }
+    }
+  }
+
+  let node = sink;
+
+  while (node != source) {
+    const index = at(through, node);
+    const arc = arcs[index];
+
+    if (arc == undefined) {
+      break;
+    }
+
+    const isForward = arc.to == node;
+
+    node = isForward ? arc.from : arc.to;
+    change(index, isForward ? 1 : -1);
+  }
+
+  return at(costs, sink);
+}
+
+function main(): void {
+  let discontent = 0;
+
+  for (let person = 0; person < people; person++) {
+    discontent += send();
+  }
+
+  console.log(discontent);
+}
+
+main();

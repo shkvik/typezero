@@ -1,0 +1,6 @@
+import { readTriple } from "../input.tz";
+
+const [price, money, bananas] = readTriple();
+const cost = (price * bananas * (bananas + 1)) / 2;
+
+console.log(Math.max(0, cost - money));

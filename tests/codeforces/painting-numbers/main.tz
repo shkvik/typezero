@@ -1,0 +1,30 @@
+import { readInt } from "../input.tz";
+import { add } from "../lists.tz";
+
+const size = readInt();
+const gains = [0];
+
+for (let number = 1; number <= size; number++) {
+  gains.push(-(size / number));
+}
+
+for (let divisor = 1; divisor <= size; divisor++) {
+  for (let number = divisor; number <= size; number += divisor) {
+    add(gains, number, 1);
+  }
+}
+
+const costs: int[] = [];
+
+function main(): void {
+  let sum = 0;
+
+  for (const gain of gains.slice(1).sort((a, b) => b - a)) {
+    sum += gain;
+    costs.push(sum);
+  }
+
+  console.log(costs.join(" "));
+}
+
+main();

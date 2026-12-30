@@ -1,0 +1,46 @@
+import { readInt, readText } from "../input.tz";
+import { add, at, zeros } from "../lists.tz";
+
+const length = readInt();
+const text = readText();
+
+function nextState(state: int, digit: string): int {
+  const seen = text.slice(0, state) + digit;
+
+  for (let size = Math.min(seen.length, text.length); size > 0; size--) {
+    if (seen.endsWith(text.slice(0, size))) {
+      return size;
+    }
+  }
+
+  return 0;
+}
+
+const steps = Array.from({ length: text.length }, (_, state) => [
+  nextState(state, "0"),
+  nextState(state, "1"),
+]);
+
+function countWithout(start: int): int {
+  let ways = zeros(text.length);
+
+  add(ways, start, 1);
+
+  for (let place = 0; place < length; place++) {
+    const next = zeros(text.length);
+
+    for (const [state, targets] of steps.entries()) {
+      for (const target of targets) {
+        add(next, target, at(ways, state));
+      }
+    }
+
+    ways = next;
+  }
+
+  return at(ways, start);
+}
+
+const without = steps.reduce((sum, _, start) => sum + countWithout(start), 0);
+
+console.log((1 << length) - without);

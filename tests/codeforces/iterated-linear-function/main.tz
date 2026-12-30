@@ -1,0 +1,36 @@
+import { readInts } from "../input.tz";
+
+const kModulo = 1000000007;
+
+class Linear {
+  constructor(
+    readonly a: int,
+    readonly b: int,
+  ) {}
+
+  public after(first: Linear): Linear {
+    const a = (this.a * first.a) % kModulo;
+    const b = (this.a * first.b + this.b) % kModulo;
+
+    return new Linear(a, b);
+  }
+
+  public repeated(times: int): Linear {
+    if (times == 0) {
+      return new Linear(1, 0);
+    }
+
+    const half = this.repeated(times / 2);
+    const whole = half.after(half);
+
+    return times % 2 == 0 ? whole : whole.after(this);
+  }
+
+  public at(x: int): int {
+    return (this.a * x + this.b) % kModulo;
+  }
+}
+
+const [a = 0, b = 0, times = 0, x = 0] = readInts();
+
+console.log(new Linear(a, b).repeated(times).at(x));

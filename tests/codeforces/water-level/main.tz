@@ -1,0 +1,43 @@
+import { readInts } from "../input.tz";
+import { at, filled, put } from "../lists.tz";
+
+const [start = 0, low = 0, high = 0, time = 0, used = 1, added = 0] =
+  readInts();
+
+function canKeep(): boolean {
+  const room = high - low;
+  let water = start - low;
+  let days = time;
+
+  if (used > added) {
+    if (water + added > room) {
+      water -= used;
+      days--;
+    }
+
+    return water >= 0 && water / Math.max(1, used - added) >= days;
+  }
+
+  const seen = filled(used, 0);
+
+  while (days > 0 && used > 0) {
+    days -= water / used;
+    water %= used;
+
+    if (days <= 0 || at(seen, water) == 1) {
+      return true;
+    }
+
+    put(seen, water, 1);
+
+    if (water + added > room) {
+      return false;
+    }
+
+    water += added;
+  }
+
+  return true;
+}
+
+console.log(canKeep() ? "Yes" : "No");

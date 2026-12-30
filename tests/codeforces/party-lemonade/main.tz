@@ -1,0 +1,30 @@
+import { readInts, readPair } from "../input.tz";
+import { at, put } from "../lists.tz";
+
+const [, liters] = readPair();
+const costs = readInts();
+
+for (let index = 1; index < costs.length; index++) {
+  put(costs, index, Math.min(at(costs, index), 2 * at(costs, index - 1)));
+}
+
+function main(): void {
+  let left = liters;
+  let spent = 0;
+  let best = 4000000000000000000;
+
+  for (let index = costs.length - 1; index >= 0; index--) {
+    const volume = 1 << index;
+
+    if (volume > 0) {
+      spent += (left / volume) * at(costs, index);
+      left %= volume;
+    }
+
+    best = Math.min(best, left > 0 ? spent + at(costs, index) : spent);
+  }
+
+  console.log(best);
+}
+
+main();

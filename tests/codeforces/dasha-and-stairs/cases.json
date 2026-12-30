@@ -1,0 +1,23 @@
+[
+  {"input": "2 3\n", "output": "YES\n"},
+  {"input": "3 1\n", "output": "NO\n"},
+  {"input": "5 4\n", "output": "YES\n"},
+  {"input": "9 9\n", "output": "YES\n"},
+  {"input": "85 95\n", "output": "NO\n"},
+  {"input": "0 1\n", "output": "YES\n"},
+  {"input": "89 25\n", "output": "NO\n"},
+  {"input": "74 73\n", "output": "YES\n"},
+  {"input": "62 39\n", "output": "NO\n"},
+  {"input": "57 57\n", "output": "YES\n"},
+  {"input": "100 99\n", "output": "YES\n"},
+  {"input": "0 0\n", "output": "NO\n"},
+  {"input": "98 100\n", "output": "NO\n"},
+  {"input": "99 100\n", "output": "YES\n"},
+  {"input": "1 0\n", "output": "YES\n"},
+  {"input": "100 0\n", "output": "NO\n"},
+  {"input": "0 100\n", "output": "NO\n"},
+  {"input": "100 98\n", "output": "NO\n"},
+  {"input": "100 100\n", "output": "YES\n"},
+  {"input": "0 5\n", "output": "NO\n"},
+  {"input": "2 2\n", "output": "YES\n"}
+]

@@ -1,0 +1,5 @@
+import { readInt } from "../input.tz";
+
+const size = readInt();
+
+console.log(((size + 1) / 2) * ((size + 2) / 2));

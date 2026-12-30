@@ -1,0 +1,10 @@
+import { readInts } from "../input.tz";
+import { at } from "../lists.tz";
+
+const input = readInts();
+const own = at(input, 0);
+const stairs = Math.abs(own - at(input, 1));
+const waiting = Math.abs(own - at(input, 2));
+const lift = (stairs + waiting) * at(input, 4) + 3 * at(input, 5);
+
+console.log(lift <= stairs * at(input, 3) ? "YES" : "NO");

@@ -1,0 +1,9 @@
+import { readInts } from "../input.tz";
+
+const [a = 0, b = 0, c = 0, d = 0] = readInts();
+const points = (cost: int, minute: int): int =>
+  Math.max((3 * cost) / 10, cost - (cost / 250) * minute);
+const misha = points(a, c);
+const vasya = points(b, d);
+
+console.log(misha > vasya ? "Misha" : misha < vasya ? "Vasya" : "Tie");

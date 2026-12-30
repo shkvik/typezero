@@ -1,0 +1,28 @@
+import { readInt, readInts } from "../input.tz";
+import { add, at } from "../lists.tz";
+
+readInt();
+
+const votes = readInts();
+
+function main(): void {
+  let bribed = 0;
+
+  while (true) {
+    const most = Math.max(0, ...votes.slice(1));
+
+    if (at(votes, 0) > most) {
+      break;
+    }
+
+    const rival = votes.lastIndexOf(most);
+
+    add(votes, rival, -1);
+    add(votes, 0, 1);
+    bribed++;
+  }
+
+  console.log(bribed);
+}
+
+main();

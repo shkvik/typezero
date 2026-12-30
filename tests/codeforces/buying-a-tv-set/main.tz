@@ -1,0 +1,25 @@
+import { readInts } from "../input.tz";
+
+const [width = 0, height = 0, x = 1, y = 1] = readInts();
+
+function gcd(first: int, second: int): int {
+  if (second == 0) {
+    return first;
+  }
+
+  return gcd(second, first % second);
+}
+
+function variants(): int {
+  const common = gcd(x, y);
+  if (common == 0) {
+    return 0;
+  }
+
+  const across = x / common;
+  const down = y / common;
+
+  return across == 0 || down == 0 ? 0 : Math.min(width / across, height / down);
+}
+
+console.log(variants());

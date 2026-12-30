@@ -1,0 +1,9 @@
+import { readPair } from "../input.tz";
+
+const [students, ratio] = readPair();
+const diplomas = students / 2 / (Math.max(0, ratio) + 1);
+const certificates = diplomas * ratio;
+
+console.log(
+  `${diplomas} ${certificates} ${students - diplomas - certificates}`,
+);

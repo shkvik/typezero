@@ -1,0 +1,20 @@
+import { readInt } from "../input.tz";
+
+const seen = new Set<int>();
+
+function main(): void {
+  let number = readInt();
+
+  while (!seen.has(number)) {
+    seen.add(number);
+    number++;
+
+    while (number % 10 == 0 && number > 0) {
+      number /= 10;
+    }
+  }
+
+  console.log(seen.size);
+}
+
+main();

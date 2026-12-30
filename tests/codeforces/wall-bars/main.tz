@@ -1,0 +1,67 @@
+import { readPair } from "../input.tz";
+import { add, at, filled, put } from "../lists.tz";
+
+const kModulo = 1000000009;
+const [height, reach] = readPair();
+const width = reach + 1;
+const cells = width * width * width;
+
+function cell(isOn: int, a: int, b: int, c: int): int {
+  return ((isOn * width + a) * width + b) * width + c;
+}
+
+function main(): void {
+  let ways = filled(2 * cells, 0);
+
+  put(ways, cell(1, 0, 0, 0), 1);
+
+  for (let bar = 0; bar < height; bar++) {
+    const next = filled(2 * cells, 0);
+
+    for (let isOn = 0; isOn <= 1; isOn++) {
+      for (let a = 0; a <= reach; a++) {
+        for (let b = a; b <= reach; b++) {
+          for (let c = b; c <= reach; c++) {
+            const count = at(ways, cell(isOn, a, b, c)) % kModulo;
+
+            if (count == 0) {
+              continue;
+            }
+
+            const nextA = Math.min(reach, a + 1);
+            const nextB = Math.min(reach, b + 1);
+            const nextC = Math.min(reach, c + 1);
+            const move = (gap: int, low: int, high: int): void => {
+              const isNear = gap < reach ? 1 : 0;
+
+              if (isOn == 1) {
+                add(next, cell(isNear, 1, low, high), count);
+              } else {
+                add(next, cell(isNear, low, high, reach), count);
+              }
+            };
+
+            add(next, cell(isOn, nextA, nextB, nextC), count);
+            move(a, nextB, nextC);
+            move(b, nextA, nextC);
+            move(c, nextA, nextB);
+          }
+        }
+      }
+    }
+
+    ways = next;
+  }
+
+  let total = 0;
+
+  for (const [index, count] of ways.entries()) {
+    if (index != cell(0, reach, reach, reach)) {
+      total = (total + count) % kModulo;
+    }
+  }
+
+  console.log(total);
+}
+
+main();

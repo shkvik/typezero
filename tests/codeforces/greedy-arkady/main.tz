@@ -1,0 +1,29 @@
+import { readInts } from "../input.tz";
+
+const [candies = 0, people = 1, most = 1, limit = 1] = readInts();
+
+function main(): void {
+  let best = 0;
+
+  for (let times = 1; times <= limit; times++) {
+    if (people <= 0 || times - 1 > (candies - 1) / people) {
+      break;
+    }
+
+    const parts = people * (times - 1) + 1;
+
+    if (parts <= 0) {
+      break;
+    }
+
+    const size = Math.min(most, candies / parts);
+
+    if (size > 0 && (candies / size + people - 1) / people == times) {
+      best = Math.max(best, size * times);
+    }
+  }
+
+  console.log(best);
+}
+
+main();

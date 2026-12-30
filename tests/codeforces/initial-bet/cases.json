@@ -1,0 +1,21 @@
+[
+  {"input": "2 5 4 0 4\n", "output": "3\n"},
+  {"input": "4 5 9 2 1\n", "output": "-1\n"},
+  {"input": "0 0 0 0 0\n", "output": "-1\n"},
+  {"input": "1 2 1 2 3\n", "output": "-1\n"},
+  {"input": "100 0 0 0 0\n", "output": "20\n"},
+  {"input": "2 3 4 5 6\n", "output": "4\n"},
+  {"input": "1 1 1 1 1\n", "output": "1\n"},
+  {"input": "0 1 2 3 4\n", "output": "2\n"},
+  {"input": "100 100 100 100 100\n", "output": "100\n"},
+  {"input": "93 100 99 90 98\n", "output": "96\n"},
+  {"input": "99 99 99 99 99\n", "output": "99\n"},
+  {"input": "99 98 98 99 100\n", "output": "-1\n"},
+  {"input": "43 83 1 0 23\n", "output": "30\n"},
+  {"input": "43 83 1 100 23\n", "output": "50\n"},
+  {"input": "57 83 11 4 93\n", "output": "-1\n"},
+  {"input": "87 38 19 33 100\n", "output": "-1\n"},
+  {"input": "56 0 0 0 4\n", "output": "12\n"},
+  {"input": "0 0 0 0 1\n", "output": "-1\n"},
+  {"input": "99 100 100 100 100\n", "output": "-1\n"}
+]

@@ -1,0 +1,190 @@
+import { readPair, readText } from "../input.tz";
+import { at, Factorials, power, put, zeros } from "../lists.tz";
+import { Series } from "../series.tz";
+
+const kModulo = 998244353;
+const [size, limit] = readPair();
+const signs = ` ${readText()}`;
+const factorials = new Factorials(size + 1, kModulo);
+const shares = [1];
+
+for (let index = 1; index <= size + 1; index++) {
+  const own = power(index, kModulo - 2, kModulo);
+
+  shares.push((at(shares, index - 1) * own) % kModulo);
+}
+
+const isFree = (place: int, sign: string): boolean =>
+  place < 1 || place > limit || signs.at(place) == sign;
+
+function hills(from: int): int[] {
+  const counts = [1];
+  let rise = 0;
+
+  while (from + rise <= limit && signs.at(from + rise) == "<") {
+    rise++;
+  }
+
+  let end = from + rise;
+
+  while (end <= limit && signs.at(end) == ">") {
+    end++;
+  }
+
+  const isRising = from + rise > limit;
+  let sum = 1;
+
+  for (let length = 1; from + length - 1 <= size; length++) {
+    const steps = length - 1;
+
+    if (steps <= rise) {
+      const isOpen = isRising && steps > 0 && rise == 0;
+
+      if (isOpen) {
+        sum = (sum * 2) % kModulo;
+      }
+
+      counts.push(sum);
+      continue;
+    }
+
+    if (isRising) {
+      const more = rise > 0 ? factorials.choose(steps - 1, rise - 1) : 0;
+
+      sum = (2 * sum + more) % kModulo;
+      counts.push(sum);
+    } else if (Math.min(from + steps - 1, limit) >= end) {
+      counts.push(0);
+    } else {
+      counts.push(factorials.choose(steps, rise));
+    }
+  }
+
+  return counts;
+}
+
+function permutations(): int {
+  let whole = 1;
+
+  while (whole < size + 2) {
+    whole *= 2;
+  }
+
+  const series = new Series(2 * whole, kModulo);
+  const both = [0, 1];
+  let two = 1;
+
+  for (let index = 1; index < size; index++) {
+    const own = (two * at(shares, index + 1)) % kModulo;
+
+    both.push((own * 1) % kModulo);
+    two = (two * 2) % kModulo;
+  }
+
+  const single = series.exponent(both, whole);
+  const known = [1];
+  const later = zeros(size + 1);
+  const least = limit + 1;
+
+  for (let last = 1; last <= least; last++) {
+    known.push(0);
+  }
+
+  const inner: int[][] = [];
+
+  for (let place = 0; place <= least; place++) {
+    inner.push(hills(place + 1));
+  }
+
+  for (let last = 1; last <= least && last <= size; last++) {
+    let sum = 0;
+
+    for (let place = 1; place <= last; place++) {
+      const isFine =
+        isFree(place - 1, ">") && (place == last || isFree(place, "<"));
+
+      if (isFine) {
+        const own = at(inner[place] ?? [], last - place);
+        const part = (own * at(shares, last - place)) % kModulo;
+
+        sum = (sum + at(known, place - 1) * part) % kModulo;
+      }
+    }
+
+    const share = power(last, kModulo - 2, kModulo);
+
+    put(known, last, (sum * share) % kModulo);
+  }
+
+  put(later, limit, (at(known, least) * least) % kModulo);
+
+  for (let place = 1; place <= least; place++) {
+    if (!isFree(place - 1, ">") || !isFree(place, "<")) {
+      continue;
+    }
+
+    const counts = inner[place] ?? [];
+    const start = at(known, place - 1);
+
+    for (let last = least + 1; last <= size; last++) {
+      const part =
+        (at(counts, last - place) * at(shares, last - place)) % kModulo;
+
+      put(later, last - 1, (at(later, last - 1) + start * part) % kModulo);
+    }
+  }
+
+  const ratio = series.product(later, series.inverse(single, whole), whole);
+  const grown = [0];
+
+  for (let index = 1; index <= size; index++) {
+    const share = (at(shares, index) * factorials.of(index - 1)) % kModulo;
+
+    grown.push((at(ratio, index - 1) * share) % kModulo);
+  }
+
+  const left = series.product(single, grown, whole);
+
+  for (let index = 0; index <= limit; index++) {
+    put(left, index, at(known, index));
+  }
+
+  const right = zeros(size + 1);
+
+  for (let place = limit; place <= size; place++) {
+    put(right, place, at(single, size - place));
+  }
+
+  for (let place = limit - 1; place >= 1; place--) {
+    const counts = inner[place] ?? [];
+    let sum = 0;
+
+    for (let least = place + 1; least <= size; least++) {
+      const isFine =
+        (least == place + 1 || isFree(least - 1, ">")) && isFree(least, "<");
+
+      if (isFine) {
+        const length = least - place - 1;
+        const own = (at(counts, length) * at(shares, length)) % kModulo;
+
+        sum = (sum + own * at(right, least)) % kModulo;
+      }
+    }
+
+    const share = power(size - place, kModulo - 2, kModulo);
+
+    put(right, place, (sum * share) % kModulo);
+  }
+
+  let total = 0;
+
+  for (let place = 1; place <= size; place++) {
+    if (isFree(place - 1, ">") && (place == size || isFree(place, "<"))) {
+      total = (total + at(left, place - 1) * at(right, place)) % kModulo;
+    }
+  }
+
+  return (total * factorials.of(size - 1)) % kModulo;
+}
+
+console.log(permutations());

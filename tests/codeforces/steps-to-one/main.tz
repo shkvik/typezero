@@ -1,0 +1,30 @@
+import { readInt } from "../input.tz";
+import { add, at, power, zeros } from "../lists.tz";
+
+const kModulo = 1000000007;
+
+function expectedLength(most: int): int {
+  const mobius = zeros(most + 1);
+  let result = 1;
+
+  add(mobius, 1, 1);
+
+  for (let divisor = 1; divisor <= most; divisor++) {
+    const sign = at(mobius, divisor);
+
+    for (let place = 2 * divisor; place <= most; place += divisor) {
+      add(mobius, place, -sign);
+    }
+
+    if (divisor > 1 && sign != 0) {
+      const count = most / divisor;
+      const share = count * power(most - count, kModulo - 2, kModulo);
+
+      result += kModulo - sign * (share % kModulo);
+    }
+  }
+
+  return result % kModulo;
+}
+
+console.log(expectedLength(readInt()));

@@ -1,0 +1,13 @@
+import { readText, readWords } from "../input.tz";
+
+const kRanks = "6789TJQKA";
+const trump = readText();
+const [first = "", second = ""] = readWords();
+const rank = (card: string): int => kRanks.indexOf(card.slice(0, 1));
+const suit = (card: string): string => card.slice(1);
+const beats =
+  suit(first) == suit(second)
+    ? rank(first) > rank(second)
+    : suit(first) == trump;
+
+console.log(beats ? "YES" : "NO");

@@ -1,0 +1,19 @@
+import { readInt, readInts } from "../input.tz";
+import { at } from "../lists.tz";
+
+const count = readInt();
+const grades = readInts().sort((a, b) => a - b);
+
+function main(): void {
+  let sum = grades.reduce((total, grade) => total + grade, 0);
+  let works = 0;
+
+  while (2 * sum < 9 * count) {
+    sum += 5 - at(grades, works);
+    works++;
+  }
+
+  console.log(works);
+}
+
+main();

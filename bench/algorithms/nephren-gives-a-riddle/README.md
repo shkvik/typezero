@@ -28,10 +28,16 @@ Wh.
 The string itself is too long to build. Only the lengths are computed, and the search goes down from
 `fn` to `f0`, choosing the right piece each time.
 
-## Notes
+## Approach
 
-A long loop with 64-bit numbers and reading a letter by its index. In Node such numbers do not fit
-into an ordinary `number`, so `BigInt` is used.
+- **Technique:** descent through the levels by precomputed lengths, the string is never built.
+- **Complexity:** O(n) per question.
+- **Data:** an array of about 60 lengths, longer ones count as infinite.
+
+The steps and the data are the same in all four languages. What differs:
+
+- tz, Go and Rust use 64-bit integers. 10¹⁸ does not fit into a `number`, so Node uses `BigInt`.
+- The answer is built with `+=` in tz and Node, in a buffer in Go and Rust.
 
 ## Time
 

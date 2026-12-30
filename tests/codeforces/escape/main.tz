@@ -1,0 +1,29 @@
+import { readInt } from "../input.tz";
+
+const princess = readInt().toDouble();
+const dragon = readInt().toDouble();
+const delay = readInt().toDouble();
+const fixing = readInt().toDouble();
+const castle = readInt().toDouble();
+
+function bijous(): int {
+  if (dragon <= princess) {
+    return 0;
+  }
+
+  let count = 0;
+  let place = princess * delay;
+
+  while (true) {
+    place += (princess * place) / (dragon - princess);
+
+    if (place > castle - 0.000000001) {
+      return count;
+    }
+
+    count++;
+    place += princess * (place / dragon + fixing);
+  }
+}
+
+console.log(bijous());

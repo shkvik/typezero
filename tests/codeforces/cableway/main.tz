@@ -1,0 +1,17 @@
+import { readInts } from "../input.tz";
+
+const groups = readInts();
+
+function main(): void {
+  let last = 0;
+
+  for (const [color, students] of groups.entries()) {
+    if (students > 0) {
+      last = Math.max(last, 3 * ((students - 1) / 2) + color);
+    }
+  }
+
+  console.log(last + 30);
+}
+
+main();

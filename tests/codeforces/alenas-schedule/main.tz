@@ -1,0 +1,24 @@
+import { readInt, readInts } from "../input.tz";
+import { at } from "../lists.tz";
+
+readInt();
+
+const pairs = readInts();
+const first = pairs.indexOf(1);
+const last = pairs.lastIndexOf(1);
+
+function main(): void {
+  let count = 0;
+
+  for (let index = first; index >= 0 && index <= last; index++) {
+    const isNear = at(pairs, index - 1) == 1 && at(pairs, index + 1) == 1;
+
+    if (at(pairs, index) == 1 || isNear) {
+      count++;
+    }
+  }
+
+  console.log(count);
+}
+
+main();

@@ -1,0 +1,24 @@
+import { readInts } from "../input.tz";
+import { at } from "../lists.tz";
+
+const have = readInts();
+const needed = readInts();
+
+function main(): void {
+  let extra = 0;
+  let missing = 0;
+
+  for (const [index, count] of have.entries()) {
+    const gap = count - at(needed, index);
+
+    if (gap > 0) {
+      extra += gap / 2;
+    } else {
+      missing -= gap;
+    }
+  }
+
+  console.log(extra >= missing ? "Yes" : "No");
+}
+
+main();

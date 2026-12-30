@@ -1,0 +1,43 @@
+import { readInt } from "../input.tz";
+import { at, put } from "../lists.tz";
+
+const kModulo = 1000000007;
+
+function gcd(first: int, second: int): int {
+  return second == 0 ? first : gcd(second, first % second);
+}
+
+function totients(size: int): int[] {
+  const values = Array.from({ length: size + 1 }, (_, index) => index);
+
+  for (let prime = 2; prime <= size; prime++) {
+    if (at(values, prime) != prime) {
+      continue;
+    }
+
+    for (let place = prime; place <= size; place += prime) {
+      put(values, place, at(values, place) - at(values, place) / prime);
+    }
+  }
+
+  return values;
+}
+
+function solve(total: int): int {
+  const phi = totients(total);
+  let sum = 0;
+
+  for (let divisor = 1; divisor < total; divisor++) {
+    for (let pair = 2 * divisor; pair < total; pair += divisor) {
+      const third = total - pair;
+      const common = gcd(third, divisor);
+      const least = common == 0 ? 0 : (third / common) * divisor;
+
+      sum = (sum + (least % kModulo) * at(phi, pair / divisor)) % kModulo;
+    }
+  }
+
+  return sum;
+}
+
+console.log(solve(readInt()));

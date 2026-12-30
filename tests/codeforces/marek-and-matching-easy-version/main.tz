@@ -1,0 +1,59 @@
+import { readInt, readInts } from "../input.tz";
+import { at, filled, power, put } from "../lists.tz";
+
+const kModulo = 1000000007;
+const size = readInt();
+const share = power(100, kModulo - 2, kModulo);
+const masks = 1 << size;
+const without = filled(size, 0);
+
+for (let set = 0; set < masks - 1; set++) {
+  for (let place = 0; place < size; place++) {
+    if (((set >> place) & 1) == 0 && (set | (1 << place)) != masks - 1) {
+      put(without, place, at(without, place) | (1 << set));
+    }
+  }
+}
+
+function main(): void {
+  let states = new Map<int, int>([[1, 1]]);
+  let answer = 0;
+
+  for (let row = 0; row < size; row++) {
+    const chances = readInts();
+    const next = new Map<int, int>();
+
+    for (const [state, chance] of states) {
+      for (let edges = 0; edges < masks; edges++) {
+        let own = chance;
+        let goal = 0;
+        let isWhole = false;
+
+        for (let place = 0; place < size; place++) {
+          const percent = at(chances, place);
+
+          if (((edges >> place) & 1) == 0) {
+            own = (own * (((100 - percent) * share) % kModulo)) % kModulo;
+            continue;
+          }
+
+          own = (own * ((percent * share) % kModulo)) % kModulo;
+          goal |= (state & at(without, place)) << (1 << place);
+          isWhole ||= ((state >> (masks - 1 - (1 << place))) & 1) == 1;
+        }
+
+        if (row == size - 1) {
+          answer = (answer + (isWhole ? own : 0)) % kModulo;
+        } else if (own != 0 && goal != 0) {
+          next.set(goal, ((next.get(goal) ?? 0) + own) % kModulo);
+        }
+      }
+    }
+
+    states = next;
+  }
+
+  console.log(answer);
+}
+
+main();

@@ -1,0 +1,32 @@
+import { readPair, readText } from "../input.tz";
+
+const [count, size] = readPair();
+const numbers: string[] = [];
+
+for (let index = 0; index < count; index++) {
+  numbers.push(readText());
+}
+
+function smallest(order: Read<int[]>): int {
+  if (order.length == size) {
+    const values = numbers.map((number) =>
+      parseInt(order.map((place) => number.at(place) ?? "").join("")).unwrapOr(
+        0,
+      ),
+    );
+
+    return Math.max(0, ...values) - Math.min(100000000, ...values);
+  }
+
+  let best = 100000000;
+
+  for (let place = 0; place < size; place++) {
+    if (!order.includes(place)) {
+      best = Math.min(best, smallest([...order, place]));
+    }
+  }
+
+  return best;
+}
+
+console.log(smallest([]));

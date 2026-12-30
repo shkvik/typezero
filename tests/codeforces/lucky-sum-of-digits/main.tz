@@ -1,0 +1,23 @@
+import { readInt } from "../input.tz";
+
+const sum = readInt();
+
+function main(): void {
+  let fours = 0;
+
+  while (fours * 4 <= sum && (sum - fours * 4) % 7 != 0) {
+    fours++;
+  }
+
+  if (fours * 4 > sum) {
+    console.log(-1);
+  } else {
+    const sevens = (sum - fours * 4) / 7;
+
+    console.log(
+      `${"4".repeat(Math.max(0, fours))}${"7".repeat(Math.max(0, sevens))}`,
+    );
+  }
+}
+
+main();

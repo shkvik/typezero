@@ -1,0 +1,15 @@
+import { readPair, readText } from "../input.tz";
+
+const [, seconds] = readPair();
+
+function main(): void {
+  let queue = readText();
+
+  for (let second = 0; second < seconds; second++) {
+    queue = queue.replaceAll("BG", "GB");
+  }
+
+  console.log(queue);
+}
+
+main();

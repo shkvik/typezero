@@ -1,0 +1,9 @@
+import { readInt } from "../input.tz";
+
+const most = readInt();
+
+function count(value: int): int {
+  return value > most ? 0 : 1 + count(value * 10) + count(value * 10 + 1);
+}
+
+console.log(count(1));

@@ -1,0 +1,34 @@
+import { readInts } from "../input.tz";
+import { at } from "../lists.tz";
+
+const input = readInts();
+const first = at(input, 0);
+const second = at(input, 1);
+const x = Math.max(1, at(input, 2));
+const y = Math.max(1, at(input, 3));
+
+function enough(limit: int): boolean {
+  const both = Math.max(1, x * y);
+  const own = limit - limit / x >= first && limit - limit / y >= second;
+
+  return own && limit - limit / both >= first + second;
+}
+
+function main(): void {
+  let low = 0;
+  let high = 4_000_000_000;
+
+  while (high - low > 1) {
+    const middle = (low + high) / 2;
+
+    if (enough(middle)) {
+      high = middle;
+    } else {
+      low = middle;
+    }
+  }
+
+  console.log(high);
+}
+
+main();

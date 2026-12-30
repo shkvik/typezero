@@ -26,9 +26,18 @@ More than half of the nodes of such a tree are leaves, so there are at most elev
 placed from the largest to the smallest, trying every parent, and at the end it is checked that
 every node has enough children.
 
-## Notes
+## Approach
 
-Recursion and small arrays that grow and shrink.
+- **Technique:** backtracking: nodes from the largest to the smallest, every possible parent is
+  tried.
+- **Complexity:** exponential, but at most 11 nodes are placed.
+- **Data:** two arrays used as stacks: free places and the number of children.
+
+The steps and the data are the same in all four languages. What differs:
+
+- The recursive function is a closure in tz, Go and Node. A Rust closure cannot call itself, so
+  there it is an inner function that takes the arrays as parameters.
+- tz makes the program check an index before writing by it, hence two more conditions.
 
 ## Time
 

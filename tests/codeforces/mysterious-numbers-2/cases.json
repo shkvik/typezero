@@ -1,0 +1,17 @@
+[
+  {"input": "2 3 2\n", "output": "5\n"},
+  {"input": "13 14 1\n", "output": "14\n"},
+  {"input": "14 5 9\n", "output": "464\n"},
+  {"input": "17 18 3\n", "output": "53\n"},
+  {"input": "1 1 1\n", "output": "1\n"},
+  {"input": "4 6 7\n", "output": "110\n"},
+  {"input": "1 1 20\n", "output": "10946\n"},
+  {"input": "20 20 1\n", "output": "20\n"},
+  {"input": "20 20 20\n", "output": "218920\n"},
+  {"input": "12 9 18\n", "output": "42420\n"},
+  {"input": "1 19 15\n", "output": "11967\n"},
+  {"input": "5 5 5\n", "output": "40\n"},
+  {"input": "10 11 12\n", "output": "2474\n"},
+  {"input": "3 7 17\n", "output": "14140\n"},
+  {"input": "8 2 9\n", "output": "236\n"}
+]

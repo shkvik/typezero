@@ -1,0 +1,45 @@
+import { readLine } from "tz:io";
+
+type Operation = {
+  readonly first: string;
+  readonly made: string;
+};
+
+const head = (readLine() ?? "").trim().split(" ");
+const length = parseInt(head[0] ?? "").unwrapOr(0);
+const count = parseInt(head[1] ?? "").unwrapOr(0);
+const operations: Operation[] = [];
+
+for (let index = 0; index < count; index++) {
+  const words = (readLine() ?? "").trim().split(" ");
+  const from = words[0] ?? "";
+  const made = words[1] ?? "";
+
+  operations.push({ first: from.charAt(0), made });
+}
+
+function startsOf(size: int): int {
+  let ways = new Map<string, int>([["a", 1]]);
+  let total = 0;
+
+  for (let index = 1; index < size; index++) {
+    const next = new Map<string, int>();
+
+    for (const operation of operations) {
+      const known = next.get(operation.first) ?? 0;
+      const added = ways.get(operation.made) ?? 0;
+
+      next.set(operation.first, known + added);
+    }
+
+    ways = next;
+  }
+
+  for (const count of ways.values()) {
+    total += count;
+  }
+
+  return total;
+}
+
+console.log(startsOf(length));

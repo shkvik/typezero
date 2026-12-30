@@ -1,0 +1,29 @@
+import { readInt } from "../input.tz";
+import { add, at, filled } from "../lists.tz";
+
+const most = readInt();
+const counts = filled(10, 0);
+
+for (let number = 1; number <= most; number++) {
+  add(counts, ((number - 1) % 9) + 1, 1);
+}
+
+function main(): void {
+  let mistakes = 0;
+
+  for (let a = 1; a <= 9; a++) {
+    for (let b = 1; b <= 9; b++) {
+      const root = ((a * b - 1) % 9) + 1;
+
+      mistakes += at(counts, a) * at(counts, b) * at(counts, root);
+    }
+  }
+
+  for (let factor = 1; factor <= most; factor++) {
+    mistakes -= most / factor;
+  }
+
+  console.log(mistakes);
+}
+
+main();

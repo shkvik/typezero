@@ -1,0 +1,38 @@
+import { readTriple } from "../input.tz";
+import { at, Factorials, filled, power, put } from "../lists.tz";
+
+const kModulo = 1000000007;
+const [size, columns, points] = readTriple();
+const factorials = new Factorials(size, kModulo);
+
+function main(): void {
+  let ways = filled(points + 1, 0);
+
+  put(ways, 0, 1);
+
+  for (let column = 0; column < size; column++) {
+    const repeats = (columns - column + size - 1) / Math.max(1, size);
+    const next = filled(points + 1, 0);
+    const fills: int[] = [];
+
+    for (let count = 0; count <= size; count++) {
+      fills.push(power(factorials.choose(size, count), repeats, kModulo));
+    }
+
+    for (let sum = 0; sum <= Math.min(points, (column + 1) * size); sum++) {
+      let total = 0;
+
+      for (let count = 0; count <= Math.min(size, sum); count++) {
+        total = (total + at(ways, sum - count) * at(fills, count)) % kModulo;
+      }
+
+      put(next, sum, total);
+    }
+
+    ways = next;
+  }
+
+  console.log(at(ways, points));
+}
+
+main();

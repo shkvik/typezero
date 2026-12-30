@@ -1,0 +1,8 @@
+import { readLine } from "tz:io";
+
+const words = (readLine() ?? "").trim().split(" ");
+const experienced = parseInt(words[0] ?? "").unwrapOr(0);
+const newbies = parseInt(words[1] ?? "").unwrapOr(0);
+const byThree = (experienced + newbies) / 3;
+
+console.log(Math.min(experienced, newbies, byThree));

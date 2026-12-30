@@ -1,0 +1,60 @@
+import { readInts, readPair } from "../input.tz";
+import { at, filled, power, put } from "../lists.tz";
+
+const kModulo = 998244353;
+const [, visits] = readPair();
+const likes = readInts();
+const weights = readInts();
+const total = (like: int): int =>
+  weights.reduce(
+    (sum, own, index) => (at(likes, index) == like ? sum + own : sum),
+    0,
+  );
+const good = total(1);
+const bad = total(0);
+
+function main(): void {
+  let chances = [1];
+
+  for (let visit = 0; visit < visits; visit++) {
+    const next = filled(visit + 2, 0);
+
+    for (const [added, chance] of chances.entries()) {
+      const first = good + added;
+      const second = bad - (visit - added);
+
+      if (second < 0 || chance == 0) {
+        continue;
+      }
+
+      const share = power(first + second, kModulo - 2, kModulo);
+      const own = (chance * share) % kModulo;
+
+      put(next, added + 1, (at(next, added + 1) + own * first) % kModulo);
+      put(next, added, (at(next, added) + own * second) % kModulo);
+    }
+
+    chances = next;
+  }
+
+  let goodAfter = 0;
+  let badAfter = 0;
+
+  for (const [added, chance] of chances.entries()) {
+    const second = Math.max(0, bad - (visits - added));
+
+    goodAfter = (goodAfter + chance * (good + added)) % kModulo;
+    badAfter = (badAfter + chance * second) % kModulo;
+  }
+
+  const goodShare = (goodAfter * power(good, kModulo - 2, kModulo)) % kModulo;
+  const badShare = (badAfter * power(bad, kModulo - 2, kModulo)) % kModulo;
+
+  for (const [index, own] of weights.entries()) {
+    console.log(
+      (own * (at(likes, index) == 1 ? goodShare : badShare)) % kModulo,
+    );
+  }
+}
+
+main();

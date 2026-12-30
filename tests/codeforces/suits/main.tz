@@ -1,0 +1,30 @@
+import { readInt } from "../input.tz";
+
+type Store = { ties: int; scarves: int; vests: int; jackets: int };
+
+const store: Store = {
+  ties: readInt(),
+  scarves: readInt(),
+  vests: readInt(),
+  jackets: readInt(),
+};
+const first = readInt();
+const second = readInt();
+
+function costWith(suits: int): int {
+  const rest = Math.min(store.scarves, store.vests, store.jackets - suits);
+
+  return suits * first + rest * second;
+}
+
+function bestCost(): int {
+  let best = 0;
+
+  for (let suits = 0; suits <= Math.min(store.ties, store.jackets); suits++) {
+    best = Math.max(best, costWith(suits));
+  }
+
+  return best;
+}
+
+console.log(bestCost());

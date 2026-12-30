@@ -1,0 +1,289 @@
+import { at, filled, power, put, zeros } from "./lists.tz";
+
+const kBits = 30;
+const kMask = (1 << kBits) - 1;
+
+export class Series {
+  private readonly factor: int;
+  private readonly roots: int[];
+  private readonly inverses: int[];
+
+  constructor(
+    private readonly size: int,
+    private readonly modulo: int,
+  ) {
+    let inverse = 1;
+
+    for (let round = 0; round < 5; round++) {
+      inverse = (inverse * ((2 - modulo * inverse) & kMask)) & kMask;
+    }
+
+    this.factor = -inverse & kMask;
+    this.roots = filled(size, 0);
+    this.inverses = [0, 1];
+
+    if (modulo <= 0) {
+      return;
+    }
+
+    let base = 2;
+
+    while (power(base, (modulo - 1) / 2, modulo) == 1) {
+      base++;
+    }
+
+    for (let half = 1; half < size; half *= 2) {
+      const step = power(base, (modulo - 1) / (2 * half), modulo);
+      let root = (1 << kBits) % modulo;
+
+      for (let index = 0; index < half; index++) {
+        put(this.roots, half + index, root);
+        root = (root * step) % modulo;
+      }
+    }
+
+    for (let index = 2; index <= size; index++) {
+      const own = (modulo - modulo / index) * at(this.inverses, modulo % index);
+
+      this.inverses.push(own % modulo);
+    }
+  }
+
+  public product(one: Read<int[]>, other: Read<int[]>, size: int): int[] {
+    const first = this.padded(one, size, 2 * size);
+    const second = this.padded(other, size, 2 * size);
+
+    this.forward(first);
+    this.forward(second);
+
+    for (const [index, value] of second.entries()) {
+      put(first, index, this.times(at(first, index), value));
+    }
+
+    this.backward(first);
+    first.splice(size);
+
+    return first;
+  }
+
+  public inverse(series: Read<int[]>, size: int): int[] {
+    let result = [power(at(series, 0), this.modulo - 2, this.modulo)];
+
+    for (let known = 1; known < size; known *= 2) {
+      const own = this.padded(series, 2 * known, 4 * known);
+      const next = this.padded(result, known, 4 * known);
+      const two = this.scale(2);
+      const square = this.square();
+
+      this.forward(own);
+      this.forward(next);
+
+      for (const [index, value] of own.entries()) {
+        const now = at(next, index);
+        const left = two - this.times(value, now);
+        const rest = left < 0 ? left + this.modulo : left;
+
+        put(next, index, this.times(this.times(now, square), rest));
+      }
+
+      this.backward(next);
+      next.splice(2 * known);
+      result = next;
+    }
+
+    return result;
+  }
+
+  public exponent(series: Read<int[]>, size: int): int[] {
+    let result = [1];
+
+    for (let known = 1; known < size; known *= 2) {
+      const next = 2 * known;
+      const slope = this.derivative(result);
+      const log = this.integral(
+        this.product(slope, this.inverse(result, next), next),
+      );
+      const change = zeros(next);
+
+      for (let index = 0; index < next; index++) {
+        const left = at(series, index) - at(log, index);
+
+        put(change, index, left < 0 ? left + this.modulo : left);
+      }
+
+      put(change, 0, 1);
+      result = this.product(result, change, next);
+    }
+
+    return result;
+  }
+
+  public logarithm(series: Read<int[]>, size: int): int[] {
+    const slope = this.derivative(series);
+    const share = this.inverse(series, size);
+
+    return this.integral(this.product(slope, share, size));
+  }
+
+  public power(series: Read<int[]>, exponent: int, size: int): int[] {
+    const log = this.logarithm(series, size);
+
+    return this.exponent(this.scaled(log, exponent), size);
+  }
+
+  public scaled(series: Read<int[]>, factor: int): int[] {
+    const modulo = this.modulo;
+
+    if (modulo <= 0) {
+      return [];
+    }
+
+    const near = ((factor % modulo) + modulo) % modulo;
+
+    return series.map((value) => (value * near) % modulo);
+  }
+
+  public sum(one: Read<int[]>, other: Read<int[]>): int[] {
+    return one.map((value, index) => {
+      const sum = value + at(other, index);
+
+      return sum >= this.modulo ? sum - this.modulo : sum;
+    });
+  }
+
+  public fromOne(series: Read<int[]>): int[] {
+    return series.map((value, index) => {
+      const left = (index == 0 ? 1 : 0) - value;
+
+      return left < 0 ? left + this.modulo : left;
+    });
+  }
+
+  private unit(): int {
+    return this.modulo > 0 ? (1 << kBits) % this.modulo : 0;
+  }
+
+  private square(): int {
+    return this.modulo > 0 ? (this.unit() * this.unit()) % this.modulo : 0;
+  }
+
+  private scale(value: int): int {
+    if (this.modulo <= 0) {
+      return 0;
+    }
+
+    return (
+      (value * power(this.unit(), this.modulo - 2, this.modulo)) % this.modulo
+    );
+  }
+
+  private derivative(series: Read<int[]>): int[] {
+    const result: int[] = [];
+
+    for (let index = 1; index < series.length; index++) {
+      if (this.modulo > 0) {
+        result.push((at(series, index) * index) % this.modulo);
+      }
+    }
+
+    result.push(0);
+
+    return result;
+  }
+
+  private integral(series: Read<int[]>): int[] {
+    const result = [0];
+
+    for (let index = 0; index + 1 < series.length; index++) {
+      if (this.modulo > 0) {
+        const share = at(series, index) * at(this.inverses, index + 1);
+
+        result.push(share % this.modulo);
+      }
+    }
+
+    return result;
+  }
+
+  public spectrum(series: Read<int[]>, size: int): int[] {
+    const result = this.padded(series, size, size);
+
+    this.forward(result);
+
+    return result;
+  }
+
+  public joined(one: Read<int[]>, other: Read<int[]>): int[] {
+    return one.map((value, index) => this.times(value, at(other, index)));
+  }
+
+  public restore(values: int[]): void {
+    this.backward(values);
+  }
+
+  private padded(series: Read<int[]>, size: int, whole: int): int[] {
+    const result = zeros(whole);
+
+    for (let index = 0; index < Math.min(size, series.length); index++) {
+      put(result, index, at(series, index));
+    }
+
+    return result;
+  }
+
+  private times(a: int, b: int): int {
+    const whole = a * b;
+    const part = ((whole & kMask) * this.factor) & kMask;
+    const result = (whole + part * this.modulo) >> kBits;
+
+    return result >= this.modulo ? result - this.modulo : result;
+  }
+
+  private forward(values: int[]): void {
+    for (let half = values.length / 2; half >= 1; half /= 2) {
+      for (let start = 0; start < values.length; start += 2 * half) {
+        for (let index = start; index < start + half; index++) {
+          const a = at(values, index);
+          const b = at(values, index + half);
+          const sum = a + b;
+          const root = at(this.roots, half + index - start);
+
+          put(values, index, sum >= this.modulo ? sum - this.modulo : sum);
+          put(values, index + half, this.times(a - b + this.modulo, root));
+        }
+      }
+    }
+  }
+
+  private backward(values: int[]): void {
+    for (let half = 1; half < values.length; half *= 2) {
+      for (let start = 0; start < values.length; start += 2 * half) {
+        for (let index = start; index < start + half; index++) {
+          const root = at(this.roots, half + index - start);
+          const a = at(values, index);
+          const b = this.times(at(values, index + half), root);
+          const sum = a + b;
+          const left = a - b;
+
+          put(values, index, sum >= this.modulo ? sum - this.modulo : sum);
+          put(values, index + half, left < 0 ? left + this.modulo : left);
+        }
+      }
+    }
+
+    if (this.modulo <= 0) {
+      return;
+    }
+
+    const share = power(values.length, this.modulo - 2, this.modulo);
+    const factor = (share * this.square()) % this.modulo;
+
+    for (const [index, value] of values.slice().entries()) {
+      put(
+        values,
+        (values.length - index) % Math.max(1, values.length),
+        this.times(value, factor),
+      );
+    }
+  }
+}

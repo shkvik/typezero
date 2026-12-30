@@ -1,0 +1,72 @@
+import { readLine } from "tz:io";
+
+type Matrix = {
+  readonly a: int;
+  readonly b: int;
+  readonly c: int;
+  readonly d: int;
+};
+
+function multiplied(first: Matrix, second: Matrix, modulo: int): Matrix {
+  if (modulo <= 0) {
+    return first;
+  }
+
+  return {
+    a: (first.a * second.a + first.b * second.c) % modulo,
+    b: (first.a * second.b + first.b * second.d) % modulo,
+    c: (first.c * second.a + first.d * second.c) % modulo,
+    d: (first.c * second.b + first.d * second.d) % modulo,
+  };
+}
+
+function powered(base: Matrix, power: int, modulo: int): Matrix {
+  let result: Matrix = { a: 1, b: 0, c: 0, d: 1 };
+  let square = base;
+  let left = power;
+
+  while (left > 0) {
+    if (left % 2 == 1) {
+      result = multiplied(result, square, modulo);
+    }
+
+    square = multiplied(square, square, modulo);
+    left /= 2;
+  }
+
+  return result;
+}
+
+const words = (readLine() ?? "").trim().split(" ");
+const length = parseInt(words[0] ?? "").unwrapOr(0);
+const wanted = parseInt(words[1] ?? "").unwrapOr(0);
+const bits = parseInt(words[2] ?? "").unwrapOr(0);
+const modulo = parseInt(words[3] ?? "").unwrapOr(1);
+
+function solved(): int {
+  if (modulo <= 0) {
+    return 0;
+  }
+
+  const pairs = powered({ a: 1, b: 1, c: 1, d: 0 }, length, modulo);
+  const doubled = powered({ a: 2, b: 0, c: 0, d: 1 }, length, modulo);
+  const zeros = (pairs.a + pairs.b) % modulo;
+  const ones = (doubled.a - zeros + modulo) % modulo;
+  let left = wanted;
+  let result = 1 % modulo;
+
+  for (let bit = 0; bit < bits; bit++) {
+    const ways = left % 2 == 1 ? ones : zeros;
+
+    result = (result * ways) % modulo;
+    left /= 2;
+  }
+
+  if (left > 0) {
+    return 0;
+  }
+
+  return result;
+}
+
+console.log(solved());

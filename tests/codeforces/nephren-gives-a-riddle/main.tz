@@ -1,0 +1,83 @@
+import { readLine } from "tz:io";
+
+const kZero =
+  "What are you doing at the end of the world? Are you busy? Will you save us?";
+const kHead = 'What are you doing while sending "';
+const kMiddle = '"? Are you busy? Will you send "';
+const kTail = '"?';
+const kMost = 1000000000000000000;
+
+const lengths: int[] = [kZero.length];
+
+function lengthOf(level: int): int {
+  return lengths[level] ?? kMost;
+}
+
+function fillLengths(): void {
+  let length = kZero.length;
+
+  while (length < kMost) {
+    length = length * 2 + kHead.length + kMiddle.length + kTail.length;
+    lengths.push(Math.min(length, kMost));
+  }
+}
+
+function letterOf(start: int, place: int): string {
+  let level = start;
+  let at = place - 1;
+
+  if (at >= lengthOf(level)) {
+    return ".";
+  }
+
+  while (level > 0) {
+    const inner = lengthOf(level - 1);
+
+    if (at < kHead.length) {
+      return kHead.charAt(at);
+    }
+
+    at -= kHead.length;
+    level -= 1;
+
+    if (at < inner) {
+      continue;
+    }
+
+    at -= inner;
+
+    if (at < kMiddle.length) {
+      return kMiddle.charAt(at);
+    }
+
+    at -= kMiddle.length;
+
+    if (at < inner) {
+      continue;
+    }
+
+    at -= inner;
+
+    return kTail.charAt(at);
+  }
+
+  return kZero.charAt(at);
+}
+
+function answered(): string {
+  const questions = parseInt((readLine() ?? "").trim()).unwrapOr(0);
+  let answer = "";
+
+  for (let index = 0; index < questions; index++) {
+    const words = (readLine() ?? "").trim().split(" ");
+    const level = parseInt(words[0] ?? "").unwrapOr(0);
+    const place = parseInt(words[1] ?? "").unwrapOr(1);
+
+    answer += letterOf(level, place);
+  }
+
+  return answer;
+}
+
+fillLengths();
+console.log(answered());

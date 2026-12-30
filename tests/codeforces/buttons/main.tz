@@ -1,0 +1,15 @@
+import { readInt } from "../input.tz";
+
+const buttons = readInt();
+
+function main(): void {
+  let pushes = 0;
+
+  for (let place = 1; place <= buttons; place++) {
+    pushes += (buttons - place) * place + 1;
+  }
+
+  console.log(pushes);
+}
+
+main();

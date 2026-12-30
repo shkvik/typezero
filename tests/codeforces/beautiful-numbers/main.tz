@@ -1,0 +1,30 @@
+import { readTriple } from "../input.tz";
+import { Factorials } from "../lists.tz";
+
+const kModulo = 1000000007;
+const [a, b, length] = readTriple();
+const factorials = new Factorials(length, kModulo);
+
+function isGood(value: int): boolean {
+  for (let rest = value; rest > 0; rest /= 10) {
+    if (rest % 10 != a && rest % 10 != b) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function main(): void {
+  let total = 0;
+
+  for (let count = 0; count <= length; count++) {
+    if (isGood(count * a + (length - count) * b)) {
+      total = (total + factorials.choose(length, count)) % kModulo;
+    }
+  }
+
+  console.log(total);
+}
+
+main();

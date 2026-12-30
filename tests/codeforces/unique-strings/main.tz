@@ -1,0 +1,69 @@
+import { readTriple } from "../input.tz";
+import { Factorials, power } from "../lists.tz";
+
+const kModulo = 1000000007;
+const [length, block, added] = readTriple();
+const factorials = new Factorials(2 * length + 1, kModulo);
+
+function shortRuns(ones: int, zeros: int): int {
+  let ways = 0;
+
+  for (let over = 0; over <= zeros && over * block <= ones; over++) {
+    const left = ones - over * block + zeros - 1;
+    const chosen = factorials.choose(zeros, over);
+    const part = (chosen * factorials.choose(left, zeros - 1)) % kModulo;
+
+    ways += over % 2 == 0 ? part : kModulo - part;
+  }
+
+  return ways % kModulo;
+}
+
+function withRun(period: int, times: int): int {
+  let total = 0;
+
+  for (let ones = 0; ones <= period && ones * times <= block + added; ones++) {
+    if (ones == period) {
+      total++;
+      continue;
+    }
+
+    const zeros = period - ones;
+    const share = power(zeros, kModulo - 2, kModulo);
+    const marked = (period * share) % kModulo;
+    const none = (marked * shortRuns(ones, zeros)) % kModulo;
+
+    total += factorials.choose(period, ones) - none + kModulo;
+  }
+
+  return total % kModulo;
+}
+
+function common(a: int, b: int): int {
+  return b == 0 ? a : common(b, a % b);
+}
+
+function main(): void {
+  let total = 0;
+
+  for (let period = 1; period <= length; period++) {
+    if (length % period != 0) {
+      continue;
+    }
+
+    const times = length / period;
+    let turns = 0;
+
+    for (let turn = 1; turn <= times; turn++) {
+      if (common(turn, times) == 1) {
+        turns++;
+      }
+    }
+
+    total = (total + withRun(period, times) * turns) % kModulo;
+  }
+
+  console.log((total * power(length, kModulo - 2, kModulo)) % kModulo);
+}
+
+main();

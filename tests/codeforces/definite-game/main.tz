@@ -1,0 +1,3 @@
+import { readInt } from "../input.tz";
+
+console.log(readInt() == 2 ? 2 : 1);

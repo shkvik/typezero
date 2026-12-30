@@ -1,0 +1,6 @@
+import { readInt } from "../input.tz";
+import { at } from "../lists.tz";
+
+const exponent = readInt();
+
+console.log(exponent == 0 ? 1 : at([6, 8, 4, 2], exponent % 4));

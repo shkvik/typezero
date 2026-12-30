@@ -1,0 +1,22 @@
+import { readInt, readPair } from "../input.tz";
+import { add, at, zeros } from "../lists.tz";
+
+const tests = readInt();
+
+for (let test = 0; test < tests; test++) {
+  const [low, high] = readPair();
+  const size = high - low + 1;
+  const divisors = zeros(high + 1);
+  let bad = 0;
+
+  for (let divisor = low; divisor <= high; divisor++) {
+    for (let number = 2 * divisor; number <= high; number += divisor) {
+      bad += at(divisors, number);
+      add(divisors, number, 1);
+    }
+  }
+
+  bad += Math.max(0, high / 6 - (low + 2) / 3 + 1);
+  bad += Math.max(0, high / 15 - (low + 5) / 6 + 1);
+  console.log((size * (size - 1) * (size - 2)) / 6 - bad);
+}

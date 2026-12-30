@@ -51,18 +51,18 @@ impl Solution {
                         !is_here,
                     );
                     let next_key = key_of(next.0, next.1, next.2);
-                    let known = rides.get(&next_key).copied().unwrap_or_else(|| {
-                        queue.push(next);
-                        rides_here + 1
-                    });
+                    let known = rides.get(&next_key).copied();
 
-                    if known == rides_here + 1 {
+                    if known.is_none() {
+                        rides.insert(next_key.clone(), rides_here + 1);
+                        queue.push(next);
+                    }
+                    if known.is_none() || known == Some(rides_here + 1) {
                         let first_ways = choices[light as usize][first as usize];
                         let second_ways = choices[heavy as usize][second as usize];
                         let boats = first_ways * second_ways % modulo;
                         let before = ways.get(&next_key).copied().unwrap_or(0);
 
-                        rides.insert(next_key.clone(), known);
                         ways.insert(next_key, (before + ways_here * boats) % modulo);
                     }
                 }

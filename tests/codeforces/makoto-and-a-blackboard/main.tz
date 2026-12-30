@@ -1,0 +1,56 @@
+import { readPair } from "../input.tz";
+import { at, power } from "../lists.tz";
+
+const kModulo = 1000000007;
+const [number, steps] = readPair();
+const shares = [0];
+
+for (let count = 1; count <= 60; count++) {
+  shares.push(power(count, kModulo - 2, kModulo));
+}
+
+function expected(prime: int, count: int): int {
+  let values = [1];
+
+  for (let index = 1; index <= count; index++) {
+    values.push((at(values, index - 1) * (prime % kModulo)) % kModulo);
+  }
+
+  for (let step = 0; step < steps; step++) {
+    let sum = 0;
+
+    values = values.map((value, index) => {
+      sum = (sum + value) % kModulo;
+
+      return (sum * at(shares, index + 1)) % kModulo;
+    });
+  }
+
+  return at(values, count);
+}
+
+function main(): void {
+  let rest = number;
+  let answer = 1;
+
+  for (let factor = 2; factor * factor <= rest; factor++) {
+    let count = 0;
+
+    while (rest % factor == 0) {
+      rest /= factor;
+      count++;
+    }
+
+    if (count > 0) {
+      answer = (answer * expected(factor, count)) % kModulo;
+    }
+  }
+
+  if (rest > 1) {
+    answer = (answer * expected(rest, 1)) % kModulo;
+  }
+
+  console.log(answer);
+}
+
+main();

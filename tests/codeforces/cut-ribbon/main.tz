@@ -1,0 +1,18 @@
+import { readInts } from "../input.tz";
+import { at, filled, put } from "../lists.tz";
+
+const [length, ...pieces] = readInts();
+const size = length ?? 0;
+const most = filled(size + 1, -1);
+
+put(most, 0, 0);
+
+for (let place = 1; place <= size; place++) {
+  for (const piece of pieces) {
+    if (place >= piece && at(most, place - piece) >= 0) {
+      put(most, place, Math.max(at(most, place), at(most, place - piece) + 1));
+    }
+  }
+}
+
+console.log(at(most, size));

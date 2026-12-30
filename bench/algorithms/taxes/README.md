@@ -26,9 +26,15 @@ The tax on a prime is 1. An even number greater than two is a sum of two primes 
 conjecture, verified for numbers of this size), so the tax is 2. For an odd number it is 2 if `n -
 2` is prime, and 3 otherwise.
 
-## Notes
+## Approach
 
-Almost all the time goes into checking whether a number is prime: a long loop with a remainder.
+- **Technique:** Goldbach's conjecture and trial division up to the square root.
+- **Complexity:** O(√n).
+- **Data:** integers only.
+
+The steps and the data are the same in all four languages. What differs:
+
+- Node divides ordinary numbers (`double`), the others 64-bit integers.
 
 ## Time
 

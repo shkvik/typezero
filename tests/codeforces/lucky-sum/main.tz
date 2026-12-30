@@ -1,0 +1,36 @@
+import { readPair } from "../input.tz";
+
+const [from, to] = readPair();
+const lucky: int[] = [];
+
+function build(value: int, digits: int): void {
+  if (digits > 0) {
+    lucky.push(value);
+  }
+
+  if (digits < 10) {
+    build(value * 10 + 4, digits + 1);
+    build(value * 10 + 7, digits + 1);
+  }
+}
+
+build(0, 0);
+lucky.sort((a, b) => a - b);
+
+function main(): void {
+  let answer = 0;
+  let place = from;
+
+  for (const number of lucky) {
+    const last = Math.min(number, to);
+
+    if (last >= place) {
+      answer += number * (last - place + 1);
+      place = last + 1;
+    }
+  }
+
+  console.log(answer);
+}
+
+main();

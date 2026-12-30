@@ -1,0 +1,24 @@
+import { readText } from "../input.tz";
+
+const pages = new Set(
+  readText()
+    .split(",")
+    .map((page) => parseInt(page).unwrapOr(0)),
+);
+const parts: string[] = [];
+
+for (let page = 1; page <= 1000; page++) {
+  if (!pages.has(page)) {
+    continue;
+  }
+
+  const start = page;
+
+  while (pages.has(page + 1)) {
+    page++;
+  }
+
+  parts.push(start == page ? String(page) : `${start}-${page}`);
+}
+
+console.log(parts.join(","));

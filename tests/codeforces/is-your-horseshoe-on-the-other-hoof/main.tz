@@ -1,0 +1,3 @@
+import { readInts } from "../input.tz";
+
+console.log(4 - new Set(readInts()).size);

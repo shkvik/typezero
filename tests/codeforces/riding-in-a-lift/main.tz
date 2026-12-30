@@ -1,0 +1,40 @@
+import { readInts } from "../input.tz";
+import { at, put, zeros } from "../lists.tz";
+
+const kModulo = 1000000007;
+const [floors = 0, start = 0, secret = 0, trips = 0] = readInts();
+
+function main(): void {
+  let ways = zeros(floors + 1);
+
+  put(ways, start, 1);
+
+  for (let trip = 0; trip < trips; trip++) {
+    const sums = [0];
+
+    for (let floor = 1; floor <= floors; floor++) {
+      sums.push((at(sums, floor - 1) + at(ways, floor)) % kModulo);
+    }
+
+    const next = zeros(floors + 1);
+
+    for (let floor = 1; floor <= floors; floor++) {
+      if (floor == secret) {
+        continue;
+      }
+
+      const isBelow = floor < secret;
+      const low = isBelow ? 1 : (floor + secret) / 2 + 1;
+      const high = isBelow ? (floor + secret - 1) / 2 : floors;
+      const sum = at(sums, high) - at(sums, low - 1) - at(ways, floor);
+
+      put(next, floor, (sum + 2 * kModulo) % kModulo);
+    }
+
+    ways = next;
+  }
+
+  console.log(ways.reduce((sum, count) => (sum + count) % kModulo, 0));
+}
+
+main();

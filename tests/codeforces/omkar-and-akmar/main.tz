@@ -1,0 +1,23 @@
+import { readInt } from "../input.tz";
+import { Factorials, power } from "../lists.tz";
+
+const kModulo = 1000000007;
+const cells = readInt();
+const factorials = new Factorials(cells, kModulo);
+
+function main(): void {
+  let games = 0;
+
+  for (let empty = cells % 2; 2 * empty <= cells; empty += 2) {
+    const letters = cells - empty;
+    const share = (cells * power(letters, kModulo - 2, kModulo)) % kModulo;
+    const places = (share * factorials.choose(letters, empty)) % kModulo;
+
+    games =
+      (games + 2 * ((places * factorials.of(letters)) % kModulo)) % kModulo;
+  }
+
+  console.log(games);
+}
+
+main();

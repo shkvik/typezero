@@ -1,0 +1,160 @@
+import { readPair } from "../input.tz";
+import { at, power, put, zeros } from "../lists.tz";
+
+const kModulo = 1000000007;
+
+class Transform {
+  constructor(private readonly prime: int) {}
+
+  public multiply(first: Read<int[]>, second: Read<int[]>, size: int): int[] {
+    const left = zeros(size);
+    const right = zeros(size);
+
+    first.forEach((value, index) => put(left, index, this.reduced(value)));
+    second.forEach((value, index) => put(right, index, this.reduced(value)));
+    this.run(left, 3);
+    this.run(right, 3);
+
+    for (let index = 0; index < left.length; index++) {
+      left[index] = this.reduced(left[index] * at(right, index));
+    }
+
+    this.run(left, power(3, this.prime - 2, this.prime));
+
+    const inverse = power(size, this.prime - 2, this.prime);
+
+    return left.map((value) => this.reduced(value * inverse));
+  }
+
+  private reduced(value: int): int {
+    if (this.prime <= 0) {
+      return 0;
+    }
+
+    return value % this.prime;
+  }
+
+  private run(values: int[], root: int): void {
+    const size = values.length;
+    let reversed = 0;
+
+    for (let index = 1; index < size; index++) {
+      let bit = size >> 1;
+
+      while ((reversed & bit) != 0) {
+        reversed ^= bit;
+        bit >>= 1;
+      }
+
+      reversed ^= bit;
+
+      if (index < reversed && reversed < values.length) {
+        [values[index], values[reversed]] = [values[reversed], values[index]];
+      }
+    }
+
+    for (let half = 1; half < size; half *= 2) {
+      const step = power(root, (this.prime - 1) / (half * 2), this.prime);
+
+      for (let start = 0; start < size; start += half * 2) {
+        let factor = 1;
+
+        for (let index = start; index < start + half; index++) {
+          const even = at(values, index);
+          const odd = this.reduced(at(values, index + half) * factor);
+
+          put(values, index, this.reduced(even + odd));
+          put(values, index + half, this.reduced(even - odd + this.prime));
+          factor = this.reduced(factor * step);
+        }
+      }
+    }
+  }
+}
+
+const kFirst = 998244353;
+const kSecond = 167772161;
+const kThird = 469762049;
+const transforms = [kFirst, kSecond, kThird].map(
+  (prime) => new Transform(prime),
+);
+
+function convolved(first: Read<int[]>, second: Read<int[]>): int[] {
+  let size = 1;
+
+  while (size < first.length + second.length) {
+    size *= 2;
+  }
+
+  const parts = transforms.map((one) => one.multiply(first, second, size));
+  const product = kFirst * kSecond;
+  const inverseSecond = power(kFirst, kSecond - 2, kSecond);
+  const inverseThird = power(product % kThird, kThird - 2, kThird);
+
+  return first.map((_, index) => {
+    const a = parts[0]?.[index] ?? 0;
+    const b = parts[1]?.[index] ?? 0;
+    const c = parts[2]?.[index] ?? 0;
+    const second = ((((b - a) % kSecond) + kSecond) * inverseSecond) % kSecond;
+    const low = a + second * kFirst;
+    const third = ((((c - low) % kThird) + kThird) * inverseThird) % kThird;
+
+    return (low + third * (product % kModulo)) % kModulo;
+  });
+}
+
+function join(first: Read<int[]>, second: Read<int[]>, steps: int): int[] {
+  const shift = power(2, steps, kModulo);
+  const scaled: int[] = [];
+  let factor = 1;
+
+  for (const value of first) {
+    scaled.push((value * factor) % kModulo);
+    factor = (factor * shift) % kModulo;
+  }
+
+  return convolved(scaled, second);
+}
+
+function solve(length: int, bits: int): int {
+  if (length > bits) {
+    return 0;
+  }
+
+  const factorials = [1];
+  const inverses = zeros(bits + 1);
+
+  for (let index = 1; index <= bits; index++) {
+    factorials.push((at(factorials, index - 1) * index) % kModulo);
+  }
+
+  put(inverses, bits, power(at(factorials, bits), kModulo - 2, kModulo));
+
+  for (let index = bits; index > 0; index--) {
+    put(inverses, index - 1, (at(inverses, index) * index) % kModulo);
+  }
+
+  const single = inverses.map((value, index) => (index == 0 ? 0 : value));
+  let current = single.slice();
+  let steps = 1;
+
+  for (const digit of length.toString(2).slice(1)) {
+    current = join(current, current, steps);
+    steps *= 2;
+
+    if (digit == "1") {
+      current = join(current, single, 1);
+      steps += 1;
+    }
+  }
+
+  return current.reduce((total, value, index) => {
+    const chosen = at(factorials, bits) * at(inverses, bits - index);
+
+    return (total + value * (chosen % kModulo)) % kModulo;
+  }, 0);
+}
+
+const [length, bits] = readPair();
+
+console.log(solve(length, bits));

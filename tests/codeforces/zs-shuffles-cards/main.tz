@@ -1,0 +1,27 @@
+import { readPair } from "../input.tz";
+import { at } from "../lists.tz";
+
+const kModulo = 998244353;
+const [cards, jokers] = readPair();
+const inverses = [0, 1];
+
+function main(): void {
+  let harmonic = 1;
+
+  for (let index = 2; index <= Math.max(cards, jokers + 1); index++) {
+    const own =
+      ((kModulo - kModulo / index) * at(inverses, kModulo % index)) % kModulo;
+
+    inverses.push(own);
+
+    if (index <= cards) {
+      harmonic = (harmonic + own) % kModulo;
+    }
+  }
+
+  const draws = (cards * at(inverses, jokers + 1) + 1) % kModulo;
+
+  console.log((draws * ((jokers * harmonic + 1) % kModulo)) % kModulo);
+}
+
+main();

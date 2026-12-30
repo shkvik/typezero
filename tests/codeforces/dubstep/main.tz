@@ -1,0 +1,8 @@
+import { readText } from "../input.tz";
+
+console.log(
+  readText()
+    .split("WUB")
+    .filter((word) => word != "")
+    .join(" "),
+);

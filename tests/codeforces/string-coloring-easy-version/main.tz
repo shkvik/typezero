@@ -1,0 +1,33 @@
+import { readLine } from "tz:io";
+
+function colorsOf(text: string): string | undefined {
+  let colors = "";
+  let lastFirst = "a";
+  let lastSecond = "a";
+
+  for (const letter of text) {
+    if (letter >= lastFirst) {
+      lastFirst = letter;
+      colors += "0";
+    } else if (letter >= lastSecond) {
+      lastSecond = letter;
+      colors += "1";
+    } else {
+      return undefined;
+    }
+  }
+
+  return colors;
+}
+
+readLine();
+
+const text = (readLine() ?? "").trim();
+const colors = colorsOf(text);
+
+if (colors == undefined) {
+  console.log("NO");
+} else {
+  console.log("YES");
+  console.log(colors);
+}

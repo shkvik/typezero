@@ -1,0 +1,74 @@
+import { readInt } from "../input.tz";
+import { at, put } from "../lists.tz";
+
+const most = readInt();
+
+function root(): int {
+  let value = Math.trunc(Math.sqrt(most.toDouble())).toInt();
+
+  while (value * value > most) {
+    value--;
+  }
+
+  return value;
+}
+
+const middle = root();
+const small: int[] = [];
+const large = [0];
+
+for (let value = 0; value <= middle; value++) {
+  small.push(Math.max(0, value - 1));
+
+  if (value > 0) {
+    large.push(most / value - 1);
+  }
+}
+
+const primes: int[] = [];
+
+for (let prime = 2; prime <= middle; prime++) {
+  const before = at(small, prime - 1);
+
+  if (at(small, prime) == before) {
+    continue;
+  }
+
+  const square = prime * prime;
+
+  if (square > most) {
+    primes.push(prime);
+    continue;
+  }
+
+  primes.push(prime);
+
+  const rest = most / prime;
+
+  for (let part = 1; part <= Math.min(middle, most / square); part++) {
+    const own = part * prime;
+    const lower = own <= middle ? at(large, own) : at(small, rest / part);
+
+    put(large, part, at(large, part) - lower + before);
+  }
+
+  for (let value = middle; value >= square; value--) {
+    put(small, value, at(small, value) - at(small, value / prime) + before);
+  }
+}
+
+function main(): void {
+  let total = 0;
+
+  for (const [index, prime] of primes.entries()) {
+    if (prime * prime * prime <= most) {
+      total++;
+    }
+
+    total += at(large, prime) - index - 1;
+  }
+
+  console.log(total);
+}
+
+main();

@@ -1,0 +1,16 @@
+import { readInt } from "../input.tz";
+
+const count = readInt();
+const people = readInt();
+const benches: int[] = [];
+
+for (let bench = 0; bench < count; bench++) {
+  benches.push(readInt());
+}
+
+const most = Math.max(0, ...benches);
+const sum = benches.reduce((total, own) => total + own, people);
+
+if (count > 0) {
+  console.log(`${Math.max(most, (sum + count - 1) / count)} ${most + people}`);
+}

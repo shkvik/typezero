@@ -1,0 +1,90 @@
+import { readTriple } from "../input.tz";
+import { at, filled, put } from "../lists.tz";
+
+function smooth(largest: int, most: int): int[] {
+  let numbers = [1];
+
+  for (let factor = 2; factor <= largest; factor++) {
+    let isPrime = true;
+
+    for (let divisor = 2; divisor * divisor <= factor; divisor++) {
+      if (factor % divisor == 0) {
+        isPrime = false;
+      }
+    }
+
+    if (!isPrime) {
+      continue;
+    }
+
+    const merged: int[] = [];
+    let place = 0;
+    let source = 0;
+
+    while (true) {
+      const own = place < numbers.length ? at(numbers, place) : most + 1;
+      const next =
+        source < merged.length ? at(merged, source) * factor : most + 1;
+      const smaller = Math.min(own, next);
+
+      if (smaller > most) {
+        break;
+      }
+
+      if (own < next) {
+        place++;
+      } else {
+        source++;
+      }
+
+      merged.push(smaller);
+    }
+
+    numbers = merged;
+  }
+
+  return numbers;
+}
+
+const [low, high, moves] = readTriple();
+const numbers = smooth(moves, high);
+const steps = filled(numbers.length, 1000);
+const isGood = filled(numbers.length, 0);
+
+put(steps, 0, 0);
+
+for (let factor = 2; factor <= moves; factor++) {
+  let source = 0;
+
+  for (const [index, number] of numbers.entries()) {
+    while (at(numbers, source) * factor < number) {
+      source++;
+    }
+
+    if (at(numbers, source) * factor == number) {
+      const count = at(steps, source) + 1;
+
+      if (count < at(steps, index)) {
+        put(steps, index, count);
+      }
+
+      if (at(steps, index) + factor <= moves) {
+        put(isGood, index, 1);
+      }
+    }
+  }
+}
+
+function main(): void {
+  let total = 0;
+
+  for (const [index, number] of numbers.entries()) {
+    if (number >= low && at(isGood, index) == 1) {
+      total++;
+    }
+  }
+
+  console.log(total);
+}
+
+main();

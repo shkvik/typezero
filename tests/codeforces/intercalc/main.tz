@@ -1,0 +1,8 @@
+import { readInt, readInts } from "../input.tz";
+import { at } from "../lists.tz";
+
+readInt();
+
+const numbers = readInts();
+
+console.log(Math.max(0, ...numbers) ^ at(numbers, numbers.length - 1));

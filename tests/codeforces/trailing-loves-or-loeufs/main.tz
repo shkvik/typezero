@@ -1,0 +1,47 @@
+import { readPair } from "../input.tz";
+
+const [number, base] = readPair();
+
+function zerosBy(prime: int, times: int): int {
+  if (prime <= 1 || times <= 0) {
+    return 0;
+  }
+
+  let total = 0;
+
+  for (let left = number / prime; left > 0; left /= prime) {
+    total += left;
+  }
+
+  return total / times;
+}
+
+function main(): void {
+  let rest = base;
+  let answer = -1;
+
+  for (let prime = 2; prime * prime <= rest; prime++) {
+    let times = 0;
+
+    while (rest % prime == 0) {
+      rest /= prime;
+      times++;
+    }
+
+    if (times > 0) {
+      const own = zerosBy(prime, times);
+
+      answer = answer < 0 ? own : Math.min(answer, own);
+    }
+  }
+
+  if (rest > 1) {
+    const own = zerosBy(rest, 1);
+
+    answer = answer < 0 ? own : Math.min(answer, own);
+  }
+
+  console.log(answer);
+}
+
+main();

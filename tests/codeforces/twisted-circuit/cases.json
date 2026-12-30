@@ -1,0 +1,18 @@
+[
+  {"input": "0\n1\n1\n0\n", "output": "0\n"},
+  {"input": "0\n0\n0\n0\n", "output": "0\n"},
+  {"input": "1\n0\n0\n0\n", "output": "1\n"},
+  {"input": "0\n1\n0\n0\n", "output": "0\n"},
+  {"input": "1\n1\n0\n0\n", "output": "1\n"},
+  {"input": "0\n0\n1\n0\n", "output": "0\n"},
+  {"input": "1\n0\n1\n0\n", "output": "0\n"},
+  {"input": "1\n1\n1\n0\n", "output": "1\n"},
+  {"input": "0\n0\n0\n1\n", "output": "1\n"},
+  {"input": "1\n0\n0\n1\n", "output": "1\n"},
+  {"input": "0\n1\n0\n1\n", "output": "0\n"},
+  {"input": "1\n1\n0\n1\n", "output": "0\n"},
+  {"input": "0\n0\n1\n1\n", "output": "1\n"},
+  {"input": "1\n0\n1\n1\n", "output": "1\n"},
+  {"input": "0\n1\n1\n1\n", "output": "0\n"},
+  {"input": "1\n1\n1\n1\n", "output": "1\n"}
+]

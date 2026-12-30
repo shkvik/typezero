@@ -1,0 +1,17 @@
+import { readTriple } from "../input.tz";
+
+const [plates, first, second] = readTriple();
+
+function main(): void {
+  let best = 0;
+
+  for (let pieces = 1; pieces <= Math.min(first, second); pieces++) {
+    if (first / pieces + second / pieces >= plates) {
+      best = pieces;
+    }
+  }
+
+  console.log(best);
+}
+
+main();

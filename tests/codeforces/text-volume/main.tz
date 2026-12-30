@@ -1,0 +1,9 @@
+import { readInt, readText } from "../input.tz";
+
+readInt();
+
+const volumes = readText()
+  .split(" ")
+  .map((word) => word.replace(/[^A-Z]/g, "").length);
+
+console.log(Math.max(0, ...volumes));

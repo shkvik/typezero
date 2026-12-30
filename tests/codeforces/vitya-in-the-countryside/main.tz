@@ -1,0 +1,16 @@
+import { readInt, readInts } from "../input.tz";
+import { at } from "../lists.tz";
+
+const days = readInt();
+const sizes = readInts();
+const last = at(sizes, days - 1);
+
+if (last == 15) {
+  console.log("DOWN");
+} else if (last == 0) {
+  console.log("UP");
+} else if (days == 1) {
+  console.log(-1);
+} else {
+  console.log(last > at(sizes, days - 2) ? "UP" : "DOWN");
+}

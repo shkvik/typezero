@@ -1,0 +1,77 @@
+import { readInt, readText } from "../input.tz";
+import { add, at, filled, put, zeros } from "../lists.tz";
+
+const kModulo = 51123987;
+
+readInt();
+
+const letters = [...readText()];
+const size = letters.length;
+const most = (size + 2) / 3;
+const width = most + 1;
+const stride = width * width;
+const next = [..."abc"].map((letter) => {
+  const places = filled(size + 1, size);
+
+  for (let place = size - 1; place >= 0; place--) {
+    const later = at(places, place + 1);
+
+    put(places, place, letters[place] == letter ? place : later);
+  }
+
+  return places;
+});
+const [nextA = [], nextB = [], nextC = []] = next;
+
+function balanced(): int {
+  let total = 0;
+  let layer = zeros(stride * (size + 1));
+
+  put(layer, 0, 1);
+
+  for (let a = 0; a <= most; a++) {
+    const after = zeros(stride * (size + 1));
+
+    for (let b = 0; b <= most; b++) {
+      for (let c = 0; c <= most; c++) {
+        const cell = (b * width + c) * (size + 1);
+        const isWhole = a + b + c == size;
+        const isEven = Math.max(a, b, c) - Math.min(a, b, c) <= 1 && isWhole;
+
+        for (let place = 0; place < size; place++) {
+          const ways = at(layer, cell + place) % kModulo;
+
+          if (ways == 0) {
+            continue;
+          }
+
+          if (isEven) {
+            total = (total + ways) % kModulo;
+          }
+
+          const toA = at(nextA, place);
+          const toB = at(nextB, place);
+          const toC = at(nextC, place);
+
+          if (toA < size) {
+            add(after, cell + toA, ways);
+          }
+
+          if (toB < size && b < most) {
+            add(layer, cell + width * (size + 1) + toB, ways);
+          }
+
+          if (toC < size && c < most) {
+            add(layer, cell + size + 1 + toC, ways);
+          }
+        }
+      }
+    }
+
+    layer = after;
+  }
+
+  return total;
+}
+
+console.log(balanced());

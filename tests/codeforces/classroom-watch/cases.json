@@ -1,0 +1,20 @@
+[
+  {"input": "21\n", "output": "1\n15\n"},
+  {"input": "20\n", "output": "0\n"},
+  {"input": "1\n", "output": "0\n"},
+  {"input": "2\n", "output": "1\n1\n"},
+  {"input": "3\n", "output": "0\n"},
+  {"input": "100000001\n", "output": "2\n99999937\n100000000\n"},
+  {"input": "1000000000\n", "output": "1\n999999932\n"},
+  {"input": "999999979\n", "output": "2\n999999899\n999999908\n"},
+  {"input": "9\n", "output": "0\n"},
+  {"input": "10\n", "output": "1\n5\n"},
+  {"input": "11\n", "output": "1\n10\n"},
+  {"input": "39\n", "output": "1\n33\n"},
+  {"input": "66\n", "output": "1\n60\n"},
+  {"input": "75\n", "output": "0\n"},
+  {"input": "100\n", "output": "1\n86\n"},
+  {"input": "101\n", "output": "2\n91\n100\n"},
+  {"input": "2014\n", "output": "2\n1988\n2006\n"},
+  {"input": "999999994\n", "output": "0\n"}
+]

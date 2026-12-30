@@ -1,0 +1,18 @@
+[
+  {"input": "3\n", "output": "18\n"},
+  {"input": "5\n", "output": "1800\n"},
+  {"input": "13\n", "output": "695720788\n"},
+  {"input": "1\n", "output": "1\n"},
+  {"input": "2\n", "output": "0\n"},
+  {"input": "4\n", "output": "0\n"},
+  {"input": "6\n", "output": "0\n"},
+  {"input": "15\n", "output": "150347555\n"},
+  {"input": "16\n", "output": "0\n"},
+  {"input": "7\n", "output": "670320\n"},
+  {"input": "8\n", "output": "0\n"},
+  {"input": "9\n", "output": "734832000\n"},
+  {"input": "10\n", "output": "0\n"},
+  {"input": "11\n", "output": "890786230\n"},
+  {"input": "12\n", "output": "0\n"},
+  {"input": "14\n", "output": "0\n"}
+]

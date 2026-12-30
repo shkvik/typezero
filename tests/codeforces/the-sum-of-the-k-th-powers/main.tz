@@ -1,0 +1,55 @@
+import { readPair } from "../input.tz";
+import { at, Factorials, filled, power, put } from "../lists.tz";
+
+const kModulo = 1000000007;
+const [last, degree] = readPair();
+const size = degree + 2;
+const smallest = filled(size + 1, 0);
+const powers = [degree == 0 ? 1 : 0, 1];
+const sums = [0];
+
+for (let number = 2; number <= size; number++) {
+  if (at(smallest, number) == 0) {
+    powers.push(power(number, degree, kModulo));
+
+    for (let multiple = number; multiple <= size; multiple += number) {
+      if (at(smallest, multiple) == 0) {
+        put(smallest, multiple, number);
+      }
+    }
+  } else {
+    const factor = Math.max(1, at(smallest, number));
+
+    powers.push((at(powers, factor) * at(powers, number / factor)) % kModulo);
+  }
+}
+
+for (let number = 1; number <= size; number++) {
+  sums.push((at(sums, number - 1) + at(powers, number)) % kModulo);
+}
+
+if (last <= size) {
+  console.log(at(sums, last));
+} else {
+  const factorials = new Factorials(size, kModulo);
+  let product = 1;
+
+  for (let number = 0; number <= size; number++) {
+    product = (product * (last - number)) % kModulo;
+  }
+
+  let answer = 0;
+  const inverses = [0, 1];
+
+  for (let index = 1; index <= size; index++) {
+    const under =
+      (factorials.of(index) * factorials.of(size - index)) % kModulo;
+    const near = (under * (last - index)) % kModulo;
+    const share =
+      (at(sums, index) * power(near, kModulo - 2, kModulo)) % kModulo;
+
+    answer += (size - index) % 2 == 0 ? share : kModulo - share;
+  }
+
+  console.log(((answer % kModulo) * product) % kModulo);
+}

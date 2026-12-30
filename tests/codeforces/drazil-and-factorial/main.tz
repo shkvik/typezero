@@ -1,0 +1,11 @@
+import { readInt, readText } from "../input.tz";
+
+const kParts = ["", "", "2", "3", "322", "5", "53", "7", "7222", "7332"];
+
+readInt();
+
+const digits = [...readText()].flatMap((digit) => [
+  ...(kParts["0123456789".indexOf(digit)] ?? ""),
+]);
+
+console.log(digits.sort().reverse().join(""));

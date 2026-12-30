@@ -1,0 +1,101 @@
+import { readLine } from "tz:io";
+
+class TreeGuess {
+  private readonly sizes: int[];
+  private readonly free: int[];
+  private readonly sons: int[];
+  private readonly leaves: int;
+
+  constructor(sizes: Read<int[]>) {
+    this.sizes = sizes.filter((size) => size > 1);
+    this.sizes.sort((first, second) => second - first);
+    this.leaves = sizes.length - this.sizes.length;
+    this.free = [];
+    this.sons = [];
+  }
+
+  public isPossible(): boolean {
+    const all = this.sizes.length + this.leaves;
+    if (all == 1) {
+      return this.leaves == 1;
+    }
+    if (this.leaves <= this.sizes.length || this.sizes[0] != all) {
+      return false;
+    }
+
+    this.free.push(all - 1);
+    this.sons.push(0);
+
+    return this.isPlaced(1);
+  }
+
+  private isPlaced(index: int): boolean {
+    const size = this.sizes[index];
+    if (size == undefined) {
+      return this.isFilled();
+    }
+
+    for (let parent = 0; parent < index; parent++) {
+      const free = this.free[parent] ?? 0;
+      if (free < size) {
+        continue;
+      }
+
+      this.changed(parent, -size, 1);
+      this.free.push(size - 1);
+      this.sons.push(0);
+
+      const isFound = this.isPlaced(index + 1);
+
+      this.free.pop();
+      this.sons.pop();
+      this.changed(parent, size, -1);
+
+      if (isFound) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private changed(parent: int, free: int, sons: int): void {
+    if (parent < 0) {
+      return;
+    }
+    if (parent < this.free.length) {
+      this.free[parent] += free;
+    }
+    if (parent < this.sons.length) {
+      this.sons[parent] += sons;
+    }
+  }
+
+  private isFilled(): boolean {
+    let needed = 0;
+
+    for (let index = 0; index < this.free.length; index++) {
+      const free = this.free[index] ?? 0;
+      const sons = this.sons[index] ?? 0;
+      if (free + sons < 2) {
+        return false;
+      }
+
+      needed += free;
+    }
+
+    return needed == this.leaves;
+  }
+}
+
+readLine();
+
+const words = (readLine() ?? "").trim().split(" ");
+const sizes = words.map((word) => parseInt(word).unwrapOr(0));
+const treeGuess = new TreeGuess(sizes);
+
+if (treeGuess.isPossible()) {
+  console.log("YES");
+} else {
+  console.log("NO");
+}

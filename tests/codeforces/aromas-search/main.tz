@@ -1,0 +1,38 @@
+import { readInts, readTriple } from "../input.tz";
+
+type Node = { readonly x: int; readonly y: int };
+
+const kFar = 40000000000000000;
+const [x0 = 0, y0 = 0, ax = 2, ay = 2, bx = 0, by = 0] = readInts();
+const [startX, startY, time] = readTriple();
+const nodes: Node[] = [];
+
+function main(): void {
+  let x = x0;
+  let y = y0;
+
+  while (x <= kFar && y <= kFar) {
+    nodes.push({ x, y });
+    x = x * ax + bx;
+    y = y * ay + by;
+  }
+
+  const distance = (one: Node, other: Node): int =>
+    Math.abs(one.x - other.x) + Math.abs(one.y - other.y);
+  let best = 0;
+
+  for (const [index, from] of nodes.entries()) {
+    for (const [count, to] of nodes.slice(index).entries()) {
+      const start: Node = { x: startX, y: startY };
+      const near = Math.min(distance(start, from), distance(start, to));
+
+      if (near + distance(from, to) <= time) {
+        best = Math.max(best, count + 1);
+      }
+    }
+  }
+
+  console.log(best);
+}
+
+main();

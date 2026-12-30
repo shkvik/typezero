@@ -1,0 +1,76 @@
+import { readPair } from "../input.tz";
+
+type Bar = { width: int; height: int };
+
+function times(bar: Read<Bar>, factor: int): int {
+  let total = 0;
+
+  for (const side of [bar.width, bar.height]) {
+    for (
+      let left = side;
+      left > 0 && factor > 1 && left % factor == 0;
+      left /= factor
+    ) {
+      total++;
+    }
+  }
+
+  return total;
+}
+
+function rest(bar: Read<Bar>): int {
+  let area = bar.width * bar.height;
+
+  while (area > 0 && area % 2 == 0) {
+    area /= 2;
+  }
+
+  while (area > 0 && area % 3 == 0) {
+    area /= 3;
+  }
+
+  return area;
+}
+
+function reduce(bar: Bar, factor: int): void {
+  if (factor <= 1) {
+    return;
+  }
+
+  if (bar.width % factor == 0) {
+    bar.width = (bar.width / factor) * (factor - 1);
+  } else {
+    bar.height = (bar.height / factor) * (factor - 1);
+  }
+}
+
+const [width, height] = readPair();
+const [otherWidth, otherHeight] = readPair();
+const first: Bar = { width, height };
+const second: Bar = { width: otherWidth, height: otherHeight };
+
+function level(one: Bar, other: Bar): int {
+  let minutes = 0;
+
+  for (const factor of [3, 2]) {
+    while (times(one, factor) > times(other, factor)) {
+      reduce(one, factor);
+      minutes++;
+    }
+
+    while (times(other, factor) > times(one, factor)) {
+      reduce(other, factor);
+      minutes++;
+    }
+  }
+
+  return minutes;
+}
+
+if (rest(first) == rest(second)) {
+  console.log(level(first, second));
+  console.log(first.width, first.height);
+  console.log(second.width, second.height);
+} else {
+  console.log(-1);
+}

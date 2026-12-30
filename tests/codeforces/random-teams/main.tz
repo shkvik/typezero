@@ -1,0 +1,12 @@
+import { readPair } from "../input.tz";
+
+const [people, teams] = readPair();
+const pairs = (count: int): int => (count * (count - 1)) / 2;
+
+if (teams > 0) {
+  const size = people / teams;
+  const extra = people % teams;
+  const least = extra * pairs(size + 1) + (teams - extra) * pairs(size);
+
+  console.log(`${least} ${pairs(people - teams + 1)}`);
+}

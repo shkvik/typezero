@@ -1,0 +1,32 @@
+import { readTriple } from "../input.tz";
+
+const [rows, columns, place] = readTriple();
+
+function notAbove(value: int): int {
+  let count = 0;
+
+  for (let row = 1; row <= rows; row++) {
+    count += Math.min(columns, value / row);
+  }
+
+  return count;
+}
+
+function valueAt(): int {
+  let low = 1;
+  let high = rows * columns;
+
+  while (low < high) {
+    const middle = (low + high) >> 1;
+
+    if (notAbove(middle) >= place) {
+      high = middle;
+    } else {
+      low = middle + 1;
+    }
+  }
+
+  return low;
+}
+
+console.log(valueAt());

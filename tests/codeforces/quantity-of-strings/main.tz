@@ -1,0 +1,19 @@
+import { readTriple } from "../input.tz";
+import { power } from "../lists.tz";
+
+const kModulo = 1_000_000_007;
+const [length, letters, part] = readTriple();
+
+function free(): int {
+  if (part == 1 || part > length) {
+    return length;
+  }
+
+  if (part == length) {
+    return (length + 1) / 2;
+  }
+
+  return part % 2 == 1 ? 2 : 1;
+}
+
+console.log(power(letters, free(), kModulo));

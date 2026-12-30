@@ -1,0 +1,5 @@
+import { readTriple } from "../input.tz";
+
+const [players, bottles, towels] = readTriple();
+
+console.log(`${(players - 1) * (2 * bottles + 1)} ${players * towels}`);

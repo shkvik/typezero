@@ -1,0 +1,93 @@
+import { readInts } from "../input.tz";
+import { at, put, zeros } from "../lists.tz";
+
+const kModulo = 1000000007;
+const widths = readInts();
+
+function product(one: Read<int[]>, other: Read<int[]>, size: int): int[] {
+  const result = zeros(size * size);
+
+  for (let row = 0; row < size; row++) {
+    for (let middle = 0; middle < size; middle++) {
+      const value = at(one, row * size + middle);
+
+      if (value == 0) {
+        continue;
+      }
+
+      for (let column = 0; column < size; column++) {
+        const cell = row * size + column;
+        const sum =
+          at(result, cell) + value * at(other, middle * size + column);
+
+        put(result, cell, sum % kModulo);
+      }
+    }
+  }
+
+  return result;
+}
+
+function ways(both: int, height: int): int {
+  let free = 0;
+  let painted = 1;
+
+  for (let row = 0; row < height; row++) {
+    const isClosed = ((both >> row) & 1) == 1;
+    const nextFree = row == height - 1 ? 0 : free + painted;
+
+    painted = isClosed ? free : free + painted;
+    free = nextFree;
+  }
+
+  return painted;
+}
+
+function main(): void {
+  let counts = [1];
+
+  for (const [index, width] of widths.entries()) {
+    const height = index + 1;
+    const size = 1 << height;
+    let row = zeros(size);
+
+    for (const [mask, count] of counts.entries()) {
+      put(row, mask | (size / 2), count);
+    }
+
+    let square = zeros(size * size);
+
+    for (let left = 0; left < size; left++) {
+      for (let right = 0; right < size; right++) {
+        put(square, left * size + right, ways(left & right, height));
+      }
+    }
+
+    for (let rest = width; rest > 0; rest /= 2) {
+      if (rest % 2 == 1) {
+        const next = zeros(size);
+
+        for (const [left, count] of row.entries()) {
+          for (let right = 0; right < size; right++) {
+            const sum =
+              at(next, right) + count * at(square, left * size + right);
+
+            put(next, right, sum % kModulo);
+          }
+        }
+
+        row = next;
+      }
+
+      if (rest > 1) {
+        square = product(square, square, size);
+      }
+    }
+
+    counts = row;
+  }
+
+  console.log(at(counts, counts.length - 1));
+}
+
+main();

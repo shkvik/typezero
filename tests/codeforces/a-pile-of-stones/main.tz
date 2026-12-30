@@ -1,0 +1,15 @@
+import { readInt, readText } from "../input.tz";
+
+readInt();
+
+function main(): void {
+  let stones = 0;
+
+  for (const sign of readText()) {
+    stones = sign == "+" ? stones + 1 : Math.max(0, stones - 1);
+  }
+
+  console.log(stones);
+}
+
+main();

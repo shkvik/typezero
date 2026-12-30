@@ -1,0 +1,7 @@
+import { readPair } from "../input.tz";
+
+const [number, divisor] = readPair();
+
+if (divisor > 0) {
+  console.log((number / divisor + 1) * divisor);
+}

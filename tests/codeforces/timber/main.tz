@@ -1,0 +1,25 @@
+import { readTriple } from "../input.tz";
+import { Factorials, power } from "../lists.tz";
+
+const kModulo = 998244353;
+const [spots, trees, height] = readTriple();
+const factorials = new Factorials(spots + trees, kModulo);
+const free = spots - (height + 1) * trees;
+
+function main(): void {
+  let alleys = 0;
+
+  for (let count = 0; count <= trees && count * height <= free; count++) {
+    const chosen =
+      (factorials.choose(trees, count) * power(2, trees - count, kModulo)) %
+      kModulo;
+    const places = factorials.choose(free - count * height + trees, trees);
+    const part = (chosen * places) % kModulo;
+
+    alleys += count % 2 == 0 ? part : kModulo - part;
+  }
+
+  console.log(alleys % kModulo);
+}
+
+main();

@@ -1,0 +1,23 @@
+import { readInt } from "../input.tz";
+
+const people = readInt();
+const values: int[] = [];
+
+function value(step: int): int {
+  const touched = people / Math.max(1, step);
+
+  return (touched * (2 + (touched - 1) * step)) / 2;
+}
+
+for (let step = 1; step * step <= people; step++) {
+  if (people % step == 0) {
+    values.push(value(step));
+
+    if (step * step != people) {
+      values.push(value(people / step));
+    }
+  }
+}
+
+values.sort((a, b) => a - b);
+console.log(values.join(" "));

@@ -1,0 +1,24 @@
+import { readTriple } from "../input.tz";
+
+const [plates, table, plate] = readTriple();
+
+function isEnough(): boolean {
+  if (plates == 1) {
+    return plate <= table;
+  }
+
+  if (plates == 2) {
+    return 2 * plate <= table;
+  }
+
+  if (plate > table) {
+    return false;
+  }
+
+  const angle = Math.PI / Math.max(1, plates).toDouble();
+  const half = (table - plate).toDouble() * Math.sin(angle);
+
+  return half + 0.00000001 >= plate.toDouble();
+}
+
+console.log(isEnough() ? "YES" : "NO");

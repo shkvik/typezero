@@ -1,0 +1,60 @@
+import { readPair } from "../input.tz";
+import { filled } from "../lists.tz";
+
+const kMost = 100000;
+const [number, steps] = readPair();
+const divisors: int[] = [];
+
+for (let divisor = 1; divisor * divisor <= number; divisor++) {
+  if (number % divisor == 0) {
+    divisors.push(divisor);
+
+    if (divisor * divisor != number) {
+      divisors.push(number / divisor);
+    }
+  }
+}
+
+divisors.sort((a, b) => a - b);
+
+const known = new Map<int, int[]>();
+const found: int[] = [];
+
+function divisorsOf(value: int): int[] {
+  const ready = known.get(value);
+
+  if (ready != undefined) {
+    return ready.slice();
+  }
+
+  const list = divisors.filter(
+    (divisor) => divisor > 0 && divisor <= value && value % divisor == 0,
+  );
+
+  known.set(value, list.slice());
+
+  return list;
+}
+
+function unfold(value: int, left: int): void {
+  if (left == 0 || value == 1) {
+    found.push(value);
+
+    return;
+  }
+
+  for (const divisor of divisorsOf(value)) {
+    if (found.length >= kMost) {
+      return;
+    }
+
+    unfold(divisor, left - 1);
+  }
+}
+
+if (number > 1 && steps >= kMost) {
+  console.log(filled(kMost, 1).join(" "));
+} else {
+  unfold(number, steps);
+  console.log(found.join(" "));
+}

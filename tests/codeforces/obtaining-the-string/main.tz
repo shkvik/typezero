@@ -1,0 +1,33 @@
+import { readInt, readText } from "../input.tz";
+
+readInt();
+
+function swaps(from: string, to: string): int[] | undefined {
+  const letters = [...from];
+  const moves: int[] = [];
+
+  for (const [place, wanted] of [...to].entries()) {
+    const found = letters.slice(place).indexOf(wanted);
+    if (found == -1) {
+      return undefined;
+    }
+
+    for (let step = place + found; step > place; step--) {
+      moves.push(step);
+    }
+
+    letters.splice(place + found, 1);
+    letters.splice(place, 0, wanted);
+  }
+
+  return moves;
+}
+
+const from = readText();
+const moves = swaps(from, readText());
+
+if (moves == undefined) {
+  console.log(-1);
+} else {
+  console.log(`${moves.length}\n${moves.join(" ")}`);
+}

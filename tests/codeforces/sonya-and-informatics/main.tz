@@ -1,0 +1,71 @@
+import { readInts, readPair } from "../input.tz";
+import { at, power, put, zeros } from "../lists.tz";
+
+const kModulo = 1000000007;
+const [size, steps] = readPair();
+const numbers = readInts();
+const noughts = numbers.filter((number) => number == 0).length;
+const ones = size - noughts;
+const most = Math.min(noughts, ones);
+const width = most + 1;
+
+function product(one: Read<int[]>, other: Read<int[]>): int[] {
+  const result = zeros(width * width);
+
+  for (let row = 0; row < width; row++) {
+    for (let middle = 0; middle < width; middle++) {
+      const value = at(one, row * width + middle);
+
+      for (let column = 0; column < width; column++) {
+        const cell = row * width + column;
+        const sum =
+          at(result, cell) + value * at(other, middle * width + column);
+
+        put(result, cell, sum % kModulo);
+      }
+    }
+  }
+
+  return result;
+}
+
+const all = (size * (size - 1)) / 2;
+const share = power(all, kModulo - 2, kModulo);
+
+function main(): void {
+  let square = zeros(width * width);
+  let result = zeros(width * width);
+
+  for (let wrong = 0; wrong <= most; wrong++) {
+    const worse = (noughts - wrong) * (ones - wrong);
+    const better = wrong * wrong;
+    const cell = wrong * width + wrong;
+
+    put(result, cell, 1);
+    put(square, cell, ((all - worse - better) * share) % kModulo);
+
+    if (wrong < most) {
+      put(square, cell + 1, (worse * share) % kModulo);
+    }
+
+    if (wrong > 0) {
+      put(square, cell - 1, (better * share) % kModulo);
+    }
+  }
+
+  for (let left = steps; left > 0; left /= 2) {
+    if (left % 2 == 1) {
+      result = product(result, square);
+    }
+
+    square = product(square, square);
+  }
+
+  const start = numbers
+    .slice(0, noughts)
+    .filter((number) => number == 1).length;
+
+  console.log(at(result, start * width));
+}
+
+main();

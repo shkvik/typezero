@@ -1,0 +1,39 @@
+import { readPair } from "../input.tz";
+import { at, Factorials, filled, put } from "../lists.tz";
+
+const kModulo = 998244353;
+const [vertices, weights] = readPair();
+const factorials = new Factorials(vertices, kModulo);
+
+function main(): void {
+  let ways = filled(vertices, 0);
+
+  put(ways, 0, 1);
+
+  for (let weight = 1; weight <= weights; weight++) {
+    const next = filled(vertices, 0);
+    const free = weights - weight + 1;
+    const powers = [1];
+
+    for (let index = 1; index <= vertices * vertices; index++) {
+      powers.push((at(powers, index - 1) * free) % kModulo);
+    }
+
+    for (let done = 0; done < vertices; done++) {
+      for (let added = 0; done + added < vertices; added++) {
+        const edges = done * added + (added * (added - 1)) / 2;
+        const chosen = factorials.choose(done + added, added);
+        const own = (at(ways, done) * chosen) % kModulo;
+        const sum = at(next, done + added) + own * at(powers, edges);
+
+        put(next, done + added, sum % kModulo);
+      }
+    }
+
+    ways = next;
+  }
+
+  console.log(at(ways, vertices - 1));
+}
+
+main();

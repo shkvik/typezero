@@ -1,0 +1,79 @@
+import { readText } from "../input.tz";
+
+const text = readText();
+
+class Field {
+  private readonly degree: int;
+
+  constructor(private readonly polynomial: int) {
+    let degree = 0;
+
+    while (polynomial >> (degree + 1) != 0) {
+      degree++;
+    }
+
+    this.degree = degree;
+  }
+
+  public multiply(first: int, second: int): int {
+    let result = 0;
+
+    for (let bit = this.degree; bit >= 0; bit--) {
+      result = this.shifted(result);
+
+      if (((second >> bit) & 1) == 1) {
+        result ^= first;
+      }
+    }
+
+    return result;
+  }
+
+  public shifted(value: int): int {
+    const next = value << 1;
+
+    return ((next >> this.degree) & 1) == 1 ? next ^ this.polynomial : next;
+  }
+}
+
+function orderOf(polynomial: int): int {
+  if (polynomial == 1) {
+    return 1;
+  }
+
+  const kSteps = 1 << 18;
+  const field = new Field(polynomial);
+  const small = new Map<int, int>();
+  let value = 1;
+
+  for (let step = 0; step < kSteps; step++) {
+    small.set(value, step);
+    value = field.shifted(value);
+  }
+
+  const giant = value;
+
+  for (let step = 1; ; step++) {
+    const back = small.get(value);
+
+    if (back != undefined) {
+      return step * kSteps - back;
+    }
+
+    value = field.multiply(value, giant);
+  }
+}
+
+const first = text.indexOf("1");
+
+if (first == -1) {
+  console.log(-1);
+} else {
+  const digits = text.slice(first, text.lastIndexOf("1") + 1);
+  const polynomial = [...digits].reduce(
+    (sum, digit) => sum * 2 + (digit == "1" ? 1 : 0),
+    0,
+  );
+
+  console.log(first + 1, first + 1 + orderOf(polynomial));
+}

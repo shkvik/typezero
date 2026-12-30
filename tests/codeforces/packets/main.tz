@@ -1,0 +1,15 @@
+import { readInt } from "../input.tz";
+
+function main(): void {
+  let coins = readInt();
+  let packets = 0;
+
+  while (coins > 0) {
+    coins /= 2;
+    packets++;
+  }
+
+  console.log(packets);
+}
+
+main();

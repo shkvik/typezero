@@ -1,0 +1,21 @@
+import { readTriple } from "../input.tz";
+
+const [teams, first, second] = readTriple();
+
+function main(): void {
+  let left = teams;
+  let one = first - 1;
+  let other = second - 1;
+  let round = 0;
+
+  while (one != other) {
+    one /= 2;
+    other /= 2;
+    left /= 2;
+    round++;
+  }
+
+  console.log(left == 1 ? "Final!" : String(round));
+}
+
+main();

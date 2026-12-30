@@ -1,0 +1,30 @@
+import { readTriple } from "../input.tz";
+
+const [number, from, to] = readTriple();
+function ones(value: int, start: int, length: int): int {
+  if (value == 0 || length <= 0 || start > to || start + length - 1 < from) {
+    return 0;
+  }
+
+  if (length == 1) {
+    return value;
+  }
+
+  const half = length / 2;
+  const middle = start + half;
+  const own = middle >= from && middle <= to ? value % 2 : 0;
+
+  return ones(value / 2, start, half) + own + ones(value / 2, middle + 1, half);
+}
+
+function main(): void {
+  let whole = 1;
+
+  while (whole <= number) {
+    whole *= 2;
+  }
+
+  console.log(ones(number, 1, whole - 1));
+}
+
+main();

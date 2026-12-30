@@ -1,0 +1,23 @@
+import { readInt } from "../input.tz";
+import { at } from "../lists.tz";
+
+const kModulo = 1000000007;
+const size = readInt();
+
+function main(): void {
+  let row = [1];
+
+  for (let step = 0; step < size; step++) {
+    const next = [at(row, row.length - 1)];
+
+    for (const [index, own] of row.entries()) {
+      next.push((at(next, index) + own) % kModulo);
+    }
+
+    row = next;
+  }
+
+  console.log((at(row, row.length - 1) - at(row, 0) + kModulo) % kModulo);
+}
+
+main();

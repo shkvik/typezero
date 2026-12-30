@@ -1,0 +1,23 @@
+import { readInt } from "../input.tz";
+
+const count = readInt();
+
+function main(): void {
+  let angles = new Set<int>([0]);
+
+  for (let turn = 0; turn < count; turn++) {
+    const own = readInt();
+    const next = new Set<int>();
+
+    for (const angle of angles) {
+      next.add((angle + own) % 360);
+      next.add((angle - own + 360) % 360);
+    }
+
+    angles = next;
+  }
+
+  console.log(angles.has(0) ? "YES" : "NO");
+}
+
+main();

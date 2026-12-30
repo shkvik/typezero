@@ -1,0 +1,21 @@
+[
+  {"input": "xaxxxxa\n", "output": "3\n"},
+  {"input": "aaabaa\n", "output": "6\n"},
+  {"input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", "output": "50\n"},
+  {"input": "ababababababababababababababababababababababababav\n", "output": "49\n"},
+  {"input": "abababababababababababababababababababababababava\n", "output": "49\n"},
+  {"input": "abababababababababababababababababababababababavv\n", "output": "47\n"},
+  {"input": "a\n", "output": "1\n"},
+  {"input": "ap\n", "output": "1\n"},
+  {"input": "dya\n", "output": "1\n"},
+  {"input": "qyax\n", "output": "1\n"},
+  {"input": "ahaos\n", "output": "3\n"},
+  {"input": "caidsucitzpblhucxnzcdupstfoourafborgyqwvaymdk\n", "output": "5\n"},
+  {"input": "wqufdkunalpjjmeolduzppvzabhytailycojjhnsykfhim\n", "output": "5\n"},
+  {"input": "qfggoxltgxqqirqazusxblbhhuajrjrsuojnwvdnzwymhjx\n", "output": "3\n"},
+  {"input": "kvujzkexnkqygxalmlpupghpqqsvqsabpbgrhmwixfroghpm\n", "output": "3\n"},
+  {"input": "ckhklxvduyregcmxabkrbcnxxjlgoaiikpbvuamdvrksefigx\n", "output": "5\n"},
+  {"input": "yqahbyyoxltryqdmvenemaqnbakglgqolxnaifnqtoclnnqiab\n", "output": "9\n"},
+  {"input": "ass\n", "output": "1\n"},
+  {"input": "xaxax\n", "output": "3\n"}
+]

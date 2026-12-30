@@ -1,0 +1,17 @@
+import { readPair } from "../input.tz";
+
+const [product, base] = readPair();
+
+function main(): void {
+  let best = product * base + 1;
+
+  for (let rest = 1; rest < base; rest++) {
+    if (product % rest == 0) {
+      best = Math.min(best, (product / rest) * base + rest);
+    }
+  }
+
+  console.log(best);
+}
+
+main();

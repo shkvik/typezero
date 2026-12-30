@@ -1,0 +1,17 @@
+import { readInt, readInts } from "../input.tz";
+
+const size = readInt();
+const middle = size / 2;
+const isGood = (row: int, column: int): boolean =>
+  row == column ||
+  row + column == size - 1 ||
+  row == middle ||
+  column == middle;
+
+const sums = Array.from({ length: size }, (_, row) =>
+  readInts()
+    .filter((_, column) => isGood(row, column))
+    .reduce((sum, value) => sum + value, 0),
+);
+
+console.log(sums.reduce((sum, value) => sum + value, 0));

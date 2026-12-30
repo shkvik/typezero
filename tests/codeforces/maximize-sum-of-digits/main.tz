@@ -1,0 +1,28 @@
+import { readInt } from "../input.tz";
+
+const number = readInt();
+const digitSum = (value: int): int =>
+  [...String(value)].reduce(
+    (sum, digit) => sum + "0123456789".indexOf(digit),
+    0,
+  );
+
+function main(): void {
+  let best = number;
+
+  for (let unit = 10; unit <= number && unit > 0; unit *= 10) {
+    const other = (number / unit) * unit - 1;
+
+    if (other > 0 && digitSum(other) > digitSum(best)) {
+      best = other;
+    }
+
+    if (unit >= 1000000000000000000) {
+      break;
+    }
+  }
+
+  console.log(best);
+}
+
+main();

@@ -1,0 +1,5 @@
+import { readInt } from "../input.tz";
+
+const order = readInt();
+
+console.log(2 * order * (order - 1) + 1);

@@ -1,0 +1,82 @@
+import { readPair } from "../input.tz";
+import { at, Factorials, power } from "../lists.tz";
+
+const kModulo = 998244353;
+const [size, limit] = readPair();
+const factorials = new Factorials(size + 3, kModulo);
+
+function powers(value: int): int[] {
+  const near = ((value % kModulo) + kModulo) % kModulo;
+  const result = [1];
+
+  for (let index = 1; index <= size; index++) {
+    result.push((at(result, index - 1) * near) % kModulo);
+  }
+
+  return result;
+}
+
+function shares(all: int, taken: Read<int[]>, left: Read<int[]>): int[] {
+  const result: int[] = [];
+
+  for (let count = 0; count <= all; count++) {
+    const ways = (factorials.choose(all, count) * at(taken, count)) % kModulo;
+
+    result.push((ways * at(left, all - count)) % kModulo);
+  }
+
+  return result;
+}
+
+function good(value: int): int {
+  const less = powers(value - 1);
+  const more = powers(limit - value);
+  const most = powers(value);
+  const least = powers(limit - value + 1);
+  let total = 0;
+
+  for (let place = 1; place <= size; place++) {
+    const lower = shares(place - 1, less, least);
+    const upper = shares(size - place, more, most);
+    let before = 0;
+
+    for (const [count, ways] of upper.entries()) {
+      total = (total + before * ways) % kModulo;
+      before = (before + at(lower, count)) % kModulo;
+    }
+  }
+
+  return (total * value) % kModulo;
+}
+
+const sums = [0];
+
+for (let value = 1; value <= size + 2; value++) {
+  sums.push((at(sums, value - 1) + good(value)) % kModulo);
+}
+
+function interpolated(): int {
+  if (limit < sums.length) {
+    return at(sums, limit);
+  }
+
+  let result = 0;
+
+  for (const [index, sum] of sums.entries()) {
+    let above = sum;
+    let below = 1;
+
+    for (let other = 0; other < sums.length; other++) {
+      if (other != index) {
+        above = (above * (limit - other)) % kModulo;
+        below = (below * (index - other + kModulo)) % kModulo;
+      }
+    }
+
+    result = (result + above * power(below, kModulo - 2, kModulo)) % kModulo;
+  }
+
+  return result;
+}
+
+console.log(interpolated());

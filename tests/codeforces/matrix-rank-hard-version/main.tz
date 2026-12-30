@@ -1,0 +1,34 @@
+import { readTriple } from "../input.tz";
+import { power } from "../lists.tz";
+
+const kModulo = 998244353;
+const [size, base, limit] = readTriple();
+const whole = power(base, size, kModulo);
+const answers = [1];
+
+function main(): void {
+  let ways = 1;
+  let share = 1;
+
+  for (let rank = 1; rank <= limit; rank++) {
+    const free = whole - share + kModulo;
+    const next = (share * base) % kModulo;
+    const bases = (share * (next - 1 + kModulo)) % kModulo;
+
+    if (free % kModulo == 0 || ways == 0) {
+      ways = 0;
+    } else {
+      const square = ((free % kModulo) * (free % kModulo)) % kModulo;
+
+      ways = (ways * square) % kModulo;
+      ways = (ways * power(bases, kModulo - 2, kModulo)) % kModulo;
+    }
+
+    answers.push(ways);
+    share = next;
+  }
+
+  console.log(answers.join(" "));
+}
+
+main();

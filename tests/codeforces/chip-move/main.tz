@@ -1,0 +1,38 @@
+import { readPair } from "../input.tz";
+import { add, at, put, zeros } from "../lists.tz";
+
+const kModulo = 998244353;
+const [size, first] = readPair();
+const answer = zeros(size + 1);
+
+function main(): void {
+  let ways = zeros(size + 1);
+  let least = 0;
+
+  put(ways, 0, 1);
+
+  for (let step = first; least + step <= size; step++) {
+    const next = zeros(size + 1);
+
+    least += step;
+
+    for (let place = least; place <= size; place++) {
+      const sum = at(ways, place - step) + at(next, place - step);
+      const own = sum >= kModulo ? sum - kModulo : sum;
+
+      put(next, place, own);
+      add(answer, place, own);
+    }
+
+    ways = next;
+  }
+
+  console.log(
+    answer
+      .slice(1)
+      .map((value) => value % kModulo)
+      .join(" "),
+  );
+}
+
+main();

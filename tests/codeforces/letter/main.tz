@@ -1,0 +1,26 @@
+import { readText } from "../input.tz";
+
+const heading = readText();
+const text = readText();
+const letters = new Map<string, int>();
+
+for (const letter of heading) {
+  letters.set(letter, (letters.get(letter) ?? 0) + 1);
+}
+
+function main(): void {
+  let possible = true;
+
+  for (const letter of text) {
+    const left = letters.get(letter) ?? 0;
+
+    if (letter != " ") {
+      possible = possible && left > 0;
+      letters.set(letter, left - 1);
+    }
+  }
+
+  console.log(possible ? "YES" : "NO");
+}
+
+main();

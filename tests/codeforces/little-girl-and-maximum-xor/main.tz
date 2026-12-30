@@ -1,0 +1,16 @@
+import { readPair } from "../input.tz";
+
+const [low, high] = readPair();
+const different = low ^ high;
+
+function allOnes(value: int): int {
+  let ones = 0;
+
+  while (ones < value) {
+    ones = ones * 2 + 1;
+  }
+
+  return ones;
+}
+
+console.log(allOnes(different));

@@ -1,0 +1,9 @@
+import { readInt, readInts } from "../input.tz";
+
+const students = readInt();
+const votes = readInts();
+const total = votes.reduce((sum, vote) => sum + vote, 0);
+
+if (students > 0) {
+  console.log(Math.max(...votes, (2 * total) / students + 1));
+}

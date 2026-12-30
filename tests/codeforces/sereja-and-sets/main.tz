@@ -1,0 +1,45 @@
+import { readPair } from "../input.tz";
+import { at, filled, put } from "../lists.tz";
+
+const kModulo = 1000000007;
+const [size, chosen] = readPair();
+const powers = [1];
+
+for (let exponent = 1; exponent <= size * size; exponent++) {
+  powers.push((at(powers, exponent - 1) * 2) % kModulo);
+}
+
+function main(): void {
+  let ways = filled(size + 1, 0);
+
+  put(ways, 0, 1);
+
+  for (let step = 0; step < chosen; step++) {
+    const next = filled(size + 1, 0);
+
+    for (let end = 1; end <= size; end++) {
+      let sum = 0;
+
+      for (let last = 0; last < end; last++) {
+        const own = at(powers, end - last) - 1;
+        const free = at(powers, last * (end - last));
+
+        sum = (sum + ((at(ways, last) * own) % kModulo) * free) % kModulo;
+      }
+
+      put(next, end, sum);
+    }
+
+    ways = next;
+  }
+
+  let total = 0;
+
+  for (const [last, count] of ways.entries()) {
+    total = (total + count * at(powers, last * (size - last))) % kModulo;
+  }
+
+  console.log(total);
+}
+
+main();

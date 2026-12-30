@@ -1,0 +1,8 @@
+import { readInt } from "../input.tz";
+import { zeros } from "../lists.tz";
+
+const layers = zeros(readInt()).map((_, index) =>
+  index % 2 == 0 ? "I hate" : "I love",
+);
+
+console.log(`${layers.join(" that ")} it`);

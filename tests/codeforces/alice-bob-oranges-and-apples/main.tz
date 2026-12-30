@@ -1,0 +1,31 @@
+import { readPair } from "../input.tz";
+
+const [oranges, apples] = readPair();
+
+function common(a: int, b: int): int {
+  return b == 0 ? a : common(b, a % b);
+}
+
+if (common(oranges, apples) != 1) {
+  console.log("Impossible");
+} else {
+  let first = oranges;
+  let second = apples;
+  let cards = "";
+
+  while (first != second && first > 0 && second > 0) {
+    if (first > second) {
+      const count = (first - 1) / second;
+
+      cards += `${count}A`;
+      first -= count * second;
+    } else {
+      const count = (second - 1) / first;
+
+      cards += `${count}B`;
+      second -= count * first;
+    }
+  }
+
+  console.log(cards);
+}

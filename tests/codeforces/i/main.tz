@@ -1,0 +1,76 @@
+import { readWords } from "../input.tz";
+import { at, filled, put } from "../lists.tz";
+
+const kRanks = "6789TJQKA";
+const kSuits = "CDSH";
+const alice = readWords();
+const owners = filled(36, 1);
+const kStates = 390625;
+
+for (const card of alice) {
+  const suit = kSuits.indexOf(card.at(1) ?? "");
+
+  put(owners, suit * 9 + kRanks.indexOf(card.at(0) ?? ""), 0);
+}
+
+const known = filled(2 * kStates, -1);
+const steps = [1, 25, 625, 15625];
+
+function moves(state: int, player: int): int[] {
+  const found: int[] = [];
+
+  for (const [suit, step] of steps.entries()) {
+    if (step <= 0) {
+      continue;
+    }
+
+    const own = (state / step) % 25;
+    const isMine = (rank: int): boolean =>
+      at(owners, suit * 9 + rank) == player;
+
+    if (own == 0) {
+      if (isMine(3)) {
+        found.push(state + step);
+      }
+
+      continue;
+    }
+
+    const low = (own - 1) / 6;
+    const high = (own - 1) % 6;
+
+    if (low < 3 && isMine(2 - low)) {
+      found.push(state + 6 * step);
+    }
+
+    if (high < 5 && isMine(4 + high)) {
+      found.push(state + step);
+    }
+  }
+
+  return found;
+}
+
+function wins(state: int, player: int, own: int, other: int): boolean {
+  if (other == 0) {
+    return false;
+  }
+
+  const place = 2 * state + player;
+
+  if (at(known, place) != -1) {
+    return at(known, place) == 1;
+  }
+
+  const next = moves(state, player);
+  const isWon =
+    next.length == 0
+      ? !wins(state, 1 - player, other, own)
+      : next.some((goal) => !wins(goal, 1 - player, other, own - 1));
+
+  put(known, place, isWon ? 1 : 0);
+
+  return isWon;
+}
+
+console.log(wins(0, 0, 18, 18) ? "Alice" : "Bob");

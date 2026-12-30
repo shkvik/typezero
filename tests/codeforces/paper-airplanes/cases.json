@@ -1,0 +1,20 @@
+[
+  {"input": "5 3 2 3\n", "output": "4\n"},
+  {"input": "5 3 100 1\n", "output": "5\n"},
+  {"input": "10000 10000 1 1\n", "output": "100000000\n"},
+  {"input": "1 1 10000 10000\n", "output": "1\n"},
+  {"input": "300 300 21 23\n", "output": "196\n"},
+  {"input": "300 2 37 51\n", "output": "6\n"},
+  {"input": "2 400 23 57\n", "output": "1\n"},
+  {"input": "1 1 1 1\n", "output": "1\n"},
+  {"input": "10000 10000 3 2\n", "output": "16670000\n"},
+  {"input": "1 2 1 2\n", "output": "1\n"},
+  {"input": "1 1 2 2\n", "output": "1\n"},
+  {"input": "1 1 10 10\n", "output": "1\n"},
+  {"input": "5324 5439 32 13\n", "output": "69622\n"},
+  {"input": "9000 1 2432 1\n", "output": "9000\n"},
+  {"input": "230 1234 9124 23\n", "output": "10\n"},
+  {"input": "11 1 1 1\n", "output": "11\n"},
+  {"input": "6246 8489 1227 9\n", "output": "4858\n"},
+  {"input": "9 20 5 7\n", "output": "6\n"}
+]

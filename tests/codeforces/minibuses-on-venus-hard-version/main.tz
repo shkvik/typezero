@@ -1,0 +1,44 @@
+import { readTriple } from "../input.tz";
+import { power } from "../lists.tz";
+
+const [digits, base, modulo] = readTriple();
+
+function lucky(): int {
+  if (modulo <= 0 || base <= 0) {
+    return 0;
+  }
+
+  const share = power(base, modulo - 2, modulo);
+  const sign = digits % 2 == 0 ? 1 : -1;
+  const all = power(base, digits, modulo);
+  const turn = (((2 - (digits % base)) % base) + base) % base;
+  let total = 0;
+
+  if (base % 2 == 1) {
+    const whole = power(base - 1, digits, modulo);
+
+    for (let half = 0; half < base; half++) {
+      const extra = (turn * half) % base == 0 ? base - 1 : -1;
+
+      total += whole + sign * extra;
+    }
+  } else {
+    const whole = power(base - 2, digits, modulo);
+    const twos = sign * power(2, digits, modulo);
+    const middle = base / 2;
+
+    if (middle > 0) {
+      for (let half = 0; half < middle; half++) {
+        const extra = (turn * half) % middle == 0 ? middle - 1 : -1;
+
+        total = (total + whole + twos * extra + all) % modulo;
+      }
+    }
+  }
+
+  const missed = ((((total % modulo) + modulo) % modulo) * share) % modulo;
+
+  return (all - missed + modulo) % modulo;
+}
+
+console.log(lucky());

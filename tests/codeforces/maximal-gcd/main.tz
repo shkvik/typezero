@@ -1,0 +1,39 @@
+import { readPair } from "../input.tz";
+
+const [sum, count] = readPair();
+
+function largest(least: int): int {
+  let best = 0;
+
+  for (let factor = 1; factor * factor <= sum; factor++) {
+    if (sum % factor == 0) {
+      const other = sum / factor;
+
+      if (other >= least) {
+        best = Math.max(best, factor);
+      }
+
+      if (factor >= least) {
+        best = Math.max(best, other);
+      }
+    }
+  }
+
+  return best;
+}
+
+const least = count < 200000 ? (count * (count + 1)) / 2 : sum + 1;
+const divisor = largest(least);
+
+if (divisor == 0) {
+  console.log(-1);
+} else {
+  const numbers: int[] = [];
+
+  for (let index = 1; index < count; index++) {
+    numbers.push(index * divisor);
+  }
+
+  numbers.push(sum - (divisor * count * (count - 1)) / 2);
+  console.log(numbers.join(" "));
+}

@@ -1,0 +1,5 @@
+import { readInt } from "../input.tz";
+
+const last = readInt();
+
+console.log(last % 2 == 0 ? last / 2 : -(last + 1) / 2);

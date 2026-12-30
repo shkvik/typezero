@@ -1,0 +1,5 @@
+import { readInt } from "../input.tz";
+
+const size = readInt();
+
+console.log("abcd".repeat(Math.max(0, size / 4 + 1)).slice(0, size));

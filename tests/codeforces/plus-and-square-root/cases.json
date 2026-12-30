@@ -1,0 +1,7 @@
+[
+  {"input": "3\n", "output": "2\n17\n46\n"},
+  {"input": "2\n", "output": "2\n17\n"},
+  {"input": "4\n", "output": "2\n17\n46\n97\n"},
+  {"input": "1\n", "output": "2\n"},
+  {"input": "7\n", "output": "2\n17\n46\n97\n176\n289\n442\n"}
+]

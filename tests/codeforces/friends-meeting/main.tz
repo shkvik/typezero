@@ -1,0 +1,7 @@
+import { readInt } from "../input.tz";
+
+const first = readInt();
+const distance = Math.abs(first - readInt());
+const tired = (steps: int): int => (steps * (steps + 1)) / 2;
+
+console.log(tired(distance / 2) + tired(distance - distance / 2));

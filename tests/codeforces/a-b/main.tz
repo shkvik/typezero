@@ -1,0 +1,9 @@
+import { readInt, readText } from "../input.tz";
+
+const tests = readInt();
+
+for (let test = 0; test < tests; test++) {
+  const parts = readText().split("+");
+
+  console.log(parts.reduce((sum, part) => sum + parseInt(part).unwrapOr(0), 0));
+}

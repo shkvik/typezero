@@ -1,0 +1,61 @@
+import { readInts } from "../input.tz";
+import { at } from "../lists.tz";
+
+type Solution = { common: int; factor: int };
+
+function solve(a: int, b: int): Solution {
+  if (b == 0) {
+    return { common: a, factor: 1 };
+  }
+
+  let [first, second] = [a, b];
+  let [factor, next] = [1, 0];
+
+  while (second != 0) {
+    const share = first / second;
+    const rest = first - share * second;
+    const later = factor - share * next;
+
+    first = second;
+    second = rest;
+    factor = next;
+    next = later;
+  }
+
+  return { common: first, factor };
+}
+
+const input = readInts();
+const step = at(input, 0);
+const start = at(input, 1);
+const otherStep = at(input, 2);
+const otherStart = at(input, 3);
+const from = Math.max(at(input, 4), start, otherStart);
+const to = at(input, 5);
+
+function count(): int {
+  const { common, factor } = solve(step, otherStep);
+  const difference = otherStart - start;
+
+  if (common <= 0 || difference % common != 0) {
+    return 0;
+  }
+
+  const modulo = Math.max(1, otherStep / common);
+  const shift = (((difference / common) % modulo) + modulo) % modulo;
+  const turned = ((factor % modulo) + modulo) % modulo;
+  const whole = step * modulo;
+  let first = start + step * ((shift * turned) % modulo);
+
+  if (whole <= 0) {
+    return 0;
+  }
+
+  if (first < from) {
+    first += ((from - first + whole - 1) / whole) * whole;
+  }
+
+  return first > to ? 0 : (to - first) / whole + 1;
+}
+
+console.log(count());

@@ -1,0 +1,25 @@
+import { readPair } from "../input.tz";
+import { at } from "../lists.tz";
+
+const [size, given] = readPair();
+const modulo = Math.max(1, given);
+const factorials = [1];
+
+for (let factor = 1; factor <= size; factor++) {
+  factorials.push((at(factorials, factor - 1) * factor) % modulo);
+}
+
+function main(): void {
+  let answer = 0;
+
+  for (let length = 1; length <= size; length++) {
+    const places = size - length + 1;
+    const inner = (at(factorials, length) * places) % modulo;
+
+    answer = (answer + inner * at(factorials, places)) % modulo;
+  }
+
+  console.log(answer);
+}
+
+main();

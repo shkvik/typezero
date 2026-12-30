@@ -1,0 +1,133 @@
+import { readText } from "../input.tz";
+import { at, put, Table, zeros } from "../lists.tz";
+
+const letters = [...readText()].map((letter) =>
+  "abcdefghijklmnopqrstuvwxyz".indexOf(letter),
+);
+const size = letters.length;
+
+function twice(): int {
+  let best = 0;
+
+  for (let middle = 1; middle < size; middle++) {
+    const common = new Table(middle + 1, size - middle + 1, 0);
+
+    for (let i = 1; i <= middle; i++) {
+      for (let j = 1; j <= size - middle; j++) {
+        const isSame = at(letters, i - 1) == at(letters, middle + j - 1);
+        const value = isSame
+          ? common.get(i - 1, j - 1) + 1
+          : Math.max(common.get(i - 1, j), common.get(i, j - 1));
+
+        common.set(i, j, value);
+        best = Math.max(best, value);
+      }
+    }
+  }
+
+  return 2 * best;
+}
+
+function commonOfThree(first: int, second: int): int {
+  const width = second - first + 1;
+  const depth = size - second + 1;
+  const cells = zeros((first + 1) * width * depth);
+  const row = width * depth;
+
+  for (let i = 1; i <= first; i++) {
+    const letter = at(letters, i - 1);
+
+    for (let j = 1; j < width; j++) {
+      const isPair = letter == at(letters, first + j - 1);
+
+      for (let k = 1; k < depth; k++) {
+        const cell = i * row + j * depth + k;
+
+        if (isPair && letter == at(letters, second + k - 1)) {
+          put(cells, cell, at(cells, cell - row - depth - 1) + 1);
+        } else {
+          const value = Math.max(
+            at(cells, cell - row),
+            at(cells, cell - depth),
+            at(cells, cell - 1),
+          );
+
+          put(cells, cell, value);
+        }
+      }
+    }
+  }
+
+  return at(cells, cells.length - 1);
+}
+
+function thrice(): int {
+  let best = 0;
+
+  for (let first = 1; first < size; first++) {
+    for (let second = first + 1; second < size; second++) {
+      const most = Math.min(first, second - first, size - second);
+
+      if (most > best) {
+        best = Math.max(best, commonOfThree(first, second));
+      }
+    }
+  }
+
+  return 3 * best;
+}
+
+const later = new Table(size + 1, 26, size);
+
+for (let place = size - 1; place >= 0; place--) {
+  for (let letter = 0; letter < 26; letter++) {
+    const isHere = at(letters, place) == letter;
+
+    later.set(place, letter, isHere ? place : later.get(place + 1, letter));
+  }
+}
+
+function repeats(word: Read<int[]>): int {
+  let place = 0;
+  let count = 0;
+
+  while (true) {
+    for (const letter of word) {
+      place = later.get(place, letter) + 1;
+
+      if (place > size) {
+        return count;
+      }
+    }
+
+    count++;
+  }
+}
+
+function many(): int {
+  let best = 0;
+
+  for (let start = 0; start < size; start += 16) {
+    const block = letters.slice(start, start + 16);
+
+    for (let mask = 1; mask < 1 << block.length; mask++) {
+      const word: int[] = [];
+
+      for (const [index, letter] of block.entries()) {
+        if (((mask >> index) & 1) == 1) {
+          word.push(letter);
+        }
+      }
+
+      const count = repeats(word);
+
+      if (count >= 2) {
+        best = Math.max(best, count * word.length);
+      }
+    }
+  }
+
+  return best;
+}
+
+console.log(Math.max(twice(), thrice(), many()));

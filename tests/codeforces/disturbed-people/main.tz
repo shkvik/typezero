@@ -1,0 +1,25 @@
+import { readInt, readInts } from "../input.tz";
+import { at, put } from "../lists.tz";
+
+readInt();
+
+const lights = readInts();
+
+function main(): void {
+  let turned = 0;
+
+  for (let index = 1; index + 1 < lights.length; index++) {
+    if (
+      at(lights, index - 1) == 1 &&
+      at(lights, index) == 0 &&
+      at(lights, index + 1) == 1
+    ) {
+      put(lights, index + 1, 0);
+      turned++;
+    }
+  }
+
+  console.log(turned);
+}
+
+main();

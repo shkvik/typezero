@@ -1,0 +1,19 @@
+[
+  {"input": "3\n", "output": "6\n"},
+  {"input": "4\n", "output": "50\n"},
+  {"input": "100\n", "output": "878752271\n"},
+  {"input": "1337\n", "output": "520628749\n"},
+  {"input": "42013\n", "output": "906821221\n"},
+  {"input": "1000\n", "output": "756980810\n"},
+  {"input": "500\n", "output": "39656147\n"},
+  {"input": "42\n", "output": "934067958\n"},
+  {"input": "13\n", "output": "456092424\n"},
+  {"input": "69\n", "output": "242481789\n"},
+  {"input": "5000\n", "output": "37327598\n"},
+  {"input": "3000\n", "output": "596853783\n"},
+  {"input": "4500\n", "output": "299551211\n"},
+  {"input": "10000\n", "output": "128402236\n"},
+  {"input": "49999\n", "output": "699474657\n"},
+  {"input": "50000\n", "output": "116619847\n"},
+  {"input": "5\n", "output": "470\n"}
+]

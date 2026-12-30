@@ -1,0 +1,31 @@
+import { readText } from "../input.tz";
+import { add, at, zeros } from "../lists.tz";
+
+function digits(text: string): int[] {
+  const counts = zeros(10);
+
+  for (const symbol of text) {
+    const digit = parseInt(symbol).unwrapOr(0);
+
+    add(counts, digit == 9 ? 6 : digit == 5 ? 2 : digit, 1);
+  }
+
+  return counts;
+}
+
+const wanted = digits(readText());
+const pieces = digits(readText());
+
+function main(): void {
+  let instances = 200;
+
+  for (const [digit, count] of wanted.entries()) {
+    if (count > 0) {
+      instances = Math.min(instances, at(pieces, digit) / count);
+    }
+  }
+
+  console.log(instances);
+}
+
+main();

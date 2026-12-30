@@ -1,0 +1,19 @@
+import { readPair } from "../input.tz";
+import { at } from "../lists.tz";
+
+const [size, most] = readPair();
+const kMoved = [1, 0, 1, 2, 9];
+
+function main(): void {
+  let total = 0;
+  let ways = 1;
+
+  for (let count = 0; count <= most; count++) {
+    total += ways * at(kMoved, count);
+    ways = (ways * (size - count)) / (count + 1);
+  }
+
+  console.log(total);
+}
+
+main();

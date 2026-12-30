@@ -26,11 +26,17 @@ Letters of one color never change places, so they must already be in order. Reme
 of each color and give a new letter the first color that fits. If neither fits, there is no
 coloring.
 
-## Notes
+## Approach
 
-The weakest spot of tz among the ten problems: the comparison `letter >= last` compares whole
-strings. Go and Rust compare letters as numbers, but Node works with strings too, and it is faster
-than tz.
+- **Technique:** greedy split into two non-decreasing sequences.
+- **Complexity:** O(n).
+- **Data:** the last letter of each color.
+
+The steps and the data are the same in all four languages. What differs:
+
+- Go and Rust compare letters as numbers (`rune`, `char`). tz and Node compare one-letter strings:
+  their `for...of` gives strings.
+- The answer is built with `+=` in tz and Node, in a buffer in Go and Rust.
 
 ## Time
 

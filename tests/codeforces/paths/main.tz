@@ -1,0 +1,69 @@
+import { readInt } from "../input.tz";
+import { add, at, put, zeros } from "../lists.tz";
+
+const size = readInt();
+const smallest = zeros(size + 1);
+const totient = zeros(size + 1);
+const primes: int[] = [];
+const counts = zeros(size + 1);
+
+function main(): void {
+  let near = 0;
+  let linked = 0;
+
+  for (let number = 2; number <= size; number++) {
+    if (at(smallest, number) == 0) {
+      put(smallest, number, number);
+      put(totient, number, number - 1);
+      primes.push(number);
+    }
+
+    const own = at(smallest, number);
+
+    for (const prime of primes) {
+      const product = prime * number;
+
+      if (prime > own || product > size) {
+        break;
+      }
+
+      put(smallest, product, prime);
+      put(
+        totient,
+        product,
+        at(totient, number) * (prime == own ? prime : prime - 1),
+      );
+    }
+
+    near += number - 1 - at(totient, number);
+
+    if (own != number || 2 * number <= size) {
+      add(counts, own, 1);
+      linked++;
+    }
+  }
+
+  const sums = [0];
+
+  for (let number = 1; number <= size; number++) {
+    sums.push(at(sums, number - 1) + at(counts, number));
+  }
+
+  let close = 0;
+
+  for (let prime = 2; prime <= size; prime++) {
+    close += at(counts, prime) * at(sums, size / prime);
+
+    if (prime * prime <= size) {
+      close -= at(counts, prime);
+    }
+  }
+
+  close /= 2;
+
+  const pairs = (linked * (linked - 1)) / 2;
+
+  console.log(near + 2 * (close - near) + 3 * (pairs - close));
+}
+
+main();

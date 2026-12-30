@@ -1,0 +1,99 @@
+import { readInts, readPair } from "../input.tz";
+import { at, Factorials, power, put, zeros } from "../lists.tz";
+
+const kModulo = 998244353;
+const [, longest] = readPair();
+const bars = readInts();
+const total = bars.reduce((sum, bar) => sum + bar, 0);
+const pieces = longest > 0 ? total / longest + 1 : 1;
+const factorials = new Factorials(pieces + 1, kModulo);
+const width = bars.length + 1;
+const inverseTotal = power(total, kModulo - 2, kModulo);
+
+type Term = { readonly own: int; readonly less: int };
+
+function termsOf(bar: int): Term[] {
+  const terms: Term[] = [];
+
+  for (let cuts = 0; cuts == 0 || bar - cuts * longest > 0; cuts++) {
+    const weight = ((bar - cuts * longest) * inverseTotal) % kModulo;
+    const sign = cuts % 2 == 0 ? 1 : kModulo - 1;
+    const near =
+      (sign * power(weight, Math.max(0, cuts - 1), kModulo)) % kModulo;
+    const inverse = factorials.arrange(cuts, cuts);
+    const least = factorials.arrange(cuts - 1, cuts - 1);
+
+    if (cuts == 0) {
+      terms.push({ own: 1, less: 0 });
+      continue;
+    }
+
+    terms.push({
+      own:
+        (((near * weight) % kModulo) * power(inverse, kModulo - 2, kModulo)) %
+        kModulo,
+      less: (near * power(least, kModulo - 2, kModulo)) % kModulo,
+    });
+  }
+
+  return terms;
+}
+
+function main(): void {
+  let sums = zeros((pieces + 1) * width);
+  let reach = 0;
+
+  put(sums, 0, 1);
+
+  for (const bar of bars) {
+    const next = zeros((pieces + 1) * width);
+    const terms = termsOf(bar);
+
+    for (let cuts = 0; cuts <= reach; cuts++) {
+      for (let lower = 0; lower < width; lower++) {
+        const value = at(sums, cuts * width + lower) % kModulo;
+
+        if (value == 0) {
+          continue;
+        }
+
+        for (const [more, term] of terms.entries()) {
+          const cell = (cuts + more) * width + lower;
+
+          put(next, cell, (at(next, cell) + value * term.own) % kModulo);
+
+          if (lower + 1 < width) {
+            put(
+              next,
+              cell + 1,
+              (at(next, cell + 1) + value * term.less) % kModulo,
+            );
+          }
+        }
+      }
+    }
+
+    reach += terms.length - 1;
+    sums = next;
+  }
+
+  let expected = 0;
+
+  for (let cuts = 1; cuts <= reach; cuts++) {
+    const share = (((cuts * longest) % kModulo) * inverseTotal) % kModulo;
+    const inverse = power(share, kModulo - 2, kModulo);
+
+    for (let lower = 0; lower < width && lower <= cuts; lower++) {
+      const degree = cuts - lower;
+      const value = at(sums, cuts * width + lower) % kModulo;
+      const scale =
+        (factorials.of(degree) * power(inverse, degree + 1, kModulo)) % kModulo;
+
+      expected = (expected + value * scale) % kModulo;
+    }
+  }
+
+  console.log((kModulo - expected) % kModulo);
+}
+
+main();

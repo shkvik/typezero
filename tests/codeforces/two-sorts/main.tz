@@ -1,0 +1,123 @@
+import { readInt } from "../input.tz";
+import { at } from "../lists.tz";
+
+const kInner = 998244353;
+const kOuter = 1000000007;
+const kBlock = 1000000;
+const last = readInt();
+const digits = String(last).length;
+const tens = [1];
+
+for (let index = 0; index < 13; index++) {
+  tens.push(at(tens, index) * 10);
+}
+
+function slope(value: int, length: int, most: int): int {
+  let sum = -value;
+  let rest = value;
+
+  for (let index = 0; index < length && rest > 0; index++) {
+    sum += rest;
+    rest /= 10;
+  }
+
+  for (let other = length + 1; other <= most; other++) {
+    sum += value * at(tens, other - length);
+  }
+
+  return sum;
+}
+
+function near(value: int): int {
+  return ((value % kInner) + kInner) % kInner;
+}
+
+function lowerBound(list: Read<int[]>, wanted: int): int {
+  let low = 0;
+  let high = list.length;
+
+  while (low < high) {
+    const middle = (low + high) / 2;
+
+    if (at(list, middle) < wanted) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  return low;
+}
+
+function rangeSum(from: int, to: int, length: int, most: int, base: int): int {
+  if (from > to) {
+    return 0;
+  }
+
+  const direct = (low: int, high: int): int => {
+    let sum = 0;
+
+    for (let value = low; value <= high; value++) {
+      sum += near(slope(value, length, most) + base);
+    }
+
+    return sum % kOuter;
+  };
+  const first = (from + kBlock - 1) / kBlock;
+  const end = (to + 1) / kBlock;
+
+  if (first >= end) {
+    return direct(from, to);
+  }
+
+  const inner: int[] = [];
+
+  for (let value = 0; value < kBlock; value++) {
+    inner.push(near(slope(value, length, most)));
+  }
+
+  inner.sort((a, b) => a - b);
+
+  const all = inner.reduce((sum, value) => sum + value, 0) % kOuter;
+  let total = direct(from, first * kBlock - 1) + direct(end * kBlock, to);
+
+  for (let block = first; block < end; block++) {
+    const own = near(slope(block * kBlock, length, most) + base);
+    const over = kBlock - lowerBound(inner, kInner - own);
+
+    total = (total + own * kBlock + all - ((over * kInner) % kOuter)) % kOuter;
+  }
+
+  return total;
+}
+
+const ones = tens.slice(0, digits).reduce((sum, unit) => sum + unit, 0);
+
+function main(): void {
+  let total = 0;
+
+  for (let length = 1; length <= digits; length++) {
+    const from = at(tens, length - 1);
+    const to = Math.min(last, at(tens, length) - 1);
+    const base = length - ones;
+
+    if (length == digits) {
+      total += rangeSum(from, to, length, digits, base);
+    } else {
+      const middle = (last + 1) / Math.max(1, at(tens, digits - length));
+
+      total += rangeSum(from, Math.min(to, middle), length, digits, base);
+      total += rangeSum(
+        Math.max(from, middle + 1),
+        to,
+        length,
+        digits - 1,
+        base + last + 1,
+      );
+    }
+  }
+
+  console.log(((total % kOuter) + kOuter) % kOuter);
+}
+
+main();

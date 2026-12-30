@@ -1,0 +1,85 @@
+import { readInt } from "../input.tz";
+import { at, Factorials, power } from "../lists.tz";
+import { Series } from "../series.tz";
+
+const kModulo = 998244353;
+const count = readInt();
+
+function counts(): int[] {
+  let size = 1;
+
+  while (size < count + 4) {
+    size *= 2;
+  }
+
+  const factorials = new Factorials(size + 4, kModulo);
+  const inverseOf = (index: int): int => factorials.arrange(index, index);
+  const inverses = [1];
+
+  for (let index = 1; index <= size + 4; index++) {
+    const own = power(index, kModulo - 2, kModulo);
+
+    inverses.push((at(inverses, index - 1) * own) % kModulo);
+  }
+
+  const series = new Series(2 * size, kModulo);
+  const slope: int[] = [];
+  const log: int[] = [];
+  const bend: int[] = [];
+  const share: int[] = [];
+
+  for (let index = 0; index < size; index++) {
+    const sign = index % 2 == 0 ? 1 : kModulo - 1;
+    const near = (inverseOf(index) * at(inverses, index + 1)) % kModulo;
+    const next = (inverseOf(index + 1) * at(inverses, index + 2)) % kModulo;
+
+    slope.push(kModulo - at(inverses, index + 2));
+    log.push((sign * near) % kModulo);
+    bend.push(((kModulo - sign) * next) % kModulo);
+    share.push(sign);
+  }
+
+  const first = series.inverse(slope, size);
+  const under = series.inverse(bend, size);
+  const grown = series.power(log, -(count + 1), size);
+  const second = series.product(
+    series.product(grown, under, size),
+    share,
+    size,
+  );
+  const scaled: int[] = [];
+
+  for (let place = 0; place <= count; place++) {
+    const value = at(first, place + 1) - at(second, place + 1);
+    const own = place == 0 ? value - 1 : value;
+
+    scaled.push(
+      ((((own % kModulo) + kModulo) % kModulo) * factorials.of(place)) %
+        kModulo,
+    );
+  }
+
+  scaled.reverse();
+
+  const signs: int[] = [];
+
+  for (let index = 0; index <= count; index++) {
+    const value = at(inverses, index);
+
+    signs.push(index % 2 == 0 ? value : (kModulo - value) % kModulo);
+  }
+
+  const moved = series.product(scaled, signs, size);
+  const all = factorials.of(count);
+  const answers: int[] = [];
+
+  for (let place = 0; place < count; place++) {
+    const value = (at(moved, count - place) * at(inverses, place)) % kModulo;
+
+    answers.push((value * all) % kModulo);
+  }
+
+  return answers;
+}
+
+console.log(counts().join(" "));

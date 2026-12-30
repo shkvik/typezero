@@ -28,10 +28,17 @@ A state is how many people of each weight are on this bank and where the boat is
 visited breadth-first, and the ways are counted along with the rides: in how many ways the people
 for the boat can be chosen.
 
-## Notes
+## Approach
 
-A `Map` with string keys is read and written on every step, and the keys are built anew each time.
-In Node products of large numbers go through `BigInt`.
+- **Technique:** breadth-first search over the states, the ways are counted with binomial
+  coefficients.
+- **Complexity:** O(a²·b²) for `a` light and `b` heavy people.
+- **Data:** a queue, two hash maps with string keys (rides and ways), Pascal's triangle.
+
+The steps and the data are the same in all four languages. What differs:
+
+- The hash map is the standard one of each language.
+- Products up to 10¹⁸ do not fit into a `number`, so Node counts the ways with `BigInt`.
 
 ## Time
 

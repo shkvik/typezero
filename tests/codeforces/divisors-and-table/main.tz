@@ -1,0 +1,82 @@
+import { readInt, readTriple } from "../input.tz";
+import { at } from "../lists.tz";
+
+function factorsOf(values: Read<int[]>): Map<int, int> {
+  const factors = new Map<int, int>();
+  const add = (prime: int): void => {
+    factors.set(prime, (factors.get(prime) ?? 0) + 1);
+  };
+
+  for (const value of values) {
+    let left = value;
+
+    for (let prime = 2; prime * prime <= left; prime++) {
+      while (left % prime == 0) {
+        add(prime);
+        left /= prime;
+      }
+    }
+
+    if (left > 1) {
+      add(left);
+    }
+  }
+
+  return factors;
+}
+
+function solve(limit: int, first: int, second: int): string {
+  const divisors = [1];
+  const best = [1];
+  const strides: int[] = [];
+
+  for (const [prime, times] of factorsOf([first, second])) {
+    const stride = divisors.length;
+
+    strides.push(stride);
+
+    for (let index = 0; index < stride * times; index++) {
+      divisors.push(at(divisors, index) * prime);
+    }
+  }
+
+  let count = 1;
+  let xor = 1;
+
+  for (const [index, divisor] of divisors.entries()) {
+    if (index == 0) {
+      continue;
+    }
+
+    let largest = divisor <= limit ? divisor : 1;
+
+    if (divisor > limit) {
+      for (const stride of strides) {
+        const before = divisors[index - stride];
+
+        if (before != undefined && before != 0 && divisor % before == 0) {
+          largest = Math.max(largest, at(best, index - stride));
+        }
+      }
+    }
+
+    best.push(largest);
+
+    const row = largest == 0 ? 0 : divisor / largest;
+
+    if (row <= limit) {
+      count++;
+      xor ^= row;
+    }
+  }
+
+  return `${count} ${xor}`;
+}
+
+const tests = readInt();
+
+for (let test = 0; test < tests; test++) {
+  const [limit, first, second] = readTriple();
+
+  console.log(solve(limit, first, second));
+}

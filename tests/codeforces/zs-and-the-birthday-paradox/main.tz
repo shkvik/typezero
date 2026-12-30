@@ -1,0 +1,31 @@
+import { readPair } from "../input.tz";
+import { power } from "../lists.tz";
+
+const kModulo = 1000003;
+const [exponent, people] = readPair();
+
+if (exponent < 62 && people > 1 << exponent) {
+  console.log("1 1");
+} else {
+  let twos = 0;
+
+  for (let rest = (people - 1) / 2; rest > 0; rest /= 2) {
+    twos += rest;
+  }
+
+  const days = power(2, exponent, kModulo);
+  const share = power(power(2, kModulo - 2, kModulo), twos, kModulo);
+  const under = (power(days, people - 1, kModulo) * share) % kModulo;
+  let different = 0;
+
+  if (people - 1 < kModulo) {
+    different = share;
+
+    for (let index = 1; index < people; index++) {
+      different =
+        (different * ((days - index + 2 * kModulo) % kModulo)) % kModulo;
+    }
+  }
+
+  console.log(`${(under - different + kModulo) % kModulo} ${under}`);
+}

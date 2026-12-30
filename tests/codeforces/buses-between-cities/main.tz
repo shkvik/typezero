@@ -1,0 +1,22 @@
+import { readPair, readText } from "../input.tz";
+
+const [, travel] = readPair();
+const [step, back] = readPair();
+const [hours = 0, minutes = 0] = readText()
+  .split(":")
+  .map((part) => parseInt(part).unwrapOr(0));
+const start = hours * 60 + minutes;
+
+function main(): void {
+  let met = 0;
+
+  for (let time = 300; time < 1440; time += Math.max(1, step)) {
+    if (time < start + travel && time + back > start) {
+      met++;
+    }
+  }
+
+  console.log(met);
+}
+
+main();

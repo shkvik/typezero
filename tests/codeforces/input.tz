@@ -1,0 +1,31 @@
+import { readLine } from "tz:io";
+
+export function readText(): string {
+  return (readLine() ?? "").trim();
+}
+
+export function readWords(): string[] {
+  return readText()
+    .split(" ")
+    .filter((word) => word != "");
+}
+
+export function readInts(): int[] {
+  return readWords().map((word) => parseInt(word).unwrapOr(0));
+}
+
+export function readInt(): int {
+  return readInts()[0] ?? 0;
+}
+
+export function readPair(): [int, int] {
+  const numbers = readInts();
+
+  return [numbers[0] ?? 0, numbers[1] ?? 0];
+}
+
+export function readTriple(): [int, int, int] {
+  const numbers = readInts();
+
+  return [numbers[0] ?? 0, numbers[1] ?? 0, numbers[2] ?? 0];
+}

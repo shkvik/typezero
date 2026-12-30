@@ -1,0 +1,39 @@
+import { readInts, readPair } from "../input.tz";
+import { at } from "../lists.tz";
+
+type Couple = readonly [int, int];
+
+readPair();
+
+function couples(): Couple[] {
+  const numbers = readInts();
+  const list: Couple[] = [];
+
+  for (let index = 0; index + 1 < numbers.length; index += 2) {
+    list.push([at(numbers, index), at(numbers, index + 1)]);
+  }
+
+  return list;
+}
+
+function shared(one: Couple, other: Couple): int[] {
+  const same = one.filter((number) => other.includes(number));
+
+  return same.length == 1 ? same : [];
+}
+
+const first = couples();
+const second = couples();
+const seen = (own: Couple, others: Read<Couple[]>): Set<int> =>
+  new Set(others.flatMap((other) => shared(own, other)));
+const known = new Set(first.flatMap((own) => [...seen(own, second)]));
+
+if (known.size == 1) {
+  console.log([...known].join(""));
+} else {
+  const isClear =
+    first.every((own) => seen(own, second).size <= 1) &&
+    second.every((own) => seen(own, first).size <= 1);
+
+  console.log(isClear ? 0 : -1);
+}

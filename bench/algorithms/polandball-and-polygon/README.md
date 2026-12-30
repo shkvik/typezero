@@ -26,10 +26,16 @@ A new segment adds as many parts as the number of earlier segments it crosses, p
 of crossings is the sum of segment ends between two vertices, and a Fenwick tree computes it
 quickly.
 
-## Notes
+## Approach
 
-A large array of numbers with scattered access. The measured time also includes turning the answer
-into text.
+- **Technique:** a Fenwick tree with prefix sums.
+- **Complexity:** O(n log n).
+- **Data:** one array of `n + 1` counters and one array of answers.
+
+The steps and the data are the same in all four languages. What differs:
+
+- Node stores ordinary numbers, the others 64-bit integers.
+- tz makes the program check that the array length is not negative, hence one more `if`.
 
 ## Time
 

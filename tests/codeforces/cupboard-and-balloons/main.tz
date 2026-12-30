@@ -1,0 +1,11 @@
+import { readPair } from "../input.tz";
+
+const [radius, height] = readPair();
+
+if (radius > 0) {
+  const rows = height / radius;
+  const rest = height % radius;
+  const hasThree = 4 * rest * rest >= 3 * radius * radius;
+
+  console.log(2 * rows + (hasThree ? 3 : 2 * rest >= radius ? 2 : 1));
+}

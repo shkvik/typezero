@@ -1,0 +1,32 @@
+import { readInt } from "../input.tz";
+
+const squares = readInt();
+const pairs: string[] = [];
+const mirrored: string[] = [];
+
+for (let rows = 1; ; rows++) {
+  const own = (rows * (rows + 1) * (2 * rows + 1)) / 6;
+
+  if (own > squares) {
+    break;
+  }
+
+  const step = (rows * (rows + 1)) / 2;
+
+  if (step > 0 && (squares - own) % step == 0) {
+    const columns = rows + (squares - own) / step;
+
+    pairs.push(`${rows} ${columns}`);
+
+    if (rows != columns) {
+      mirrored.push(`${columns} ${rows}`);
+    }
+  }
+}
+
+mirrored.reverse();
+console.log(pairs.length + mirrored.length);
+
+for (const pair of [...pairs, ...mirrored]) {
+  console.log(pair);
+}

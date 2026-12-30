@@ -11,9 +11,10 @@ impl Solution {
 
             for operation in &operations {
                 let first = &operation[0][..1];
+                let known = next.get(first).copied().unwrap_or(0);
                 let added = ways.get(operation[1].as_str()).copied().unwrap_or(0);
 
-                *next.entry(first).or_insert(0) += added;
+                next.insert(first, known + added);
             }
 
             ways = next;

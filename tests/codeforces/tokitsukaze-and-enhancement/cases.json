@@ -1,0 +1,23 @@
+[
+  {"input": "33\n", "output": "0 A\n"},
+  {"input": "98\n", "output": "1 B\n"},
+  {"input": "100\n", "output": "1 A\n"},
+  {"input": "30\n", "output": "1 B\n"},
+  {"input": "43\n", "output": "2 A\n"},
+  {"input": "85\n", "output": "0 A\n"},
+  {"input": "91\n", "output": "2 A\n"},
+  {"input": "50\n", "output": "1 B\n"},
+  {"input": "67\n", "output": "2 A\n"},
+  {"input": "95\n", "output": "2 A\n"},
+  {"input": "32\n", "output": "1 A\n"},
+  {"input": "60\n", "output": "1 A\n"},
+  {"input": "88\n", "output": "1 A\n"},
+  {"input": "36\n", "output": "1 A\n"},
+  {"input": "83\n", "output": "2 A\n"},
+  {"input": "42\n", "output": "1 B\n"},
+  {"input": "59\n", "output": "2 A\n"},
+  {"input": "76\n", "output": "1 A\n"},
+  {"input": "93\n", "output": "0 A\n"},
+  {"input": "52\n", "output": "1 A\n"},
+  {"input": "99\n", "output": "2 A\n"}
+]

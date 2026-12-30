@@ -1,0 +1,18 @@
+import { readPair } from "../input.tz";
+import { Factorials } from "../lists.tz";
+
+const kModulo = 998244353;
+const [limit, count] = readPair();
+const factorials = new Factorials(limit, kModulo);
+
+function main(): void {
+  let answer = 0;
+
+  for (let least = 1; least <= limit; least++) {
+    answer += factorials.choose(limit / least - 1, count - 1);
+  }
+
+  console.log(answer % kModulo);
+}
+
+main();

@@ -1,0 +1,3 @@
+import { readInt } from "../input.tz";
+
+console.log("1001010111001010".at(readInt() - 1) ?? "0");

@@ -1,0 +1,106 @@
+import { readPair, readTriple } from "../input.tz";
+import { at, put, zeros } from "../lists.tz";
+
+const [height, width] = readPair();
+const [shortest, longest, modulo] = readTriple();
+
+function root(value: int): int {
+  if (value <= 0) {
+    return 0;
+  }
+
+  let result = Math.trunc(Math.sqrt(value.toDouble())).toInt();
+
+  while (result * result > value) {
+    result--;
+  }
+
+  while ((result + 1) * (result + 1) <= value) {
+    result++;
+  }
+
+  return result;
+}
+
+function factorsOf(size: int): int[] {
+  const smallest = zeros(size + 1);
+
+  for (let factor = 2; factor <= size; factor++) {
+    if (at(smallest, factor) == 0) {
+      for (let multiple = factor; multiple <= size; multiple += factor) {
+        if (at(smallest, multiple) == 0) {
+          put(smallest, multiple, factor);
+        }
+      }
+    }
+  }
+
+  return smallest;
+}
+
+function divisors(value: int, smallest: Read<int[]>): int[] {
+  let signed = [1];
+
+  for (let rest = value; rest > 1;) {
+    const factor = at(smallest, rest);
+
+    if (factor < 2) {
+      break;
+    }
+
+    signed = signed.concat(signed.map((divisor) => -divisor * factor));
+
+    while (rest % factor == 0) {
+      rest /= factor;
+    }
+  }
+
+  return signed;
+}
+
+function pairs(): int {
+  if (modulo <= 0) {
+    return 0;
+  }
+
+  let total = 0;
+
+  if (shortest <= 1 && longest >= 1) {
+    total = ((height + 1) * width + (width + 1) * height) % modulo;
+  }
+
+  const smallest = factorsOf(height);
+
+  for (let step = 1; step <= Math.min(height, longest); step++) {
+    const most = Math.min(width, root(longest * longest - step * step));
+    const least = root(shortest * shortest - step * step - 1) + 1;
+    const from = shortest <= step ? 1 : least;
+    let sum = 0;
+
+    for (const signed of divisors(step, smallest)) {
+      const divisor = Math.abs(signed);
+
+      if (divisor == 0) {
+        continue;
+      }
+
+      const low = (from + divisor - 1) / divisor;
+      const high = most / divisor;
+
+      if (low > high) {
+        continue;
+      }
+
+      const count = high - low + 1;
+      const part = count * (width + 1) - (divisor * (low + high) * count) / 2;
+
+      sum += signed > 0 ? part : -part;
+    }
+
+    total = (total + 2 * ((sum % modulo) * (height + 1 - step))) % modulo;
+  }
+
+  return total % modulo;
+}
+
+console.log(pairs());

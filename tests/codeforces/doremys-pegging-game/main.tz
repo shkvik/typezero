@@ -1,0 +1,30 @@
+import { readPair } from "../input.tz";
+import { Factorials } from "../lists.tz";
+
+const [pegs, modulo] = readPair();
+
+function games(): int {
+  if (modulo <= 0) {
+    return 0;
+  }
+
+  const factorials = new Factorials(pegs, modulo);
+  const half = pegs / 2;
+  let total = 0;
+
+  for (let run = half; run <= 2 * half - 1; run++) {
+    const free = Math.max(0, pegs - run - 2);
+
+    for (let removed = 0; removed <= free; removed++) {
+      const others = factorials.choose(free, removed);
+      const orders = factorials.of(run - 1 + removed);
+
+      total =
+        (total + ((others * orders) % modulo) * (2 * half - run)) % modulo;
+    }
+  }
+
+  return (total * pegs) % modulo;
+}
+
+console.log(games());

@@ -1,0 +1,23 @@
+import { readText } from "../input.tz";
+
+const [number, exponent] = readText().split("e");
+const [whole, fraction] = (number ?? "").split(".");
+const shift = parseInt(exponent ?? "").unwrapOr(0);
+const digits = (fraction ?? "").padEnd(Math.max(0, shift), "0");
+
+function main(): void {
+  let left = `${whole ?? ""}${digits.slice(0, shift)}`;
+  let right = digits.slice(shift);
+
+  while (left.length > 1 && left.startsWith("0")) {
+    left = left.slice(1);
+  }
+
+  while (right.endsWith("0")) {
+    right = right.slice(0, -1);
+  }
+
+  console.log(right == "" ? left : `${left}.${right}`);
+}
+
+main();

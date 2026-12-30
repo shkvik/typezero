@@ -1,0 +1,120 @@
+export function zeros(size: int): int[] {
+  return filled(size, 0);
+}
+
+export function filled(size: int, value: int): int[] {
+  if (size <= 0) {
+    return [];
+  }
+
+  return new Array<int>(size).fill(value);
+}
+
+export function at(list: Read<int[]>, index: int): int {
+  return list[index] ?? 0;
+}
+
+export function put(list: int[], index: int, value: int): void {
+  if (index >= 0 && index < list.length) {
+    list[index] = value;
+  }
+}
+
+export function add(list: int[], index: int, value: int): void {
+  if (index >= 0 && index < list.length) {
+    list[index] += value;
+  }
+}
+
+export class Table {
+  private readonly cells: int[];
+
+  constructor(
+    readonly rows: int,
+    readonly columns: int,
+    value: int,
+  ) {
+    this.cells = filled(rows * columns, value);
+  }
+
+  public get(row: int, column: int): int {
+    return this.cells[row * this.columns + column] ?? 0;
+  }
+
+  public set(row: int, column: int, value: int): void {
+    put(this.cells, row * this.columns + column, value);
+  }
+
+  public add(row: int, column: int, value: int): void {
+    add(this.cells, row * this.columns + column, value);
+  }
+}
+
+export function power(base: int, exponent: int, modulo: int): int {
+  if (modulo <= 0) {
+    return 0;
+  }
+
+  let result = 1 % modulo;
+  let square = base % modulo;
+
+  for (let left = exponent; left > 0; left /= 2) {
+    if (left % 2 == 1) {
+      result = (result * square) % modulo;
+    }
+
+    square = (square * square) % modulo;
+  }
+
+  return result;
+}
+
+export class Factorials {
+  private readonly direct: int[];
+  private readonly inverse: int[];
+
+  constructor(
+    size: int,
+    private readonly modulo: int,
+  ) {
+    this.direct = [1];
+    this.inverse = [];
+
+    if (modulo <= 0) {
+      return;
+    }
+
+    for (let index = 1; index <= size; index++) {
+      this.direct.push((at(this.direct, index - 1) * index) % modulo);
+    }
+
+    let last = power(at(this.direct, size), modulo - 2, modulo);
+
+    for (let index = size; index >= 0; index--) {
+      this.inverse.push(last);
+      last = (last * index) % modulo;
+    }
+
+    this.inverse.reverse();
+  }
+
+  public of(size: int): int {
+    return at(this.direct, size);
+  }
+
+  public arrange(all: int, taken: int): int {
+    if (taken < 0 || taken > all || this.modulo <= 0) {
+      return 0;
+    }
+
+    return (at(this.direct, all) * at(this.inverse, all - taken)) % this.modulo;
+  }
+
+  public choose(all: int, taken: int): int {
+    if (this.modulo <= 0) {
+      return 0;
+    }
+
+    return (this.arrange(all, taken) * at(this.inverse, taken)) % this.modulo;
+  }
+}

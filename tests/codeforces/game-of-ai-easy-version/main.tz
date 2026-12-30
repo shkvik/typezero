@@ -1,0 +1,50 @@
+import { readPair } from "../input.tz";
+import { at, Factorials, power } from "../lists.tz";
+
+const [size, modulo] = readPair();
+
+function pairs(): int {
+  if (modulo <= 0) {
+    return 0;
+  }
+
+  const factorials = new Factorials(size, modulo);
+  const all = factorials.of(size);
+  const inverses = [1];
+  let total = 0;
+
+  for (let index = 1; index <= size; index++) {
+    const inverse = power(index, modulo - 2, modulo);
+
+    inverses.push((at(inverses, index - 1) * inverse) % modulo);
+  }
+
+  const longPowers = [1];
+
+  for (let index = 1; index <= size; index++) {
+    longPowers.push((at(longPowers, index - 1) * (size - 1)) % modulo);
+  }
+
+  for (let paths = 1; paths < size; paths++) {
+    let alone = 1;
+
+    for (let single = 0; single < paths; single++) {
+      const long = paths - single;
+      const rest = size - single;
+
+      if (rest >= 2 * long) {
+        const orders = (at(inverses, single) * at(inverses, long)) % modulo;
+        const cuts = factorials.choose(rest - long - 1, long - 1);
+        const goals = (alone * at(longPowers, long)) % modulo;
+
+        total = (total + ((orders * cuts) % modulo) * goals) % modulo;
+      }
+
+      alone = (alone * (size - paths)) % modulo;
+    }
+  }
+
+  return (total * all) % modulo;
+}
+
+console.log(pairs());

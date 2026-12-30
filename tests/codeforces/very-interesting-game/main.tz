@@ -1,0 +1,21 @@
+import { readTriple } from "../input.tz";
+
+const [first, second, modulo] = readTriple();
+
+function winner(): string {
+  if (modulo <= 0) {
+    return "2";
+  }
+
+  for (let start = 1; start <= Math.min(first, modulo); start++) {
+    const rest = (start * 1000000000) % modulo;
+
+    if ((modulo - rest) % modulo > second) {
+      return `1 ${String(start).padStart(9, "0")}`;
+    }
+  }
+
+  return "2";
+}
+
+console.log(winner());

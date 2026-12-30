@@ -1,0 +1,46 @@
+import { readText } from "../input.tz";
+
+type Answer = "need tree" | "automaton" | "array" | "both";
+
+function counts(word: string): Map<string, int> {
+  const letters = new Map<string, int>();
+
+  for (const letter of word) {
+    letters.set(letter, (letters.get(letter) ?? 0) + 1);
+  }
+
+  return letters;
+}
+
+function isPart(word: string, part: string): boolean {
+  let place = 0;
+
+  for (const letter of word) {
+    if (letter == part[place]) {
+      place++;
+    }
+  }
+
+  return place == part.length;
+}
+
+function solve(from: string, to: string): Answer {
+  const have = counts(from);
+  const isEnough = [...counts(to)].every(
+    ([letter, count]) => (have.get(letter) ?? 0) >= count,
+  );
+
+  if (!isEnough) {
+    return "need tree";
+  }
+  if (from.length == to.length) {
+    return "array";
+  }
+
+  return isPart(from, to) ? "automaton" : "both";
+}
+
+const from = readText();
+const to = readText();
+
+console.log(solve(from, to));

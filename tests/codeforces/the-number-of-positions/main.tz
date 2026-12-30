@@ -1,0 +1,5 @@
+import { readTriple } from "../input.tz";
+
+const [people, ahead, behind] = readTriple();
+
+console.log(people - Math.max(ahead + 1, people - behind) + 1);

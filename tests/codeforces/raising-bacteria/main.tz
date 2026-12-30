@@ -1,0 +1,3 @@
+import { readInt } from "../input.tz";
+
+console.log([...readInt().toString(2)].filter((bit) => bit == "1").length);

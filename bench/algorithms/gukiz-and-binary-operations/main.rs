@@ -2,17 +2,28 @@ pub struct Solution;
 
 impl Solution {
     pub fn count_arrays(length: i64, wanted: i64, bits: i64, modulo: i64) -> i64 {
-        let multiply = |first: [i64; 4], second: [i64; 4]| {
-            [
-                (first[0] * second[0] + first[1] * second[2]) % modulo,
-                (first[0] * second[1] + first[1] * second[3]) % modulo,
-                (first[2] * second[0] + first[3] * second[2]) % modulo,
-                (first[2] * second[1] + first[3] * second[3]) % modulo,
-            ]
+        #[derive(Clone, Copy)]
+        struct Matrix {
+            a: i64,
+            b: i64,
+            c: i64,
+            d: i64,
+        }
+
+        let multiply = |first: Matrix, second: Matrix| Matrix {
+            a: (first.a * second.a + first.b * second.c) % modulo,
+            b: (first.a * second.b + first.b * second.d) % modulo,
+            c: (first.c * second.a + first.d * second.c) % modulo,
+            d: (first.c * second.b + first.d * second.d) % modulo,
         };
 
-        let power = |base: [i64; 4]| {
-            let mut result = [1, 0, 0, 1];
+        let power = |base: Matrix| {
+            let mut result = Matrix {
+                a: 1,
+                b: 0,
+                c: 0,
+                d: 1,
+            };
             let mut square = base;
             let mut left = length;
 
@@ -28,10 +39,20 @@ impl Solution {
             result
         };
 
-        let pairs = power([1, 1, 1, 0]);
-        let doubled = power([2, 0, 0, 1]);
-        let zeros = (pairs[0] + pairs[1]) % modulo;
-        let ones = (doubled[0] - zeros + modulo) % modulo;
+        let pairs = power(Matrix {
+            a: 1,
+            b: 1,
+            c: 1,
+            d: 0,
+        });
+        let doubled = power(Matrix {
+            a: 2,
+            b: 0,
+            c: 0,
+            d: 1,
+        });
+        let zeros = (pairs.a + pairs.b) % modulo;
+        let ones = (doubled.a - zeros + modulo) % modulo;
         let mut left = wanted;
         let mut result = 1 % modulo;
 

@@ -1,0 +1,106 @@
+import { readTriple } from "../input.tz";
+import { at, Factorials, power, put, zeros } from "../lists.tz";
+
+const [length, letters, modulo] = readTriple();
+
+function losing(): int {
+  if (modulo <= 0) {
+    return 0;
+  }
+
+  const factorials = new Factorials(length, modulo);
+  const bits: int[] = [];
+
+  for (let bit = 1; bit <= length; bit *= 2) {
+    if ((length & bit) != 0) {
+      bits.push(bit);
+    }
+  }
+
+  const count = bits.length;
+  const width = count + 1;
+  const all = 1 << count;
+  const cells = zeros(all * width);
+  const values = zeros(all);
+  const sizes = zeros(all);
+  const inverses = [0];
+
+  for (let index = 1; index <= count; index++) {
+    inverses.push(power(index, modulo - 2, modulo));
+  }
+
+  for (let mask = 0; mask < all; mask++) {
+    if (mask > 0) {
+      let last = 0;
+
+      while (((mask >> last) & 1) == 0) {
+        last++;
+      }
+
+      const before = mask & (mask - 1);
+
+      put(values, mask, at(values, before) + at(bits, last));
+      put(sizes, mask, at(sizes, before) + 1);
+    }
+
+    const value = at(values, mask);
+    const share = factorials.arrange(value, value);
+
+    put(
+      cells,
+      mask * width + at(sizes, mask),
+      power(share, modulo - 2, modulo),
+    );
+  }
+
+  for (let bit = 0; bit < count; bit++) {
+    for (let mask = 0; mask < all; mask++) {
+      if (((mask >> bit) & 1) == 0) {
+        continue;
+      }
+
+      const from = (mask ^ (1 << bit)) * width;
+      const to = mask * width;
+
+      for (let rank = 0; rank <= count; rank++) {
+        put(
+          cells,
+          to + rank,
+          (at(cells, to + rank) + at(cells, from + rank)) % modulo,
+        );
+      }
+    }
+  }
+
+  let total = 0;
+
+  for (let mask = 0; mask < all; mask++) {
+    const own = [1];
+
+    for (let rank = 1; rank <= count; rank++) {
+      let sum = 0;
+
+      for (let part = 1; part <= rank; part++) {
+        const factor = letters * part - (rank - part);
+        const near =
+          (at(cells, mask * width + part) * at(own, rank - part)) % modulo;
+
+        sum = (sum + factor * near) % modulo;
+      }
+
+      own.push((((sum + modulo) % modulo) * at(inverses, rank)) % modulo);
+    }
+
+    const isEven = (count - at(sizes, mask)) % 2 == 0;
+
+    total += isEven ? at(own, count) : modulo - at(own, count);
+  }
+
+  return ((total % modulo) * factorials.of(length)) % modulo;
+}
+
+const all = power(letters, length, modulo);
+
+if (modulo > 0) {
+  console.log(length % 2 == 1 ? all : (all - losing() + modulo) % modulo);
+}

@@ -1,0 +1,22 @@
+[
+  {"input": "1\n", "output": "Ehab"},
+  {"input": "2\n", "output": "Mahmoud"},
+  {"input": "10000\n", "output": "Mahmoud"},
+  {"input": "33333\n", "output": "Ehab"},
+  {"input": "5\n", "output": "Ehab"},
+  {"input": "1000000000\n", "output": "Mahmoud"},
+  {"input": "999999999\n", "output": "Ehab"},
+  {"input": "123123123\n", "output": "Ehab"},
+  {"input": "22222221\n", "output": "Ehab"},
+  {"input": "22222220\n", "output": "Mahmoud"},
+  {"input": "3\n", "output": "Ehab"},
+  {"input": "4\n", "output": "Mahmoud"},
+  {"input": "6\n", "output": "Mahmoud"},
+  {"input": "7\n", "output": "Ehab"},
+  {"input": "8\n", "output": "Mahmoud"},
+  {"input": "9\n", "output": "Ehab"},
+  {"input": "10\n", "output": "Mahmoud"},
+  {"input": "536870912\n", "output": "Mahmoud"},
+  {"input": "536870913\n", "output": "Ehab"},
+  {"input": "536870911\n", "output": "Ehab"}
+]

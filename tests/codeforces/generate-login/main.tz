@@ -1,0 +1,10 @@
+import { readWords } from "../input.tz";
+
+const [first = "", second = ""] = readWords();
+const logins: string[] = [];
+
+for (let size = 1; size <= first.length; size++) {
+  logins.push(`${first.slice(0, size)}${second.slice(0, 1)}`);
+}
+
+console.log(logins.sort()[0] ?? "");

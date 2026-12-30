@@ -1,0 +1,22 @@
+[
+  {"input": "7\nj......\n", "output": "jolteon\n"},
+  {"input": "7\n...feon\n", "output": "leafeon\n"},
+  {"input": "7\n.l.r.o.\n", "output": "flareon\n"},
+  {"input": "6\n.s..o.\n", "output": "espeon\n"},
+  {"input": "7\n.mb....\n", "output": "umbreon\n"},
+  {"input": "7\nglaceon\n", "output": "glaceon\n"},
+  {"input": "7\n.y.....\n", "output": "sylveon\n"},
+  {"input": "8\n.a.o.e.n\n", "output": "vaporeon\n"},
+  {"input": "6\n......\n", "output": "espeon\n"},
+  {"input": "8\n........\n", "output": "vaporeon\n"},
+  {"input": "6\n..p...\n", "output": "espeon\n"},
+  {"input": "7\n.laceon\n", "output": "glaceon\n"},
+  {"input": "8\n..p.....\n", "output": "vaporeon\n"},
+  {"input": "7\n..lveon\n", "output": "sylveon\n"},
+  {"input": "7\n.l.ceon\n", "output": "glaceon\n"},
+  {"input": "7\n.l.c...\n", "output": "glaceon\n"},
+  {"input": "7\n..b....\n", "output": "umbreon\n"},
+  {"input": "7\n..areon\n", "output": "flareon\n"},
+  {"input": "7\n..ar...\n", "output": "flareon\n"},
+  {"input": "7\n..lv...\n", "output": "sylveon\n"}
+]

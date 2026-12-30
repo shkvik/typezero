@@ -1,0 +1,39 @@
+import { readInt, readInts } from "../input.tz";
+import { at, Factorials, filled, put } from "../lists.tz";
+
+const kModulo = 1000000007;
+const most = readInt();
+const needed = readInts();
+const factorials = new Factorials(most, kModulo);
+
+function main(): void {
+  let ways = filled(most + 1, 0);
+
+  put(ways, 0, 1);
+
+  for (let digit = 9; digit >= 0; digit--) {
+    const next = filled(most + 1, 0);
+
+    for (let length = 0; length <= most; length++) {
+      let sum = 0;
+
+      for (let count = at(needed, digit); count <= length; count++) {
+        const places = digit == 0 ? length - 1 : length;
+
+        if (places >= 0) {
+          const chosen = factorials.choose(places, count);
+
+          sum = (sum + at(ways, length - count) * chosen) % kModulo;
+        }
+      }
+
+      put(next, length, sum);
+    }
+
+    ways = next;
+  }
+
+  console.log(ways.slice(1).reduce((sum, count) => (sum + count) % kModulo, 0));
+}
+
+main();

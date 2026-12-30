@@ -1,0 +1,21 @@
+import { readPair } from "../input.tz";
+
+function pairs(sum: int, xor: int): int {
+  const both = sum - xor;
+
+  if (both < 0 || both % 2 == 1 || ((both / 2) & xor) != 0) {
+    return 0;
+  }
+
+  let count = 1;
+
+  for (let left = xor; left > 0; left >>= 1) {
+    count <<= left & 1;
+  }
+
+  return both == 0 ? count - 2 : count;
+}
+
+const [sum, xor] = readPair();
+
+console.log(pairs(sum, xor));

@@ -1,0 +1,66 @@
+import { readWords } from "../input.tz";
+
+type Key = { readonly sign: int; readonly size: double };
+
+const [x = 1, y = 1, z = 1] = readWords().map((word) =>
+  parseInt(word.replaceAll(".", "")).unwrapOr(1),
+);
+
+function log(tenths: int): double {
+  return Math.log(Math.max(1, tenths).toDouble() / 10.0);
+}
+
+function keyOf(base: int, size: double): Key {
+  if (base == 10) {
+    return { sign: 0, size: 0.0 };
+  }
+
+  const own = Math.max(0.000001, Math.abs(log(base)));
+
+  return base > 10
+    ? { sign: 1, size: size + Math.log(own) }
+    : { sign: -1, size: -size - Math.log(own) };
+}
+
+function tower(base: int, middle: int, top: int): Key {
+  return keyOf(base, (top.toDouble() / 10.0) * log(middle));
+}
+
+function product(base: int, one: int, other: int): Key {
+  return keyOf(base, log(one) + log(other));
+}
+
+const keys = [
+  tower(x, y, z),
+  tower(x, z, y),
+  product(x, y, z),
+  product(x, z, y),
+  tower(y, x, z),
+  tower(y, z, x),
+  product(y, x, z),
+  product(y, z, x),
+  tower(z, x, y),
+  tower(z, y, x),
+  product(z, x, y),
+  product(z, y, x),
+];
+const names = [
+  "x^y^z",
+  "x^z^y",
+  "(x^y)^z",
+  "(x^z)^y",
+  "y^x^z",
+  "y^z^x",
+  "(y^x)^z",
+  "(y^z)^x",
+  "z^x^y",
+  "z^y^x",
+  "(z^x)^y",
+  "(z^y)^x",
+];
+const isLess = (one: Key, other: Key): boolean =>
+  one.sign < other.sign ||
+  (one.sign == other.sign && one.size + 0.00000000001 < other.size);
+const best = keys.findIndex((key) => !keys.some((other) => isLess(key, other)));
+
+console.log(names[best] ?? "");

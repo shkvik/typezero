@@ -1,0 +1,57 @@
+import { readInts, readPair } from "../input.tz";
+import { at, filled, put } from "../lists.tz";
+
+const kFar = 1000;
+const [rows, columns] = readPair();
+const shoes: int[] = [];
+
+for (let row = 0; row < rows; row++) {
+  shoes.push(...readInts());
+}
+
+const masks = 1 << columns;
+
+function main(): void {
+  let costs = filled(masks, kFar);
+
+  put(costs, 0, 0);
+
+  for (const [cell, shoe] of shoes.entries()) {
+    const column = cell % Math.max(1, columns);
+    const bit = 1 << column;
+    const next = filled(masks, kFar);
+
+    for (const [mask, cost] of costs.entries()) {
+      if (cost == kFar) {
+        continue;
+      }
+
+      if ((mask & bit) != 0) {
+        const goal = mask ^ bit;
+
+        put(next, goal, Math.min(at(next, goal), cost));
+        continue;
+      }
+
+      if (cell + columns < shoes.length) {
+        const own = cost + (at(shoes, cell + columns) == shoe ? 0 : 1);
+        const goal = mask | bit;
+
+        put(next, goal, Math.min(at(next, goal), own));
+      }
+
+      if (column + 1 < columns && (mask & (2 * bit)) == 0) {
+        const own = cost + (at(shoes, cell + 1) == shoe ? 0 : 1);
+        const goal = mask | (2 * bit);
+
+        put(next, goal, Math.min(at(next, goal), own));
+      }
+    }
+
+    costs = next;
+  }
+
+  console.log(costs[0]);
+}
+
+main();

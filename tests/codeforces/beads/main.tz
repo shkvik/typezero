@@ -1,0 +1,79 @@
+import { readPair } from "../input.tz";
+import { at, filled, put } from "../lists.tz";
+
+const [size, index] = readPair();
+const beads = filled(size, -1);
+
+function count(place: int, isLess: boolean, isLessTurned: boolean): int {
+  const other = size - 1 - place;
+
+  if (place > other) {
+    return 1;
+  }
+
+  let total = 0;
+
+  for (let left = 0; left < 2; left++) {
+    for (let right = 0; right < 2; right++) {
+      const isFine =
+        (at(beads, place) == -1 || at(beads, place) == left) &&
+        (at(beads, other) == -1 || at(beads, other) == right) &&
+        (place < other || left == right) &&
+        (isLess || left <= right) &&
+        (isLessTurned || left <= 1 - right);
+
+      if (isFine) {
+        total += counted(
+          place + 1,
+          isLess || left < right,
+          isLessTurned || left < 1 - right,
+        );
+      }
+    }
+  }
+
+  return total;
+}
+
+const known = filled(4 * (size + 2), -1);
+
+function counted(place: int, isLess: boolean, isLessTurned: boolean): int {
+  const cell = place * 4 + (isLess ? 2 : 0) + (isLessTurned ? 1 : 0);
+
+  if (at(known, cell) < 0) {
+    put(known, cell, count(place, isLess, isLessTurned));
+  }
+
+  return at(known, cell);
+}
+
+function strings(): int {
+  known.fill(-1);
+
+  return counted(0, false, false);
+}
+
+function main(): void {
+  let rank = index + 1;
+
+  put(beads, 0, 0);
+
+  if (strings() < rank) {
+    console.log(-1);
+  } else {
+    for (let place = 1; place < size; place++) {
+      put(beads, place, 0);
+
+      const own = strings();
+
+      if (own < rank) {
+        rank -= own;
+        put(beads, place, 1);
+      }
+    }
+
+    console.log(beads.join(""));
+  }
+}
+
+main();

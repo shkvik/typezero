@@ -1,0 +1,5 @@
+import { readInt } from "../input.tz";
+
+const weight = readInt();
+
+console.log(weight % 2 == 0 && weight > 2 ? "YES" : "NO");

@@ -23,11 +23,16 @@ Output:
 
 Go over the letters and collect the answer in a new string.
 
-## Notes
+## Approach
 
-What matters here is `toLowerCase`, going over a string by letters, `includes` and building a string
-with `+=`. Go and Rust collect the answer in a buffer (`strings.Builder`, `String::push`), as is
-usual in those languages.
+- **Technique:** a single pass over the letters.
+- **Complexity:** O(n).
+- **Data:** the vowels are a string searched with `includes` / `contains`.
+
+The steps and the data are the same in all four languages. What differs:
+
+- The answer is built with `+=` in tz and Node, in a buffer in Go (`strings.Builder`) and Rust
+  (`String::push`).
 
 ## Time
 

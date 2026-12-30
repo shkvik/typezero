@@ -1,0 +1,37 @@
+import { readPair } from "../input.tz";
+import { at, power } from "../lists.tz";
+import { Series } from "../series.tz";
+
+const kModulo = 998244353;
+const [length, limit] = readPair();
+
+function main(): void {
+  let size = 1;
+
+  while (size <= length + 1) {
+    size *= 2;
+  }
+
+  const series = new Series(2 * size, kModulo);
+  const under = [1, (kModulo - (((limit + 1) / 2) % kModulo)) % kModulo];
+  const over: int[] = [];
+
+  for (let degree = 0; degree + 2 <= length; degree++) {
+    const all = (limit + degree) / 2;
+    const top = ((all + 1) % kModulo) * (((all - degree) % kModulo) + kModulo);
+    const bottom = power((degree + 1) * (degree + 2), kModulo - 2, kModulo);
+    const ratio = ((top % kModulo) * bottom) % kModulo;
+
+    under.push(((kModulo - at(under, degree)) * ratio) % kModulo);
+  }
+
+  for (const [degree, value] of under.entries()) {
+    over.push(((kModulo - value) * degree) % kModulo);
+  }
+
+  const traces = series.product(over, series.inverse(under, size), size);
+
+  console.log(at(traces, length));
+}
+
+main();

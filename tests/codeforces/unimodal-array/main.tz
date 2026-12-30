@@ -1,0 +1,14 @@
+import { readInt, readInts } from "../input.tz";
+import { at } from "../lists.tz";
+
+readInt();
+
+const numbers = readInts();
+const signs = numbers
+  .slice(1)
+  .map((number, index) => Math.sign(number - at(numbers, index)));
+const isUnimodal = signs.every(
+  (sign, index) => index == 0 || sign <= at(signs, index - 1),
+);
+
+console.log(isUnimodal ? "YES" : "NO");

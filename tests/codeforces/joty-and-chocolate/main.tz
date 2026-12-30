@@ -1,0 +1,18 @@
+import { readInts } from "../input.tz";
+import { at } from "../lists.tz";
+
+const input = readInts();
+const count = at(input, 0);
+const red = Math.max(1, at(input, 1));
+const blue = Math.max(1, at(input, 2));
+
+function divisor(a: int, b: int): int {
+  return b == 0 ? a : divisor(b, a % b);
+}
+
+const both = (red / Math.max(1, divisor(red, blue))) * blue;
+const redPrice = at(input, 3);
+const bluePrice = at(input, 4);
+const lost = (count / Math.max(1, both)) * Math.min(redPrice, bluePrice);
+
+console.log((count / red) * redPrice + (count / blue) * bluePrice - lost);

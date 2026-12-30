@@ -1,0 +1,141 @@
+import { readLine } from "tz:io";
+
+const kModulo = 1000000007;
+
+type State = {
+  readonly light: int;
+  readonly heavy: int;
+  readonly isHere: boolean;
+};
+
+class Choices {
+  private readonly rows: int[][];
+
+  constructor(size: int) {
+    this.rows = [];
+
+    for (let row = 0; row <= size; row++) {
+      const line: int[] = [];
+
+      for (let column = 0; column <= row; column++) {
+        const above = this.of(row - 1, column);
+        const before = this.of(row - 1, column - 1);
+
+        if (column == 0) {
+          line.push(1);
+        } else {
+          line.push((above + before) % kModulo);
+        }
+      }
+
+      this.rows.push(line);
+    }
+  }
+
+  public of(all: int, taken: int): int {
+    return this.rows[all]?.[taken] ?? 0;
+  }
+}
+
+class River {
+  private readonly light: int;
+  private readonly heavy: int;
+  private readonly limit: int;
+  private readonly choices: Choices;
+  private readonly rides: Map<string, int>;
+  private readonly ways: Map<string, int>;
+
+  constructor(light: int, heavy: int, limit: int) {
+    this.light = light;
+    this.heavy = heavy;
+    this.limit = limit;
+    this.choices = new Choices(50);
+    this.rides = new Map<string, int>();
+    this.ways = new Map<string, int>();
+  }
+
+  public solve(): void {
+    const start: State = {
+      light: this.light,
+      heavy: this.heavy,
+      isHere: true,
+    };
+    const queue: State[] = [start];
+    const startKey = this.keyOf(start);
+
+    this.rides.set(startKey, 0);
+    this.ways.set(startKey, 1);
+
+    for (let at = 0; at < queue.length; at++) {
+      const state = queue[at];
+      if (state == undefined) {
+        break;
+      }
+
+      for (const next of this.reached(state)) {
+        queue.push(next);
+      }
+    }
+
+    const last = this.keyOf({ light: 0, heavy: 0, isHere: false });
+
+    console.log(this.rides.get(last) ?? -1);
+    console.log(this.ways.get(last) ?? 0);
+  }
+
+  private reached(state: State): State[] {
+    const found: State[] = [];
+    const key = this.keyOf(state);
+    const rides = this.rides.get(key) ?? 0;
+    const ways = this.ways.get(key) ?? 0;
+    const lightThere = this.light - state.light;
+    const heavyThere = this.heavy - state.heavy;
+    const lightMost = state.isHere ? state.light : lightThere;
+    const heavyMost = state.isHere ? state.heavy : heavyThere;
+    const sign = state.isHere ? -1 : 1;
+
+    for (let light = 0; light <= lightMost; light++) {
+      for (let heavy = 0; heavy <= heavyMost; heavy++) {
+        const weight = light * 50 + heavy * 100;
+        if (weight == 0 || weight > this.limit) {
+          continue;
+        }
+
+        const next: State = {
+          light: state.light + sign * light,
+          heavy: state.heavy + sign * heavy,
+          isHere: !state.isHere,
+        };
+        const nextKey = this.keyOf(next);
+        const known = this.rides.get(nextKey);
+
+        if (known == undefined) {
+          this.rides.set(nextKey, rides + 1);
+          found.push(next);
+        }
+        if (known == undefined || known == rides + 1) {
+          const lightWays = this.choices.of(lightMost, light);
+          const heavyWays = this.choices.of(heavyMost, heavy);
+          const sets = (lightWays * heavyWays) % kModulo;
+          const before = this.ways.get(nextKey) ?? 0;
+
+          this.ways.set(nextKey, (before + ways * sets) % kModulo);
+        }
+      }
+    }
+
+    return found;
+  }
+
+  private keyOf(state: State): string {
+    return `${state.light} ${state.heavy} ${state.isHere}`;
+  }
+}
+
+const head = (readLine() ?? "").trim().split(" ");
+const limit = parseInt(head[1] ?? "").unwrapOr(0);
+const weights = (readLine() ?? "").trim().split(" ");
+const light = weights.filter((weight) => weight == "50").length;
+const river = new River(light, weights.length - light, limit);
+
+river.solve();

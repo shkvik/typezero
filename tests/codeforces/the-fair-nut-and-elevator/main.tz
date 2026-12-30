@@ -1,0 +1,7 @@
+import { readInt, readInts } from "../input.tz";
+
+readInt();
+
+const people = readInts();
+
+console.log(4 * people.reduce((sum, count, floor) => sum + count * floor, 0));

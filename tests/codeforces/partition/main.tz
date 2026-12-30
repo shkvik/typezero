@@ -1,0 +1,4 @@
+import { readInt, readInts } from "../input.tz";
+
+readInt();
+console.log(readInts().reduce((sum, own) => sum + Math.abs(own), 0));

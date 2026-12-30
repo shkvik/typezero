@@ -1,0 +1,43 @@
+import { readPair } from "../input.tz";
+
+const [packs, fence] = readPair();
+
+function spots(): int {
+  if (fence >= 2000000000 || (fence * (fence + 1)) / 2 >= packs) {
+    let low = 0;
+    let high = 2000000000;
+
+    while (high - low > 1) {
+      const middle = (low + high) / 2;
+
+      if ((middle * (middle + 1)) / 2 >= packs) {
+        high = middle;
+      } else {
+        low = middle;
+      }
+    }
+
+    return high;
+  }
+
+  const wall = (fence * (fence - 1)) / 2;
+  let low = fence;
+  let high = 2000000000;
+
+  while (high - low > 1) {
+    const middle = (low + high) / 2;
+
+    if (middle * middle - wall <= packs) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+
+  const rest = packs - (low * low - wall);
+  const extra = low > 0 ? (rest + low - 1) / low : 0;
+
+  return 2 * low - fence + extra;
+}
+
+console.log(spots());

@@ -1,0 +1,6 @@
+import { readTriple } from "../input.tz";
+
+const [size, row, column] = readTriple();
+const middle = [size / 2, size / 2 + 1];
+
+console.log(middle.includes(row) && middle.includes(column) ? "NO" : "YES");

@@ -1,0 +1,7 @@
+import { readTriple } from "../input.tz";
+
+const [entrances, start, walk] = readTriple();
+
+if (entrances > 0) {
+  console.log(((start - 1 + (walk % entrances) + entrances) % entrances) + 1);
+}

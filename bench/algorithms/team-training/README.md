@@ -24,9 +24,13 @@ Output:
 A team has three people and needs at least one experienced member and one newbie. The answer is the
 smallest of `n`, `m` and `(n + m) / 3`.
 
-## Notes
+## Approach
 
-Pure arithmetic: a few additions, a division and `min`.
+- **Technique:** a closed formula, no loop.
+- **Complexity:** O(1).
+- **Data:** three integers.
+
+The four versions are the same line by line.
 
 ## Time
 

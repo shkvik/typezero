@@ -1,0 +1,18 @@
+import { readInt } from "../input.tz";
+
+function main(): void {
+  let rest = readInt();
+  let ones = 0;
+
+  while (rest > 0) {
+    if (rest % 8 == 1) {
+      ones++;
+    }
+
+    rest /= 8;
+  }
+
+  console.log(ones);
+}
+
+main();

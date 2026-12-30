@@ -1,0 +1,131 @@
+import { readPair } from "../input.tz";
+
+const [rooms, factor] = readPair();
+
+function product(a: int, b: int, modulo: int): int {
+  if (modulo <= 0) {
+    return 0;
+  }
+
+  let result = 0;
+
+  for (const shift of [45, 30, 15, 0]) {
+    result = (result * 32768 + a * ((b >> shift) & 32767)) % modulo;
+  }
+
+  return result;
+}
+
+function raised(base: int, exponent: int, modulo: int): int {
+  if (modulo <= 0) {
+    return 0;
+  }
+
+  let result = 1 % modulo;
+  let square = base % modulo;
+
+  for (let left = exponent; left > 0; left /= 2) {
+    if (left % 2 == 1) {
+      result = product(result, square, modulo);
+    }
+
+    square = product(square, square, modulo);
+  }
+
+  return result;
+}
+
+type Prime = { readonly value: int; readonly count: int };
+
+function primesOf(value: int): Prime[] {
+  const primes: Prime[] = [];
+  let rest = value;
+
+  for (let divisor = 2; divisor * divisor <= rest; divisor++) {
+    let count = 0;
+
+    while (rest % divisor == 0) {
+      rest /= divisor;
+      count++;
+    }
+
+    if (count > 0) {
+      primes.push({ value: divisor, count });
+    }
+  }
+
+  if (rest > 1) {
+    primes.push({ value: rest, count: 1 });
+  }
+
+  return primes;
+}
+
+function orderOf(value: int, count: int): int {
+  if (value <= 1) {
+    return 1;
+  }
+
+  let modulo = 1;
+
+  for (let index = 0; index < count; index++) {
+    modulo *= value;
+  }
+
+  let order = (modulo / value) * (value - 1);
+  const candidates = primesOf(value - 1).map((prime) => prime.value);
+
+  if (count > 1) {
+    candidates.push(value);
+  }
+
+  for (const prime of candidates) {
+    while (
+      prime > 1 &&
+      order % prime == 0 &&
+      raised(factor, order / prime, modulo) == 1 % modulo
+    ) {
+      order /= prime;
+    }
+  }
+
+  return order;
+}
+
+function common(a: int, b: int): int {
+  return b == 0 ? a : common(b, a % b);
+}
+
+const primes = primesOf(rooms);
+const orders = primes.map((prime) => {
+  const own = [1];
+
+  for (let count = 1; count <= prime.count; count++) {
+    own.push(orderOf(prime.value, count));
+  }
+
+  return own;
+});
+
+function traps(place: int, size: int, order: int): int {
+  const prime = primes[place];
+
+  if (prime == undefined) {
+    return order > 0 ? size / order : 0;
+  }
+
+  let total = traps(place + 1, size, order);
+  let own = size * (prime.value - 1);
+
+  for (let count = 1; count <= prime.count; count++) {
+    const step = Math.max(1, orders[place]?.[count] ?? 1);
+    const shared = Math.max(1, common(order, step));
+
+    total += traps(place + 1, own, (order / shared) * step);
+    own *= prime.value;
+  }
+
+  return total;
+}
+
+console.log(traps(0, 1, 1));

@@ -1,0 +1,30 @@
+import { readInts } from "../input.tz";
+import { at, put, zeros } from "../lists.tz";
+
+const input = readInts();
+const dough = at(input, 0);
+const kinds = at(input, 1);
+const earned = zeros(dough + 1);
+
+function bake(weight: int, price: int, most: int): void {
+  for (let bun = 0; bun < Math.min(most, dough); bun++) {
+    for (let left = dough; left >= weight; left--) {
+      put(
+        earned,
+        left,
+        Math.max(at(earned, left), at(earned, left - weight) + price),
+      );
+    }
+  }
+}
+
+bake(at(input, 2), at(input, 3), dough);
+
+for (let kind = 0; kind < kinds; kind++) {
+  const stuffing = readInts();
+  const most = at(stuffing, 0) / Math.max(1, at(stuffing, 1));
+
+  bake(at(stuffing, 2), at(stuffing, 3), most);
+}
+
+console.log(at(earned, dough));

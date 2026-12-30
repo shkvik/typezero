@@ -1,0 +1,33 @@
+import { readTriple } from "../input.tz";
+
+function moves(first: int, second: int, wanted: int): int {
+  let low = Math.min(first, second);
+  let high = Math.max(first, second);
+
+  if (high >= wanted) {
+    return 0;
+  }
+  if (high <= 0) {
+    return -1;
+  }
+
+  let count = low < 0 ? (-low + high - 1) / high : 0;
+
+  low += count * high;
+
+  while (Math.max(low, high) < wanted) {
+    if (low < high) {
+      low += high;
+    } else {
+      high += low;
+    }
+
+    count++;
+  }
+
+  return count;
+}
+
+const [first, second, wanted] = readTriple();
+
+console.log(moves(first, second, wanted));

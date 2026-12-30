@@ -1,0 +1,5 @@
+import { readInt } from "../input.tz";
+
+const length = readInt();
+
+console.log(length % 2 == 0 && length <= 60 ? 1 << (length / 2) : 0);

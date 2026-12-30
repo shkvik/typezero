@@ -1,0 +1,7 @@
+import { readTriple } from "../input.tz";
+
+const [needed, speed, length] = readTriple();
+
+if (speed > 0) {
+  console.log(((needed - speed) * length + speed - 1) / speed);
+}

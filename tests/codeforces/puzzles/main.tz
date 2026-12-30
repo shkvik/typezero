@@ -1,0 +1,19 @@
+import { readInts, readPair } from "../input.tz";
+import { at } from "../lists.tz";
+
+const [students] = readPair();
+const puzzles = readInts().sort((a, b) => a - b);
+
+function main(): void {
+  let best = 1000;
+
+  for (let start = 0; start + students <= puzzles.length; start++) {
+    const gap = at(puzzles, start + students - 1) - at(puzzles, start);
+
+    best = Math.min(best, gap);
+  }
+
+  console.log(best);
+}
+
+main();

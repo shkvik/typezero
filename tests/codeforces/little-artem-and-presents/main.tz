@@ -1,0 +1,5 @@
+import { readInt } from "../input.tz";
+
+const stones = readInt();
+
+console.log((stones / 3) * 2 + (stones % 3 == 0 ? 0 : 1));

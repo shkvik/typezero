@@ -1,0 +1,60 @@
+import { readInt } from "../input.tz";
+import { at, power } from "../lists.tz";
+
+const kModulo = 1000000007;
+const kHalf = (kModulo + 1) / 2;
+const kSixth = power(6, kModulo - 2, kModulo);
+const most = readInt();
+const times = (a: int, b: int): int =>
+  ((a % kModulo) * (b % kModulo)) % kModulo;
+const last = most % kModulo;
+const ones = times(times(last, last + 1), kHalf);
+const squares = times(times(last, last + 1), times(2 * last + 1, kSixth));
+const base = (times(last + 1, ones) - squares + kModulo) % kModulo;
+const sums2 = [0];
+const sums4 = [0];
+const sums6 = [0];
+
+for (let y = 1; y * y <= most; y++) {
+  const square = (y * y) % kModulo;
+  const fourth = (square * square) % kModulo;
+
+  sums2.push((at(sums2, y - 1) + 2 * square) % kModulo);
+  sums4.push((at(sums4, y - 1) + 2 * fourth) % kModulo);
+  sums6.push((at(sums6, y - 1) + 2 * ((fourth * square) % kModulo)) % kModulo);
+}
+
+function main(): void {
+  let y = sums2.length - 1;
+  let total = 0;
+
+  for (let x = 0; x * x <= most; x++) {
+    while (x * x + y * y > most) {
+      y--;
+    }
+
+    const x2 = (x * x) % kModulo;
+    const x4 = (x2 * x2) % kModulo;
+    const x6 = (x4 * x2) % kModulo;
+    const count = 2 * y + 1;
+    const y2 = at(sums2, y);
+    const y4 = at(sums4, y);
+    const first = (x2 * count + y2) % kModulo;
+    const second = (x4 * count + 2 * ((x2 * y2) % kModulo) + y4) % kModulo;
+    const third =
+      (x6 * count +
+        3 * ((x4 * y2) % kModulo) +
+        3 * ((x2 * y4) % kModulo) +
+        at(sums6, y)) %
+      kModulo;
+    const lines = times(times(last + 1, second - first + kModulo), kHalf);
+    const cubes = times(2 * third + 3 * (kModulo - second) + first, kSixth);
+    const own = (base * count - lines + cubes + kModulo) % kModulo;
+
+    total = (total + (x == 0 ? own : 2 * own)) % kModulo;
+  }
+
+  console.log(total);
+}
+
+main();

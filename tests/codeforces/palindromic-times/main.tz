@@ -1,0 +1,25 @@
+import { readText } from "../input.tz";
+
+const [hours = 0, minutes = 0] = readText()
+  .split(":")
+  .map((part) => parseInt(part).unwrapOr(0));
+
+function main(): void {
+  let time = hours * 60 + minutes;
+
+  while (true) {
+    time = (time + 1) % 1440;
+
+    const hour = time / 60;
+    const minute = time % 60;
+
+    if (hour / 10 == minute % 10 && hour % 10 == minute / 10) {
+      const pad = (value: int): string => String(value).padStart(2, "0");
+
+      console.log(`${pad(hour)}:${pad(minute)}`);
+      break;
+    }
+  }
+}
+
+main();

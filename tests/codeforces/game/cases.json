@@ -1,0 +1,22 @@
+[
+  {"input": "2 2 1 2\n", "output": "Second\n"},
+  {"input": "2 1 1 1\n", "output": "First\n"},
+  {"input": "5 7 4 1\n", "output": "Second\n"},
+  {"input": "5 7 1 4\n", "output": "Second\n"},
+  {"input": "5 7 10 10\n", "output": "Second\n"},
+  {"input": "5 7 1 10\n", "output": "Second\n"},
+  {"input": "1 1 1 1\n", "output": "Second\n"},
+  {"input": "50 50 50 50\n", "output": "Second\n"},
+  {"input": "50 49 1 2\n", "output": "First\n"},
+  {"input": "50 48 3 1\n", "output": "First\n"},
+  {"input": "48 50 12 11\n", "output": "Second\n"},
+  {"input": "49 50 11 12\n", "output": "Second\n"},
+  {"input": "49 49 4 1\n", "output": "Second\n"},
+  {"input": "49 49 3 3\n", "output": "Second\n"},
+  {"input": "1 50 1 50\n", "output": "Second\n"},
+  {"input": "1 50 50 50\n", "output": "Second\n"},
+  {"input": "50 1 1 1\n", "output": "First\n"},
+  {"input": "50 1 1 50\n", "output": "First\n"},
+  {"input": "32 31 10 9\n", "output": "First\n"},
+  {"input": "32 4 17 3\n", "output": "First\n"}
+]

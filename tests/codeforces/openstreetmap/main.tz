@@ -1,0 +1,76 @@
+import { readInts } from "../input.tz";
+import { at, put, zeros } from "../lists.tz";
+
+const [rows = 1, columns = 1, height = 1, width = 1] = readInts();
+const [start = 0, x = 0, y = 0, z = 1] = readInts();
+
+function heights(): int {
+  if (z <= 0) {
+    return 0;
+  }
+
+  const wide = columns - width + 1;
+  const least = zeros(rows * wide);
+  const queue = zeros(Math.max(rows, columns) + 1);
+  const line = zeros(columns);
+  let value = start;
+
+  for (let row = 0; row < rows; row++) {
+    let head = 0;
+    let tail = 0;
+
+    for (let column = 0; column < columns; column++) {
+      put(line, column, value);
+
+      while (tail > head && at(line, at(queue, tail - 1)) >= value) {
+        tail--;
+      }
+
+      put(queue, tail, column);
+      tail++;
+
+      if (at(queue, head) <= column - width) {
+        head++;
+      }
+
+      if (column >= width - 1) {
+        put(least, row * wide + column - width + 1, at(line, at(queue, head)));
+      }
+
+      value = (value * x + y) % z;
+    }
+  }
+
+  let total = 0;
+
+  for (let column = 0; column < wide; column++) {
+    let head = 0;
+    let tail = 0;
+
+    for (let row = 0; row < rows; row++) {
+      const own = at(least, row * wide + column);
+
+      while (
+        tail > head &&
+        at(least, at(queue, tail - 1) * wide + column) >= own
+      ) {
+        tail--;
+      }
+
+      put(queue, tail, row);
+      tail++;
+
+      if (at(queue, head) <= row - height) {
+        head++;
+      }
+
+      if (row >= height - 1) {
+        total += at(least, at(queue, head) * wide + column);
+      }
+    }
+  }
+
+  return total;
+}
+
+console.log(heights());

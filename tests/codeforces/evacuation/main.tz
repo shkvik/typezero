@@ -1,0 +1,169 @@
+import { readPair, readText } from "../input.tz";
+import { add, at, filled, put, Table } from "../lists.tz";
+
+const [size, time] = readPair();
+const kFar = 1000;
+const cells = size * size;
+
+function readMap(): string[] {
+  const letters: string[] = [];
+
+  for (let row = 0; row < size; row++) {
+    letters.push(...readText());
+  }
+
+  return letters;
+}
+
+const people = readMap();
+
+readText();
+
+const capsules = readMap();
+const isLab = (cell: int): boolean => {
+  const letter = people[cell] ?? "Y";
+
+  return letter != "Y" && letter != "Z";
+};
+
+function near(cell: int): int[] {
+  const row = cell / Math.max(1, size);
+  const column = cell % Math.max(1, size);
+  const list: int[] = [];
+
+  if (row > 0) {
+    list.push(cell - size);
+  }
+
+  if (row + 1 < size) {
+    list.push(cell + size);
+  }
+
+  if (column > 0) {
+    list.push(cell - 1);
+  }
+
+  if (column + 1 < size) {
+    list.push(cell + 1);
+  }
+
+  return list.filter((other) => isLab(other));
+}
+
+const infected = filled(cells, kFar);
+const spread = [people.indexOf("Z")];
+
+put(infected, at(spread, 0), 0);
+
+for (let head = 0; head < spread.length; head++) {
+  const cell = at(spread, head);
+
+  for (const next of near(cell)) {
+    if (at(infected, next) == kFar) {
+      put(infected, next, at(infected, cell) + 1);
+      spread.push(next);
+    }
+  }
+}
+
+function reachable(start: int): int[] {
+  const steps = filled(cells, -1);
+  const queue = [start];
+
+  put(steps, start, 0);
+
+  for (let head = 0; head < queue.length; head++) {
+    const cell = at(queue, head);
+    const step = at(steps, cell) + 1;
+
+    if (step > time || step > at(infected, cell)) {
+      continue;
+    }
+
+    for (const next of near(cell)) {
+      if (at(steps, next) == -1 && step <= at(infected, next)) {
+        put(steps, next, step);
+        queue.push(next);
+      }
+    }
+  }
+
+  return queue;
+}
+
+const goals: int[][] = [];
+const left: int[] = [];
+const room: int[] = [];
+const flows = new Table(cells, cells, 0);
+
+for (let cell = 0; cell < cells; cell++) {
+  goals.push(isLab(cell) ? reachable(cell) : []);
+  left.push(Math.max(0, "0123456789".indexOf(people[cell] ?? "")));
+  room.push(Math.max(0, "0123456789".indexOf(capsules[cell] ?? "")));
+}
+
+function rescue(start: int): boolean {
+  const from = filled(cells, -1);
+  const back = filled(cells, -1);
+  const queue = [start];
+
+  put(back, start, start);
+
+  for (let head = 0; head < queue.length; head++) {
+    const cell = at(queue, head);
+
+    for (const goal of goals[cell] ?? []) {
+      if (at(from, goal) != -1) {
+        continue;
+      }
+
+      put(from, goal, cell);
+
+      if (at(room, goal) > 0) {
+        let place = goal;
+
+        add(room, goal, -1);
+
+        while (true) {
+          const own = at(from, place);
+
+          flows.add(own, place, 1);
+
+          if (own == start) {
+            return true;
+          }
+
+          place = at(back, own);
+          flows.add(own, place, -1);
+        }
+      }
+
+      for (let other = 0; other < cells; other++) {
+        if (at(back, other) == -1 && flows.get(other, goal) > 0) {
+          put(back, other, goal);
+          queue.push(other);
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+function main(): void {
+  let saved = 0;
+
+  for (const [cell, count] of left.entries()) {
+    for (let person = 0; person < count; person++) {
+      if (!rescue(cell)) {
+        break;
+      }
+
+      saved++;
+    }
+  }
+
+  console.log(saved);
+}
+
+main();

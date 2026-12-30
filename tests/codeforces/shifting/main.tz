@@ -1,0 +1,31 @@
+import { readInt } from "../input.tz";
+import { at, put, zeros } from "../lists.tz";
+
+const size = readInt();
+const numbers = zeros(2 * size);
+
+for (let index = 0; index < size; index++) {
+  put(numbers, index, index + 1);
+}
+
+function main(): void {
+  let start = 0;
+
+  for (let step = 2; step <= size; step++) {
+    let last = at(numbers, start);
+
+    for (let place = start + step; place < start + size; place += step) {
+      const own = at(numbers, place);
+
+      put(numbers, place, last);
+      last = own;
+    }
+
+    put(numbers, start + size, last);
+    start++;
+  }
+
+  console.log(numbers.slice(start, start + size).join(" "));
+}
+
+main();

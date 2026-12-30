@@ -1,13 +1,13 @@
 function countSections(count: int, step: int): int[] {
+  if (count < 0) {
+    return [];
+  }
+
   const shift = Math.min(step, count - step);
-  const sums: int[] = [0];
+  const sums = new Array<int>(count + 1).fill(0);
   const answers: int[] = [];
   let sections = 1;
   let from = 1;
-
-  for (let index = 0; index < count; index++) {
-    sums.push(0);
-  }
 
   const add = (place: int): void => {
     for (let at = place; at > 0 && at < sums.length; at += at & -at) {

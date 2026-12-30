@@ -1,0 +1,24 @@
+import { readTriple } from "../input.tz";
+import { Factorials } from "../lists.tz";
+
+const kModulo = 1000000009;
+const [days, good, bad] = readTriple();
+const factorials = new Factorials(5000, kModulo);
+
+function main(): void {
+  let ways = 0;
+
+  for (let black = 1; black <= days - 2; black++) {
+    const white = days - black;
+    const first = factorials.choose(good - 1, white - 1) * (white - 1);
+    const second = factorials.choose(bad - 1, black - 1);
+
+    ways = (ways + (first % kModulo) * second) % kModulo;
+  }
+
+  const orders = (factorials.of(good) * factorials.of(bad)) % kModulo;
+
+  console.log((ways * orders) % kModulo);
+}
+
+main();
