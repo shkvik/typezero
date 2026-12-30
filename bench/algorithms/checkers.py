@@ -4,7 +4,7 @@ from math import isqrt
 
 
 def is_colored(given, wanted, said):
-    """string-coloring-easy-version: letters of one color never swap, so they must already be in order."""
+    """string-coloring: letters of one color never swap, so they must already be in order."""
     text, lines = given.split()[1], said.split()
     if wanted.split()[0] == "NO" or lines[:1] != ["YES"]:
         return lines == wanted.split()
@@ -50,7 +50,7 @@ def is_obtained(given, wanted, said):
 
 
 CHECKERS = {
-    "string-coloring-easy-version": is_colored,
+    "string-coloring": is_colored,
     "plus-and-square-root": is_beaten,
     "set-of-strings": is_beautiful,
     "obtaining-the-string": is_obtained,

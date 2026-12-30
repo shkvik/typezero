@@ -1,6 +1,6 @@
 """Builds the solutions with tz and runs each one on the official tests of its problem.
 
-    python tests/codeforces/run.py [--debug] [problem ...]"""
+    python bench/algorithms/run.py [--debug] [problem ...]"""
 import json
 import os
 import subprocess
@@ -36,7 +36,9 @@ def is_same(wanted, said):
 
 def check(problem, options):
     exe = os.path.abspath(os.path.join(OUT, problem + ".exe"))
-    source = os.path.join(HERE, problem, "main.tz")
+    source = os.path.join(HERE, problem, "program.tz")
+    if not os.path.exists(source):
+        source = os.path.join(HERE, problem, "main.tz")
     if os.path.exists(exe):
         os.remove(exe)
     built = subprocess.run([TZ, "build", *options, "-o", exe, source], stdin=subprocess.DEVNULL,
@@ -66,7 +68,7 @@ def check(problem, options):
 def main():
     words = [word for word in sys.argv[1:] if word != "--debug"]
     options = ["--check-counts"] if "--debug" in sys.argv else ["-O"]
-    problems = words or sorted(name for name in os.listdir(HERE) if os.path.exists(os.path.join(HERE, name, "main.tz")))
+    problems = words or sorted(name for name in os.listdir(HERE) if os.path.exists(os.path.join(HERE, name, "cases.json")))
     os.makedirs(OUT, exist_ok=True)
     with ThreadPoolExecutor(min(12, os.cpu_count() or 4)) as pool:
         results = list(pool.map(lambda problem: check(problem, options), problems))
