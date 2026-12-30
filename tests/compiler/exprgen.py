@@ -929,7 +929,7 @@ def outside(line, start, end):
 
 
 QUOTED = r'"(?:[^"\\]|\\.)*"'
-IMPORT = re.compile(r"^Import (-?\d+) (%s) -?\d+ (%s) -?\d+ (\d) (\d) (\d+)$"
+IMPORT = re.compile(r"^Import (-?\d+) (%s) -?\d+ (%s) -?\d+ (\d) (\d+)$"
                     % (QUOTED, QUOTED))
 EXPORT = re.compile(r"^Export (-?\d+) (\d) (%s) -?\d+ (\d+)$" % QUOTED)
 MODULE_NAME = re.compile(r"^  Name (%s) -?\d+ (%s) -?\d+$" % (QUOTED, QUOTED))
@@ -940,7 +940,7 @@ def module_entry(line):
     where it is in the source and how it is written without positions."""
     found = IMPORT.match(line)
     if found:
-        return int(found.group(1)), "Import %s %s %s %s %s" % found.groups()[1:]
+        return int(found.group(1)), "Import %s %s %s %s" % found.groups()[1:]
     found = EXPORT.match(line)
     if found:
         return int(found.group(1)), "Export %s %s %s" % found.groups()[1:]

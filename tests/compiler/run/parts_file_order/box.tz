@@ -1,0 +1,18 @@
+import { kOther } from "./other.tz";
+import { Shelf } from "./shelf.tz";
+
+console.log("box", kOther);
+
+export class Box {
+  count: int;
+  readonly shelf: Shelf;
+
+  constructor() {
+    this.count = 0;
+    this.shelf = new Shelf(this);
+  }
+
+  public grown(by: int): void {
+    this.count += by;
+  }
+}

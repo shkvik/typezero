@@ -86,7 +86,7 @@ export class StatementParser {
       case TokenKind.Finally:
         return this.handlerStatement(token);
       case TokenKind.Partial:
-        return this.partialStatement(loc, topLevel);
+        return this.partialStatement(loc);
       case TokenKind.Else:
         return this.elseWithoutIf(loc, topLevel);
       default:
@@ -345,20 +345,20 @@ export class StatementParser {
     return this.expressionStatement(token.start);
   }
 
-  private partialStatement(loc: int, topLevel: boolean): Stmt {
+  private partialStatement(loc: int): Stmt {
     const next = this.parserComposition.parserContext.cursor.lookahead();
     if (next.kind == TokenKind.Class && !next.newline) {
-      return this.partialClass(loc, topLevel);
+      return this.partialClass(loc);
     }
 
     return this.expressionStatement(loc);
   }
 
-  private partialClass(loc: int, topLevel: boolean): Stmt {
-    if (!topLevel) {
+  private partialClass(loc: int): Stmt {
+    if (!this.parserComposition.parserContext.isRewritten) {
       this.parserComposition.parserContext.cursor.report(
         loc,
-        Code.PartialClassNotTopLevel,
+        Code.NoPartialClass,
       );
     }
 

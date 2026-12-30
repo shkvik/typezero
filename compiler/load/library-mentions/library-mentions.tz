@@ -119,7 +119,6 @@ export class LibraryMentions {
         loc,
         names: names.slice(),
         from: { path: module, loc },
-        isPartList: false,
       });
     }
 
@@ -240,10 +239,7 @@ export class LibraryMentions {
     }
   }
 
-  private readonly addImported(
-    own: Set<string>,
-    decl: Read<ImportDecl>,
-  ): void {
+  private readonly addImported(own: Set<string>, decl: Read<ImportDecl>): void {
     for (const name of decl.names) {
       own.add(name.as);
     }

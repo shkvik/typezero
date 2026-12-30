@@ -1,0 +1,102 @@
+import { StmtKind } from "../../program/ast/types/ast.types.statements.tz";
+import { LinkKind } from "../../program/module/types/module.types.tz";
+import { ImportDecl } from "../../program/syntax/types/syntax.types.modules.tz";
+import { OpenModule } from "../loader/types/loader.types.tz";
+import { PartJoin, PartTarget } from "./types/part-joins.types.tz";
+
+export class PartJoins {
+  public readonly run(
+    modules: Read<OpenModule[]>,
+    order: Read<int[]>,
+  ): PartJoin[] {
+    const joins: PartJoin[] = [];
+
+    for (const id of order) {
+      const module = modules[id];
+      if (module == undefined || module.parsed.source.isRewritten != true) {
+        continue;
+      }
+
+      const found = this.moduleJoins(modules, module);
+
+      joins.push(...found);
+    }
+
+    return joins;
+  }
+
+  private readonly moduleJoins(
+    modules: Read<OpenModule[]>,
+    module: Read<OpenModule>,
+  ): PartJoin[] {
+    const joins: PartJoin[] = [];
+    const items = module.parsed.file.items;
+
+    for (let item = 0; item < items.length; item++) {
+      const decl = items[item];
+      if (decl?.kind != StmtKind.Class || !decl.isPartial) {
+        continue;
+      }
+
+      const target = this.targetOf(modules, module, decl.name ?? "");
+      if (target == undefined) {
+        continue;
+      }
+
+      for (let method = 0; method < decl.methods.length; method++) {
+        joins.push({ target, part: { module: module.id, item }, method });
+      }
+    }
+
+    return joins;
+  }
+
+  private readonly targetOf(
+    modules: Read<OpenModule[]>,
+    module: Read<OpenModule>,
+    word: string,
+  ): PartTarget | undefined {
+    for (const decl of module.parsed.file.imports) {
+      const name = decl.names.find((one) => one.as == word);
+      if (name != undefined) {
+        return this.importedTarget(modules, module, decl, name.name);
+      }
+    }
+
+    return this.declaredTarget(module, word);
+  }
+
+  private readonly importedTarget(
+    modules: Read<OpenModule[]>,
+    module: Read<OpenModule>,
+    decl: Read<ImportDecl>,
+    name: string,
+  ): PartTarget | undefined {
+    const loc = decl.from.loc;
+    const link = module.links.find((one) => one.from.loc == loc);
+    if (link == undefined || link.kind != LinkKind.Module) {
+      return undefined;
+    }
+
+    const home = modules[link.target];
+    if (home == undefined) {
+      return undefined;
+    }
+
+    return this.declaredTarget(home, name);
+  }
+
+  private readonly declaredTarget(
+    module: Read<OpenModule>,
+    name: string,
+  ): PartTarget | undefined {
+    const item = module.parsed.file.items.findIndex(
+      (one) => one.kind == StmtKind.Class && !one.isPartial && one.name == name,
+    );
+    if (item < 0) {
+      return undefined;
+    }
+
+    return { module: module.id, item };
+  }
+}

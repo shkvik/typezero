@@ -5,20 +5,14 @@ import {
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { FunctionDecl } from "../../../program/ast/types/ast.types.functions.tz";
 import { TokenKind } from "../../../load/token/types/token.types.tz";
-import {
-  kClassMark,
-  kNoClass,
-  kSlotMark,
-} from "../const/foreign-fields.const.tz";
+import { kNoClass, kSlotMark } from "../const/foreign-fields.const.tz";
 import { ClassEntry, PartSeat } from "../types/foreign-fields.types.tz";
 import { ForeignFields } from "../foreign-fields.tz";
 
 export class ForeignJoins {
-  private readonly partLists: Set<string>;
   private readonly joined: Map<int, boolean>;
 
   constructor(private readonly foreignFields: ForeignFields) {
-    this.partLists = new Set<string>();
     this.joined = new Map<int, boolean>();
   }
 
@@ -171,7 +165,7 @@ export class ForeignJoins {
 
     const start =
       this.foreignFields.foreignTokens.token(module, at - 1)?.end ?? first;
-    const name = this.partName(owner, module);
+    const name = this.foreignFields.foreignSeats.classText(owner.id, module);
 
     this.foreignFields.foreignTokens.edited(
       module,
@@ -192,30 +186,5 @@ export class ForeignJoins {
 
   private readonly isBeforeName(kind: TokenKind): boolean {
     return kind == TokenKind.Star || kind == TokenKind.Async;
-  }
-
-  private partName(owner: ClassEntry, module: int): string {
-    if (owner.module == module) {
-      return `${owner.name}${kClassMark}`;
-    }
-
-    this.partLists.add(`${owner.module} ${module}`);
-
-    return this.foreignFields.foreignSeats.classText(owner.id, module);
-  }
-
-  public partListsAdded(texts: Map<int, string[]>): void {
-    for (const pair of Array.from(this.partLists)) {
-      const ends = pair.split(" ").map((one) => parseInt(one).unwrapOr(-1));
-      const owner = ends[0] ?? -1;
-      const path = this.foreignFields.foreignTexts.pathBetween(
-        owner,
-        ends[1] ?? -1,
-      );
-      const known = texts.get(owner)?.slice() ?? [];
-
-      known.push(`import "${path}"; `);
-      texts.set(owner, known);
-    }
   }
 }

@@ -1,0 +1,8 @@
+// The files of a program start in the order of the written imports, parts or not.
+import { kLast } from "./last.tz";
+import { Box } from "./box.tz";
+import { kOther } from "./other.tz";
+
+const box = new Box();
+box.shelf.fill(2);
+console.log(box.count, kLast, kOther);

@@ -1,0 +1,7 @@
+// The file of a part has a class of its own with the name of the owner.
+import { Box } from "./box.tz";
+
+const box = new Box();
+
+box.boxShelf.filled();
+console.log(box.count);

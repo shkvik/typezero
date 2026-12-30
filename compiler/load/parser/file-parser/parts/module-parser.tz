@@ -40,7 +40,7 @@ export class ModuleParser {
       );
     }
     if (this.parserComposition.parserContext.cursor.is(TokenKind.String)) {
-      return this.partList(loc, topLevel);
+      return this.bareImport(loc);
     }
 
     this.acceptImportTypeWord();
@@ -168,18 +168,19 @@ export class ModuleParser {
     return { kind: ImportForm.Namespace, name: alias.text };
   }
 
-  private partList(loc: int, topLevel: boolean): Stmt {
+  private bareImport(loc: int): Stmt {
     const from = this.fromPath(false);
+    if (from != undefined) {
+      this.parserComposition.parserContext.cursor.report(
+        loc,
+        Code.ImportWithoutNames,
+        {
+          path: from.path,
+        },
+      );
+    }
 
     this.parserComposition.parserContext.cursor.expectSemicolon();
-    if (topLevel && from != undefined) {
-      this.parserComposition.parserContext.imports.push({
-        loc,
-        names: [],
-        from,
-        isPartList: true,
-      });
-    }
 
     return this.parserComposition.statementParser.marker(StmtKind.Empty, loc);
   }
@@ -320,7 +321,7 @@ export class ModuleParser {
     from: ModulePath,
     whole?: WholeImport,
   ): void {
-    const decl: ImportDecl = { loc, names, from, whole, isPartList: false };
+    const decl: ImportDecl = { loc, names, from, whole };
 
     this.parserComposition.parserContext.imports.push(decl);
   }

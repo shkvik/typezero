@@ -1,0 +1,11 @@
+import { Second } from "./parts.tz";
+
+export class Box {
+  count: int;
+  readonly part: Second;
+
+  constructor() {
+    this.count = 100;
+    this.part = new Second(this);
+  }
+}

@@ -1,0 +1,4 @@
+console.log("deep");
+export function deep(by: int): int {
+  return by * 10;
+}

@@ -86,7 +86,7 @@ DeclaredClass 461 "Store" abstract=1 tp=1 members=10
       Type 862 Name "T" src=- n=0
 DeclaredClass 890 "Empty" abstract=0 tp=0 members=0
 imports 1
-Import 0 "./declaration_file/units.tz" 21 "" -1 0 0 1
+Import 0 "./declaration_file/units.tz" 21 "" -1 0 1
   Name "Unit" 9 "Unit" 9
 exports 2
 Export 900 1 "./declaration_file/units.tz" 921 1

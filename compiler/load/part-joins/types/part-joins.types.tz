@@ -1,0 +1,10 @@
+export type PartTarget = {
+  readonly module: int;
+  readonly item: int;
+};
+
+export type PartJoin = {
+  readonly target: PartTarget;
+  readonly part: PartTarget;
+  readonly method: int;
+};

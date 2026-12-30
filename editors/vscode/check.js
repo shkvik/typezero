@@ -5,8 +5,7 @@
 // the hints of the ownership check come from here.
 //
 // An open file is checked as a program of its own: the file and what it
-// imports. A partial class part imports its class, so it is checked with all
-// the parts. Declaration files (.d.tz) and the library of the repository of tz
+// imports. Declaration files (.d.tz) and the library of the repository of tz
 // are not checked. The unsaved text of open files goes to the compiler through
 // --overlay: each such text is written into a temporary file first. A file is
 // checked when it is opened, after a pause in typing (kDelay) and when it is

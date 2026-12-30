@@ -137,7 +137,8 @@ export class FileLoader {
       return undefined;
     }
 
-    const source: SourceText = { path, text, isLibrary: false };
+    const isRewritten = this.isGiven(file);
+    const source: SourceText = { path, text, isLibrary: false, isRewritten };
     const module = this.openSource(source, file, name);
 
     this.byFile.set(key, module);
@@ -169,8 +170,6 @@ export class FileLoader {
       declaration,
       links: [],
       implicit,
-      partItems: [],
-      isRewritten: this.isGiven(file),
       isDeclarationOnly: false,
       declared: [],
       problems: rejected,

@@ -20,10 +20,11 @@ export class ParserContext {
   fieldNames: Set<string>;
   readonly cursor: Cursor;
   readonly library: boolean;
+  readonly isRewritten: boolean;
   readonly bracesMissing: boolean;
   stringConstants: Map<string, string[]>;
 
-  constructor(tokens: Own<Token[]>, library: boolean) {
+  constructor(tokens: Own<Token[]>, library: boolean, isRewritten: boolean) {
     this.statementStart = kNoStatement;
     this.place = {
       functionKind: FunctionKind.Plain,
@@ -36,6 +37,7 @@ export class ParserContext {
     this.fieldNames = new Set<string>();
     this.cursor = new Cursor(tokens);
     this.library = library;
+    this.isRewritten = isRewritten;
     this.bracesMissing = this.cursor.bracesMissing();
     this.stringConstants = new Map<string, string[]>();
   }

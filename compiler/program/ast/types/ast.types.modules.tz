@@ -26,7 +26,6 @@ export type ImportDecl = {
   readonly namesList: AstList;
   readonly from: ModulePath;
   readonly whole?: WholeImport;
-  readonly isPartList: boolean;
 };
 
 export type ExportDecl = {

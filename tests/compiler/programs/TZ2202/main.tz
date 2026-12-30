@@ -1,3 +1,0 @@
-import { extra } from "./part.tz";
-
-export class Shape {}

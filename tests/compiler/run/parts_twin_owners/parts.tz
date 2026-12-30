@@ -1,0 +1,18 @@
+import { Box } from "./one.tz";
+import { Box as Other } from "./two.tz";
+
+export class First {
+  constructor(private readonly box: Box) {}
+
+  public go(): void {
+    this.box.count += 1;
+  }
+}
+
+export class Second {
+  constructor(private readonly box: Other) {}
+
+  public go(): void {
+    this.box.count += 5;
+  }
+}

@@ -323,7 +323,6 @@ export class DeclarationCopier {
       names,
       from: node.from,
       whole: node.whole,
-      isPartList: node.isPartList,
     };
   }
 

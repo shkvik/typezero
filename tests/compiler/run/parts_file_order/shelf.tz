@@ -1,0 +1,13 @@
+import { kLast } from "./last.tz";
+import { Box } from "./box.tz";
+import { deep } from "./deep.tz";
+
+console.log("shelf", kLast);
+
+export class Shelf {
+  constructor(private readonly box: Box) {}
+
+  public fill(by: int): void {
+    this.box.grown(deep(by));
+  }
+}

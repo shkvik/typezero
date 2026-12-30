@@ -48,6 +48,7 @@ export class Parser {
       path: source.path,
       text,
       isLibrary: source.isLibrary,
+      isRewritten: source.isRewritten,
       pieces,
     };
   }
@@ -69,6 +70,7 @@ export class Parser {
       source.text,
       lexed.tokens,
       source.isLibrary,
+      source.isRewritten == true,
     );
     const result = fileParser.run();
     const tokens = fileParser.takeTokens();
@@ -88,6 +90,7 @@ export class Parser {
       source.text,
       lexed.tokens,
       source.isLibrary,
+      source.isRewritten == true,
     );
     const result = fileParser.runDeclaration();
     const tokens = fileParser.takeTokens();

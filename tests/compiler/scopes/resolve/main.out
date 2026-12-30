@@ -2,58 +2,55 @@ lib.tz
   4:25 int -> global
   6:28 int -> global
   7:17 side -> parameter 6:22
-parts/area.tz
-  5:20 int -> global
-  6:12 unit -> import lib.tz:unit
 main.tz
-  9:25 T -> type parameter 9:11
-  9:36 T -> type parameter 9:11
-  10:30 T -> type parameter 10:11
-  10:34 K -> type parameter 10:16
-  11:16 T -> type parameter 11:11
-  11:26 Array -> global
-  11:43 U -> type parameter 11:32
-  11:47 T -> type parameter 11:11
-  15:11 Red -> member 14:3
-  19:26 T -> type parameter 18:18
-  21:29 T -> type parameter 18:18
-  22:18 value -> parameter 21:22
-  25:33 T -> type parameter 18:18
-  25:39 U -> type parameter 25:14
-  25:43 Box -> class 18:14
-  25:47 U -> type parameter 25:14
-  26:16 Box -> class 18:14
-  26:20 U -> type parameter 25:14
-  26:23 change -> parameter 25:17
-  30:24 int -> global
-  30:38 int -> global
-  30:44 unit -> import lib.tz:unit
-  30:51 int -> global
-  33:23 prices -> parameter 30:16
-  36:5 sum -> variable 31:7
-  36:12 price -> variable 33:14
-  36:20 scale -> variable 34:11
-  39:10 later -> function 41:12
-  39:16 sum -> variable 31:7
-  39:23 scale -> parameter 30:31
-  41:25 int -> global
-  41:31 int -> global
-  42:12 value -> parameter 41:18
-  42:20 unit -> import lib.tz:unit
-  46:38 int -> global
-  46:44 int -> global
-  47:7 count -> parameter 46:31
-  51:10 repeat -> function 46:24
-  51:17 count -> parameter 46:31
-  54:19 Shape -> import lib.tz:Shape
-  54:25 total -> function 30:10
-  55:14 Color -> enum 13:6
-  55:22 Color -> enum 13:6
-  56:21 URL -> import tz:url:URL
-  57:13 shape -> variable 54:7
-  57:28 shape -> variable 54:7
-  59:1 console -> global
-  59:13 again -> variable 46:7
-  59:23 color -> variable 55:7
-  59:30 address -> variable 56:7
-  59:39 kind -> variable 57:7
+  8:25 T -> type parameter 8:11
+  8:36 T -> type parameter 8:11
+  9:30 T -> type parameter 9:11
+  9:34 K -> type parameter 9:16
+  10:16 T -> type parameter 10:11
+  10:26 Array -> global
+  10:43 U -> type parameter 10:32
+  10:47 T -> type parameter 10:11
+  14:11 Red -> member 13:3
+  18:26 T -> type parameter 17:18
+  20:29 T -> type parameter 17:18
+  21:18 value -> parameter 20:22
+  24:33 T -> type parameter 17:18
+  24:39 U -> type parameter 24:14
+  24:43 Box -> class 17:14
+  24:47 U -> type parameter 24:14
+  25:16 Box -> class 17:14
+  25:20 U -> type parameter 24:14
+  25:23 change -> parameter 24:17
+  29:24 int -> global
+  29:38 int -> global
+  29:44 unit -> import lib.tz:unit
+  29:51 int -> global
+  32:23 prices -> parameter 29:16
+  35:5 sum -> variable 30:7
+  35:12 price -> variable 32:14
+  35:20 scale -> variable 33:11
+  38:10 later -> function 40:12
+  38:16 sum -> variable 30:7
+  38:23 scale -> parameter 29:31
+  40:25 int -> global
+  40:31 int -> global
+  41:12 value -> parameter 40:18
+  41:20 unit -> import lib.tz:unit
+  45:38 int -> global
+  45:44 int -> global
+  46:7 count -> parameter 45:31
+  50:10 repeat -> function 45:24
+  50:17 count -> parameter 45:31
+  53:19 Shape -> import lib.tz:Shape
+  53:25 total -> function 29:10
+  54:14 Color -> enum 12:6
+  54:22 Color -> enum 12:6
+  55:21 URL -> import tz:url:URL
+  56:13 shape -> variable 53:7
+  56:28 shape -> variable 53:7
+  58:1 console -> global
+  58:13 again -> variable 45:7
+  58:23 color -> variable 54:7
+  58:30 address -> variable 55:7
+  58:39 kind -> variable 56:7

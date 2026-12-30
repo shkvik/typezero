@@ -65,8 +65,13 @@ export class ParserComposition {
   readonly declarationFileParser: DeclarationFileParser;
   readonly patternAssignmentParser: PatternAssignmentParser;
 
-  constructor(source: Read<Buffer>, tokens: Own<Token[]>, library: boolean) {
-    this.parserContext = new ParserContext(tokens, library);
+  constructor(
+    source: Read<Buffer>,
+    tokens: Own<Token[]>,
+    library: boolean,
+    isRewritten: boolean,
+  ) {
+    this.parserContext = new ParserContext(tokens, library, isRewritten);
 
     this.callParser = new CallParser(this);
     this.loopParser = new LoopParser(this);

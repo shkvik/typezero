@@ -1,0 +1,15 @@
+import { BoxShelf } from "./box-shelf.tz";
+
+export class Box {
+  count: int;
+  readonly boxShelf: BoxShelf;
+
+  constructor() {
+    this.count = 0;
+    this.boxShelf = new BoxShelf(this);
+  }
+
+  public grown(): void {
+    this.count += 3;
+  }
+}

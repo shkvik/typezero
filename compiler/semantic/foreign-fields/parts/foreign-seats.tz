@@ -1,4 +1,5 @@
 import {
+  ClassEntry,
   PartSeat,
   PartSource,
   SourceRoot,
@@ -275,7 +276,11 @@ export class ForeignSeats {
       name: "",
     });
 
-    return `${entry.name}${kClassMark}`;
+    return this.homeName(entry);
+  }
+
+  public readonly homeName(entry: ClassEntry): string {
+    return `${entry.name}${kClassMark}${entry.id}`;
   }
 
   public seatMade(

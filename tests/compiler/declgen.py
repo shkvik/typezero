@@ -17,7 +17,6 @@ Where tz knowingly differs from TypeScript the generator follows tz:
     one body, no generic methods in an interface;
   - the fields a constructor declares in its parameters ('private p: T')
     come first among the fields of the class, wherever the constructor is;
-  - a part of a class ('partial class') is not exported;
   - imports are by name: no 'import * as', no default import (but a JSON
     file is imported whole), no 'import type'; no 'export default', no
     'export * as'.
@@ -406,17 +405,17 @@ def members():
     return made
 
 
-def class_shape(parts, word="A", abstract=0, partial=0, type_params=(),
+def class_shape(parts, word="A", abstract=0, type_params=(),
                 base=None, base_expr=None, interfaces=(), decorators=(),
                 base_args=()):
     fields = [shape for part in parts for shape in part.fields]
     fields.sort(key=lambda shape: "form=3" not in shape[0])
     methods = [shape for part in parts for shape in part.methods]
     ctors = [shape for part in parts for shape in part.ctors]
-    line = ('Class "%s" abstract=%d partial=%d expr=0 generic=%d tp=%d '
+    line = ('Class "%s" abstract=%d partial=0 expr=0 generic=%d tp=%d '
             'base=%d baseExpr=%d baseArgs=%d ifaces=%d dec=%d fields=%d '
             'methods=%d ctors=%d' % (
-                word, abstract, partial, bool(type_params), len(type_params),
+                word, abstract, bool(type_params), len(type_params),
                 base is not None, base_expr is not None, len(base_args),
                 len(interfaces),
                 len(decorators), len(fields), len(methods), len(ctors)))
@@ -495,8 +494,8 @@ def module_line(text, *entries):
     return Decl(text, S("Empty"), "module", extra=entries)
 
 
-def imported(path, *names, part_list=0):
-    lines = ['Import "%s" "" 0 %d %d' % (path, part_list, len(names))]
+def imported(path, *names):
+    lines = ['Import "%s" "" 0 %d' % (path, len(names))]
     lines += ['  Name "%s" "%s"' % pair for pair in names]
     return lines
 
@@ -515,8 +514,6 @@ def module_atoms():
                     *imported("./m.tz", same, ("b", "c"))),
         module_line('import { a, } from "node:fs";',
                     *imported("node:fs", same)),
-        module_line('import "./part.tz";',
-                    *imported("./part.tz", part_list=1)),
         module_line('import config from "./config.json" with { type: "json" };',
                     *imported("./config.json", ("json", "config"))),
         module_line("export { a };", *exported(0, "", same)),
@@ -578,7 +575,6 @@ def declaration_atoms():
                                    [t_type])), "interface", ["I"]),
         class_with([]),
         class_with([], "abstract class A", abstract=1),
-        class_with([], "partial class A", partial=1),
         class_with([], "class A<T>", type_params=[type_param("T")]),
         class_with([], "class A<T> extends B<T> implements C<T>",
                    type_params=[type_param("T")], base=generic_base,
@@ -706,7 +702,7 @@ def member_pairs():
 def exports(plain):
     for item in plain:
         node = item.node
-        hidden = node.text.startswith(("@", "partial "))
+        hidden = node.text.startswith("@")
         if node.declares and not hidden:
             yield E.Item("X", (("export", 0, node.kind),),
                          export_of(node.text, node.shape, node.declares,

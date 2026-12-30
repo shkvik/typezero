@@ -26,13 +26,10 @@ export class ModuleDumper {
       const wholeIsDefault = this.dumperComposition.textDumper.flag(
         whole?.isDefault ?? false,
       );
-      const isPartList = this.dumperComposition.textDumper.flag(
-        decl.isPartList,
-      );
 
       this.dumperComposition.lineDumper.line(
         `Import ${decl.loc} ${path} ${from.loc} ${wholeName} ${wholeLoc} ` +
-          `${wholeIsDefault} ${isPartList} ${this.dumperComposition.tree.namesOf(decl.namesList).length}`,
+          `${wholeIsDefault} ${this.dumperComposition.tree.namesOf(decl.namesList).length}`,
       );
       const names = this.dumperComposition.tree.namesOf(decl.namesList);
 

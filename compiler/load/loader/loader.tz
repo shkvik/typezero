@@ -6,8 +6,8 @@ import {
   Module,
   ParsedDeclaration,
 } from "../../program/module/types/module.types.tz";
-import { PartJoin } from "../partial-classes/types/partial-classes.types.tz";
-import { PartialClasses } from "../partial-classes/partial-classes.tz";
+import { PartJoin } from "../part-joins/types/part-joins.types.tz";
+import { PartJoins } from "../part-joins/part-joins.tz";
 import {
   LoadResult,
   ModuleState,
@@ -71,20 +71,13 @@ export class Loader {
     }
 
     const opened = replace(this.loaderComposition.loaderContext.opened, []);
-    const parts = new PartialClasses(
-      opened,
-      this.loaderComposition.loaderContext.order.slice(),
-    );
-
-    parts.join();
-
-    const joined = parts.takeModules();
-    const joins = parts.takeJoins();
+    const parts = new PartJoins();
+    const joins = parts.run(opened, this.loaderComposition.loaderContext.order);
     const visited = new Set<int>(this.loaderComposition.loaderContext.order);
     const modules: Module[] = [];
     const items = new Map<int, int[]>();
 
-    for (const module of joined.drain()) {
+    for (const module of opened.drain()) {
       if (visited.has(module.id)) {
         const ids = this.loaderComposition.loaderContext.flattener.itemIds(
           module.parsed.file.items,
@@ -137,7 +130,7 @@ export class Loader {
     module.problems.sort((first, second) => first.loc - second.loc);
 
     const kept = this.withoutParts(module.parsed.file.items, ids);
-    const partIds = this.partIds(module.partItems, ids);
+    const partIds = this.partIds(module, ids);
     const itemsList =
       this.loaderComposition.loaderContext.flattener.stmtIdList(kept);
     const partsList =
@@ -213,12 +206,21 @@ export class Loader {
     return kept;
   }
 
-  private readonly partIds(partItems: Read<int[]>, ids: Read<int[]>): int[] {
+  private readonly partIds(module: Read<OpenModule>, ids: Read<int[]>): int[] {
     const found: int[] = [];
+    if (module.parsed.source.isRewritten != true) {
+      return found;
+    }
 
-    for (const item of partItems) {
-      const id = ids[item];
-      if (id != undefined) {
+    const items = module.parsed.file.items;
+
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index];
+      const id = ids[index];
+      if (id == undefined || item?.kind != StmtKind.Class) {
+        continue;
+      }
+      if (item.isPartial) {
         found.push(id);
       }
     }

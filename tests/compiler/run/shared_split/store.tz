@@ -1,5 +1,3 @@
-import "./store.partial.reads.tz";
-
 export class Store {
   private readonly items: Shared<string[]>;
 
@@ -9,5 +7,13 @@ export class Store {
 
   public add(item: Own<string>): void {
     this.items.push(item);
+  }
+
+  public all(): string {
+    return this.items.join(" ");
+  }
+
+  public size(): int {
+    return this.items.length;
   }
 }

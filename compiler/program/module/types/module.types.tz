@@ -1,10 +1,7 @@
 import { SourceError } from "../../../diagnostic/types/message.types.tz";
 import { AstTree } from "../../ast/ast-tree/ast-tree.tz";
 import { DeclarationFile } from "../../ast/types/ast.types.declarations.tz";
-import {
-  ModulePath,
-  SourceFile,
-} from "../../ast/types/ast.types.modules.tz";
+import { ModulePath, SourceFile } from "../../ast/types/ast.types.modules.tz";
 import { AstList } from "../../ast/types/ast.types.span.tz";
 
 export type SourcePiece = { readonly path: string; readonly start: int };
@@ -13,6 +10,7 @@ export type SourceText = {
   readonly path: string;
   readonly text: Buffer;
   readonly isLibrary: boolean;
+  readonly isRewritten?: boolean;
   readonly pieces?: readonly SourcePiece[];
 };
 

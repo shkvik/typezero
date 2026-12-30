@@ -14,8 +14,18 @@ import { ParserComposition } from "./parser-composition.tz";
 export class FileParser {
   private readonly parserComposition: ParserComposition;
 
-  constructor(source: Read<Buffer>, tokens: Own<Token[]>, library: boolean) {
-    this.parserComposition = new ParserComposition(source, tokens, library);
+  constructor(
+    source: Read<Buffer>,
+    tokens: Own<Token[]>,
+    library: boolean,
+    isRewritten: boolean,
+  ) {
+    this.parserComposition = new ParserComposition(
+      source,
+      tokens,
+      library,
+      isRewritten,
+    );
   }
 
   public takeTokens(): Token[] {

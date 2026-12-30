@@ -1,3 +1,9 @@
-TZ1122.tz:2:3: error TZ1122: 'partial class' is written only at the top level of a file
+TZ1122.tz:1:1: error TZ1122: there is no 'partial class' in tz: split a big class into classes of their own; each takes the owner in its constructor, 'class Area { constructor(private readonly shape: Shape) {} }', and lies in a field of the owner, 'this.area = new Area(this)'
+partial class Shape {
+^
+TZ1122.tz:7:8: error TZ1122: there is no 'partial class' in tz: split a big class into classes of their own; each takes the owner in its constructor, 'class Area { constructor(private readonly shape: Shape) {} }', and lies in a field of the owner, 'this.area = new Area(this)'
+export partial class Point {}
+       ^
+TZ1122.tz:10:3: error TZ1122: there is no 'partial class' in tz: split a big class into classes of their own; each takes the owner in its constructor, 'class Area { constructor(private readonly shape: Shape) {} }', and lies in a field of the owner, 'this.area = new Area(this)'
   partial class Q {}
   ^

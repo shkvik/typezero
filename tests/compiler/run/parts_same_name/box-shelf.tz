@@ -1,0 +1,16 @@
+import { Box as Owner } from "./box.tz";
+
+class Box {
+  public shown(): string {
+    return "local";
+  }
+}
+
+export class BoxShelf {
+  constructor(private readonly owner: Owner) {}
+
+  public filled(): void {
+    this.owner.grown();
+    console.log(new Box().shown());
+  }
+}

@@ -4,7 +4,6 @@
 // of 'infer', an import, a global name, and a library name that needs no
 // import (URL).
 import { unit, Shape } from "./lib.tz";
-import "./parts/area.tz";
 
 type Pair<T> = { first: T; second: T };
 type Keys<T> = { [K in keyof T]: K };

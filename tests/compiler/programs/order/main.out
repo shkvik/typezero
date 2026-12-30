@@ -1,4 +1,4 @@
-modules 10
+modules 9
 shared.tz
   declaration shared.d.tz
 a.tz
@@ -11,17 +11,13 @@ node:fs/promises (library)
 node:fs (library)
 lib/index.tz
   "../shared.tz" 21 -> shared.tz
-shape.partial.area.tz
-  part Shape: area
-  "./shape.tz" 22 -> shape.tz
 shape.tz
-  "./shape.partial.area.tz" 7 -> shape.partial.area.tz
 main.tz
-  "./a.tz" 230 -> a.tz
-  "./b" 263 -> b.tz
-  "node:fs" 299 -> node:fs
-  "./lib" 333 -> lib/index.tz
-  "left-pad" 362 -> package
-  "./settings.json" 395 -> json
-  "./shape.tz" 458 -> shape.tz
-  "./shared.tz" 493 -> shared.tz
+  "./a.tz" 200 -> a.tz
+  "./b" 233 -> b.tz
+  "node:fs" 269 -> node:fs
+  "./lib" 303 -> lib/index.tz
+  "left-pad" 332 -> package
+  "./settings.json" 365 -> json
+  "./shape.tz" 428 -> shape.tz
+  "./shared.tz" 463 -> shared.tz

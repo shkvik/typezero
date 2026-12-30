@@ -1,0 +1,10 @@
+// Two owners of one name keep their parts in one file.
+import { Box } from "./one.tz";
+import { Box as Other } from "./two.tz";
+
+const box = new Box();
+const other = new Other();
+box.part.go();
+other.part.go();
+box.part.go();
+console.log(box.count, other.count);

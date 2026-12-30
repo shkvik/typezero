@@ -1,9 +1,11 @@
-import "./shape.partial.area.tz";
-
 export class Shape {
   public readonly side: int;
 
   public constructor(side: int) {
     this.side = side;
+  }
+
+  public area(): int {
+    return this.side * this.side;
   }
 }

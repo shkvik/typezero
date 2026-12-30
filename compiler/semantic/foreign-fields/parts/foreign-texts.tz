@@ -18,7 +18,6 @@ import { TypeMark } from "../../../program/ast/types/ast.types.types.tz";
 import { TokenKind } from "../../../load/token/types/token.types.tz";
 import { TypeKind } from "../../../program/type/types/type.types.tz";
 import {
-  kClassMark,
   kNoClass,
   kSlotMark,
   kThisWord,
@@ -596,7 +595,9 @@ export class ForeignTexts {
 
       let alias = this.slotName(entry.name, place.name);
       if (place.name == "") {
-        alias = `${entry.name} as ${entry.name}${kClassMark}`;
+        const home = this.foreignFields.foreignSeats.homeName(entry);
+
+        alias = `${entry.name} as ${home}`;
       }
 
       const path = this.pathBetween(module, entry.module);
@@ -607,8 +608,6 @@ export class ForeignTexts {
 
       texts.get(module)?.push(`import { ${alias} } from "${path}"; `);
     }
-
-    this.foreignFields.foreignJoins.partListsAdded(texts);
 
     for (const module of Array.from(
       this.foreignFields.foreignFieldsContext.guestModules,
@@ -636,7 +635,7 @@ export class ForeignTexts {
     }
   }
 
-  public readonly pathBetween(from: int, to: int): string {
+  private readonly pathBetween(from: int, to: int): string {
     const modules = this.foreignFields.values.types.program.modules;
     const first = modules[from]?.source.path ?? "";
     const second = modules[to]?.source.path ?? "";

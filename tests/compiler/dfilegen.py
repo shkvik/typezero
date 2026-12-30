@@ -266,9 +266,9 @@ def module_name(word, alias):
 def module_cases():
     path = '"./a.tz"'
     yield Case("import", 'import { A } from %s;' % path,
-               ['Import %s "" 0 0 1' % path, module_name("A", "A")], [])
+               ['Import %s "" 0 1' % path, module_name("A", "A")], [])
     yield Case("import", 'import { A as B, C } from %s;' % path,
-               ['Import %s "" 0 0 2' % path, module_name("A", "B"),
+               ['Import %s "" 0 2' % path, module_name("A", "B"),
                 module_name("C", "C")], [])
     yield Case("export", "export { A };",
                ['Export 0 "" 1', module_name("A", "A")], [])
@@ -419,7 +419,7 @@ def write_declaration(work, name, text):
 
 POSITION = re.compile(r"^(\s*[A-Za-z]+) -?\d+")
 DROPPED = re.compile(r" (?:src|pattern|locs)=\S+")
-IMPORT = re.compile(r'^Import \d+ ("[^"]*") \d+ ("[^"]*") -?\d+ (\d) (\d) (\d+)$')
+IMPORT = re.compile(r'^Import \d+ ("[^"]*") \d+ ("[^"]*") -?\d+ (\d) (\d+)$')
 EXPORT = re.compile(r'^Export \d+ (\d) ("[^"]*") -?\d+ (\d+)$')
 MODULE_NAME = re.compile(r'^  Name ("[^"]*") \d+ ("[^"]*") \d+$')
 SECTION = re.compile(r"^(items|classes|imports|exports) \d+$")

@@ -1,3 +1,11 @@
+partial class Shape {
+  public area(): int {
+    return 1;
+  }
+}
+
+export partial class Point {}
+
 function f() {
   partial class Q {}
 }
