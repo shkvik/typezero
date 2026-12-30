@@ -1,0 +1,5 @@
+import { readInt } from "../../../input.tz";
+
+const inches = (readInt() + 1) / 3;
+
+console.log(inches / 12, inches % 12);

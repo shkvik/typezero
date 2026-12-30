@@ -1,0 +1,15 @@
+import { readPair } from "../../../input.tz";
+
+const [width, height] = readPair();
+
+function diagonals(size: int): int {
+  let count = 0;
+
+  for (let length = 2; length <= size; length += 2) {
+    count += size - length + 1;
+  }
+
+  return count;
+}
+
+console.log(diagonals(width) * diagonals(height));

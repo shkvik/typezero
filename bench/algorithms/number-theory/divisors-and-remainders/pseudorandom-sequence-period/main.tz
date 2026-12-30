@@ -1,0 +1,20 @@
+import { readInts } from "../../../input.tz";
+import { at, filled, put } from "../../../lists.tz";
+
+const [a = 0, b = 0, m = 1, start = 0] = readInts();
+const places = filled(m, -1);
+
+function main(): void {
+  let value = start;
+  let step = 0;
+
+  while (m > 0 && at(places, value) < 0) {
+    put(places, value, step);
+    value = (a * value + b) % m;
+    step++;
+  }
+
+  console.log(step - at(places, value));
+}
+
+main();

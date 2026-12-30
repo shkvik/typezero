@@ -1,0 +1,112 @@
+import { readPair } from "../../../input.tz";
+import { at, power, zeros } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+
+class Counting {
+  private readonly degree: int;
+  private readonly inverses: int[];
+  private readonly factorial: int;
+
+  constructor(private readonly size: int) {
+    this.degree = (size * (size + 1)) / 2;
+    this.inverses = [0, 1];
+
+    for (let index = 2; index <= this.degree + 1; index++) {
+      const rest = at(this.inverses, kModulo % index);
+
+      this.inverses.push(((kModulo - kModulo / index) * rest) % kModulo);
+    }
+
+    let factorial = 1;
+
+    for (let index = 1; index <= size; index++) {
+      factorial = (factorial * index) % kModulo;
+    }
+
+    this.factorial = factorial;
+  }
+
+  public atLeast(limit: int): int {
+    if (limit > this.degree) {
+      return 0;
+    }
+
+    const product = this.product();
+    let total = 0;
+    let scale = 1;
+
+    for (let index = 1; index <= this.degree; index++) {
+      scale = (scale * at(this.inverses, index)) % kModulo;
+    }
+
+    if (this.degree % 2 == 1) {
+      scale = kModulo - scale;
+    }
+
+    for (let point = 0; point <= this.degree; point++) {
+      let coefficient = 0;
+      let sum = 0;
+
+      for (let place = this.degree; place >= limit; place--) {
+        coefficient = (at(product, place + 1) + point * coefficient) % kModulo;
+        sum += coefficient;
+      }
+
+      const share = ((sum % kModulo) * scale) % kModulo;
+
+      total = (total + share * this.valueAt(point)) % kModulo;
+      scale = (scale * (this.degree - point)) % kModulo;
+      scale = (scale * at(this.inverses, point + 1)) % kModulo;
+      scale = (kModulo - scale) % kModulo;
+    }
+
+    return total;
+  }
+
+  private product(): int[] {
+    let product = [1];
+
+    for (let point = 0; point <= this.degree; point++) {
+      const next: int[] = [];
+      let before = 0;
+
+      for (const value of product) {
+        next.push((before + (kModulo - point) * value) % kModulo);
+        before = value;
+      }
+
+      next.push(before);
+      product = next;
+    }
+
+    return product;
+  }
+
+  private valueAt(point: int): int {
+    const values = [1];
+    let powered = 1;
+
+    for (let size = 1; size <= this.size; size++) {
+      let sum = 0;
+
+      for (let left = 0; left < size; left++) {
+        sum += at(values, left) * at(values, size - 1 - left);
+
+        if (sum >= 8000000000000000000) {
+          sum %= kModulo;
+        }
+      }
+
+      powered = (powered * point) % kModulo;
+      sum = ((sum % kModulo) * powered) % kModulo;
+      values.push((sum * at(this.inverses, size)) % kModulo);
+    }
+
+    return (at(values, this.size) * this.factorial) % kModulo;
+  }
+}
+
+const [size, limit] = readPair();
+
+console.log(new Counting(size).atLeast(limit));

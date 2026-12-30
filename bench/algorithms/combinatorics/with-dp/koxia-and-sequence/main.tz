@@ -1,0 +1,39 @@
+import { readTriple } from "../../../input.tz";
+
+const [size, sum, whole] = readTriple();
+
+function main(): void {
+  let answer = 0;
+
+  if (size % 2 == 1) {
+    for (let bit = 0; bit < 20; bit++) {
+      const own = 1 << bit;
+
+      if ((whole & own) == 0 || sum < own) {
+        continue;
+      }
+
+      const rest = whole ^ own;
+      const taken = sum - own;
+      let parity = 0;
+
+      for (
+        let part = rest;
+        part >= 0;
+        part = part == 0 ? -1 : (part - 1) & rest
+      ) {
+        const all = size * (part | own) - own;
+
+        if ((taken & ~all) == 0) {
+          parity ^= 1;
+        }
+      }
+
+      answer |= parity * own;
+    }
+  }
+
+  console.log(answer);
+}
+
+main();

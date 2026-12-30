@@ -1,0 +1,7 @@
+import { readPair } from "../../../input.tz";
+
+const [toys, sum] = readPair();
+const low = Math.max(1, sum - toys);
+const high = (sum - 1) / 2;
+
+console.log(Math.max(0, high - low + 1));

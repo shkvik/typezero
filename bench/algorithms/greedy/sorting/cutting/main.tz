@@ -1,0 +1,34 @@
+import { readInts, readPair } from "../../../input.tz";
+import { at } from "../../../lists.tz";
+
+const [, budget] = readPair();
+const numbers = readInts();
+const prices: int[] = [];
+
+function main(): void {
+  let balance = 0;
+
+  for (let index = 0; index + 1 < numbers.length; index++) {
+    balance += at(numbers, index) % 2 == 0 ? 1 : -1;
+
+    if (balance == 0) {
+      prices.push(Math.abs(at(numbers, index) - at(numbers, index + 1)));
+    }
+  }
+
+  let left = budget;
+  let cuts = 0;
+
+  for (const price of prices.sort((a, b) => a - b)) {
+    if (price > left) {
+      break;
+    }
+
+    left -= price;
+    cuts++;
+  }
+
+  console.log(cuts);
+}
+
+main();

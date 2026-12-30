@@ -1,0 +1,11 @@
+import { readTriple } from "../../../input.tz";
+import { power } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+const [rows, columns, product] = readTriple();
+
+if (product == -1 && rows % 2 != columns % 2) {
+  console.log(0);
+} else {
+  console.log(power(power(2, rows - 1, kModulo), columns - 1, kModulo));
+}

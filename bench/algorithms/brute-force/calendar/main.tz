@@ -1,0 +1,11 @@
+import { readText } from "../../input.tz";
+
+function readDay(): int {
+  const [year = 0, month = 1, day = 1] = readText()
+    .split(":")
+    .map((part) => parseInt(part).unwrapOr(1));
+
+  return Date.UTC(year, month - 1, day) / 86400000;
+}
+
+console.log(Math.abs(readDay() - readDay()));

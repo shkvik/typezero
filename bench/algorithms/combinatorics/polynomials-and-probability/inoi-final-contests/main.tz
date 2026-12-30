@@ -1,0 +1,120 @@
+import { readTriple } from "../../../input.tz";
+import { at, power, Table, zeros } from "../../../lists.tz";
+
+class Contest {
+  private readonly choices: Table;
+  private readonly ways: int[];
+  private readonly sums: int[];
+
+  constructor(
+    private readonly seats: int,
+    private readonly people: int,
+    private readonly modulo: int,
+  ) {
+    this.choices = new Table(people + 1, people + 1, 0);
+    this.ways = [1];
+    this.sums = [0];
+
+    if (modulo <= 0) {
+      return;
+    }
+
+    for (let all = 0; all <= people; all++) {
+      this.choices.set(all, 0, 1);
+
+      for (let taken = 1; taken <= all; taken++) {
+        const before = this.choices.get(all - 1, taken - 1);
+
+        this.choices.set(
+          all,
+          taken,
+          (before + this.choices.get(all - 1, taken)) % modulo,
+        );
+      }
+    }
+  }
+
+  public answer(): int {
+    this.fillBlocks();
+
+    return this.joinBlocks();
+  }
+
+  private fillBlocks(): void {
+    const modulo = this.modulo;
+    if (modulo <= 0) {
+      return;
+    }
+
+    for (let size = 1; size <= this.people; size++) {
+      const free = power(size + 1, size - 1, modulo);
+      let sum = 0;
+
+      for (let left = 0; left < size; left++) {
+        const right = size - 1 - left;
+        const both = (at(this.ways, left) * at(this.ways, right)) % modulo;
+        const old =
+          (at(this.sums, left) * at(this.ways, right) +
+            at(this.ways, left) * at(this.sums, right)) %
+          modulo;
+        const walked = (left * (left + 1) + right * (right + 1)) / 2;
+        const here = (old * (size + 1) + both * walked) % modulo;
+
+        sum = (sum + here * this.choices.get(size - 1, left)) % modulo;
+      }
+
+      this.ways.push((free * power(2, size, modulo)) % modulo);
+      this.sums.push(sum);
+    }
+  }
+
+  private joinBlocks(): int {
+    const modulo = this.modulo;
+    let ways = zeros(this.people + 1);
+    let sums = zeros(this.people + 1);
+
+    if (modulo <= 0 || ways.length == 0) {
+      return 0;
+    }
+
+    ways[0] = 1;
+
+    for (let gap = 0; gap <= this.seats - this.people; gap++) {
+      const nextWays = zeros(this.people + 1);
+      const nextSums = zeros(this.people + 1);
+
+      for (let total = 0; total < nextWays.length; total++) {
+        let way = 0;
+        let sum = 0;
+
+        for (let size = 0; size <= total; size++) {
+          const chosen = this.choices.get(total, size);
+          const before = (at(ways, total - size) * chosen) % modulo;
+          const beforeSum = (at(sums, total - size) * chosen) % modulo;
+
+          way = (way + before * at(this.ways, size)) % modulo;
+          sum =
+            (sum +
+              ((beforeSum * at(this.ways, size)) % modulo) +
+              ((before * at(this.sums, size)) % modulo)) %
+            modulo;
+        }
+
+        nextWays[total] = way;
+
+        if (total < nextSums.length) {
+          nextSums[total] = sum;
+        }
+      }
+
+      ways = nextWays;
+      sums = nextSums;
+    }
+
+    return at(sums, this.people);
+  }
+}
+
+const [seats, people, modulo] = readTriple();
+
+console.log(new Contest(seats, people, modulo).answer());

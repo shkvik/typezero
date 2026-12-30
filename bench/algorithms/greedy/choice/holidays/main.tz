@@ -1,0 +1,7 @@
+import { readInt } from "../../../input.tz";
+
+const days = readInt();
+const weeks = days / 7;
+const rest = days % 7;
+
+console.log(2 * weeks + Math.max(0, rest - 5), 2 * weeks + Math.min(2, rest));

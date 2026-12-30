@@ -1,6 +1,0 @@
-import { readPair } from "../input.tz";
-
-const [red, blue] = readPair();
-const mixed = Math.min(red, blue);
-
-console.log(`${mixed} ${(Math.max(red, blue) - mixed) / 2}`);

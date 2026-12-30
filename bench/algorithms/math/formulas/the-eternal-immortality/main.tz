@@ -1,0 +1,15 @@
+import { readPair } from "../../../input.tz";
+
+const [a, b] = readPair();
+
+function main(): void {
+  let digit = 1;
+
+  for (let factor = a + 1; factor <= Math.min(b, a + 10); factor++) {
+    digit = (digit * (factor % 10)) % 10;
+  }
+
+  console.log(digit);
+}
+
+main();

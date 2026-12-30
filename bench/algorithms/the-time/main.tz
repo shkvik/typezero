@@ -1,9 +1,0 @@
-import { readInt, readText } from "../input.tz";
-
-const [hours = 0, minutes = 0] = readText()
-  .split(":")
-  .map((part) => parseInt(part).unwrapOr(0));
-const later = hours * 60 + minutes + readInt();
-const two = (value: int): string => `${value}`.padStart(2, "0");
-
-console.log(`${two((later / 60) % 24)}:${two(later % 60)}`);

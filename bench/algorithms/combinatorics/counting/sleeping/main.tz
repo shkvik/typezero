@@ -1,0 +1,37 @@
+import { readPair, readTriple } from "../../../input.tz";
+
+const [hours, minutes, digits] = readTriple();
+const [h1, m1] = readPair();
+const [h2, m2] = readPair();
+const nonZero = (value: int): int =>
+  [...String(value)].filter((digit) => digit != "0").length;
+const turned = nonZero(minutes - 1);
+
+function changes(last: int, needed: int): int {
+  let unit = 1;
+
+  for (let step = 1; step < needed; step++) {
+    unit *= 10;
+
+    if (unit > last) {
+      return 0;
+    }
+  }
+
+  return unit > 0 ? last / unit : 0;
+}
+
+function seen(hour: int, minute: int): int {
+  return (
+    hour * changes(minutes - 1, digits) +
+    changes(minute, digits) +
+    changes(hour, digits - turned)
+  );
+}
+
+const whole =
+  seen(hours - 1, minutes - 1) +
+  (nonZero(hours - 1) + turned >= digits ? 1 : 0);
+const isNext = h2 < h1 || (h2 == h1 && m2 < m1);
+
+console.log(seen(h2, m2) - seen(h1, m1) + (isNext ? whole : 0));

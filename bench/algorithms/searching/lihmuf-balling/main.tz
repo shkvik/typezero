@@ -1,0 +1,47 @@
+import { readPair } from "../../input.tz";
+
+const [boxes, most] = readPair();
+
+function common(a: int, b: int): int {
+  return b == 0 ? a : common(b, a % b);
+}
+
+function balls(step: int): int {
+  const shared = Math.max(1, common(step, boxes));
+  let sum = shared > 1 ? boxes : 0;
+
+  if (step <= 1) {
+    return 0;
+  }
+
+  for (let round = 0; round < step / shared; round++) {
+    const from = (round * boxes) / (step - 1) + 1;
+    const to = ((round + 1) * boxes - 1) / step;
+
+    if (from <= to) {
+      const count = to - from + 1;
+
+      sum += (((from + to) * count) / 2) * step - round * boxes * count;
+    }
+  }
+
+  return sum;
+}
+
+function main(): void {
+  let best = 1;
+  let largest = balls(1);
+
+  for (let step = 2; step <= most; step++) {
+    const own = balls(step);
+
+    if (own > largest) {
+      largest = own;
+      best = step;
+    }
+  }
+
+  console.log(best);
+}
+
+main();

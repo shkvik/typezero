@@ -1,7 +1,0 @@
-import { readText } from "../input.tz";
-
-const [column = "a", row = "1"] = readText();
-const side = (place: string, edges: string): int =>
-  edges.includes(place) ? 2 : 3;
-
-console.log(side(column, "ah") * side(row, "18") - 1);

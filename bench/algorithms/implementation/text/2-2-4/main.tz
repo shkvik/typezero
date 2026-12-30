@@ -1,0 +1,21 @@
+import { readText } from "../../../input.tz";
+
+function main(): void {
+  let result = 0;
+  let operand = 0;
+  let sign = 1;
+
+  for (const symbol of readText()) {
+    if (symbol == "+" || symbol == "-") {
+      result += sign * operand;
+      operand = symbol == "+" ? -5 : -3;
+      sign = symbol == "+" ? 1 : -1;
+    } else {
+      operand = operand * 10 + parseInt(symbol).unwrapOr(0);
+    }
+  }
+
+  console.log(result + sign * operand);
+}
+
+main();

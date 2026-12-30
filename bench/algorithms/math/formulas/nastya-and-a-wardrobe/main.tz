@@ -1,0 +1,17 @@
+import { readPair } from "../../../input.tz";
+import { power } from "../../../lists.tz";
+
+const kModulo = 1_000_000_007;
+const [dresses, months] = readPair();
+
+function expected(): int {
+  if (dresses == 0) {
+    return 0;
+  }
+
+  const start = (2 * (dresses % kModulo) - 1 + kModulo) % kModulo;
+
+  return (start * power(2, months, kModulo) + 1) % kModulo;
+}
+
+console.log(expected());

@@ -1,0 +1,6 @@
+import { readInts } from "../../input.tz";
+
+const [cakes = 1, time = 1, batch = 1, build = 1] = readInts();
+const batches = (cakes + batch - 1) / Math.max(1, batch);
+
+console.log((batches - 1) * time > build ? "YES" : "NO");

@@ -1,4 +1,0 @@
-import { readInt, readInts } from "../input.tz";
-
-readInt();
-console.log(Math.max(0, Math.max(0, ...readInts()) - 25));

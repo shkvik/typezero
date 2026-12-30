@@ -1,0 +1,11 @@
+import { readInts, readPair } from "../../../input.tz";
+
+const [lights] = readPair();
+const buttons = readInts();
+const turned: int[] = [];
+
+for (let light = 1; light <= lights; light++) {
+  turned.push(buttons.find((button) => button <= light) ?? 0);
+}
+
+console.log(turned.join(" "));

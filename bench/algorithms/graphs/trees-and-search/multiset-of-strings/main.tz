@@ -1,0 +1,37 @@
+import { readTriple } from "../../../input.tz";
+import { at, filled } from "../../../lists.tz";
+import { Series } from "../../../series.tz";
+
+const kModulo = 998244353;
+const [depth, most, wanted] = readTriple();
+
+function main(): void {
+  let size = 1;
+
+  while (size <= Math.max(most, wanted)) {
+    size *= 2;
+  }
+
+  const series = new Series(2 * size, kModulo);
+  let ways = filled(most + 1, 1);
+
+  for (let level = 1; level < depth; level++) {
+    const sum = ways.reduce((total, count) => (total + count) % kModulo, 0);
+    const both = series.product(ways, ways, size);
+    const next: int[] = [];
+    let rest = (sum * sum) % kModulo;
+
+    for (let value = 0; value <= most; value++) {
+      const own = at(both, value);
+
+      next.push((rest + own * (most - value)) % kModulo);
+      rest = (rest - own + kModulo) % kModulo;
+    }
+
+    ways = next;
+  }
+
+  console.log(at(series.product(ways, ways, size), wanted));
+}
+
+main();

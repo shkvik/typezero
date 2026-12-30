@@ -1,0 +1,72 @@
+import { readPair } from "../../input.tz";
+import { add, at, filled, power, put } from "../../lists.tz";
+
+const kModulo = 1000000007;
+const [length, letters] = readPair();
+const signs = filled(2 * length + 1, 0);
+const divisors: int[][] = [];
+
+put(signs, 1, 1);
+
+for (let number = 0; number <= 2 * length; number++) {
+  divisors.push([]);
+}
+
+for (let divisor = 1; divisor <= 2 * length; divisor++) {
+  const sign = at(signs, divisor);
+
+  if (sign == 0) {
+    continue;
+  }
+
+  for (let number = divisor; number <= 2 * length; number += divisor) {
+    divisors[number]?.push(divisor);
+
+    if (number > divisor) {
+      add(signs, number, -sign);
+    }
+  }
+}
+
+const powers = [1];
+
+for (let index = 1; index <= length; index++) {
+  powers.push((at(powers, index - 1) * letters) % kModulo);
+}
+
+function coprime(sum: int, from: int, to: int): int {
+  let count = 0;
+
+  for (const divisor of divisors[sum] ?? []) {
+    if (divisor > 0) {
+      count += at(signs, divisor) * (to / divisor - (from - 1) / divisor);
+    }
+  }
+
+  return count;
+}
+
+function main(): void {
+  let total = 0;
+
+  for (let common = 1; common < length; common++) {
+    const most = (length - 1) / common;
+
+    for (let sum = 2; sum <= 2 * most; sum++) {
+      const pairs = coprime(
+        sum,
+        Math.max(1, sum - most),
+        Math.min(most, sum - 1),
+      );
+      const free = Math.max(common, sum * common - length);
+
+      total = (total + pairs * at(powers, free)) % kModulo;
+    }
+  }
+
+  const all = power(at(powers, length), kModulo - 2, kModulo);
+
+  console.log((total * all) % kModulo);
+}
+
+main();

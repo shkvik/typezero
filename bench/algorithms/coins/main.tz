@@ -1,5 +1,0 @@
-import { readPair } from "../input.tz";
-
-const [largest, sum] = readPair();
-
-console.log(largest == 0 ? 0 : (sum + largest - 1) / largest);

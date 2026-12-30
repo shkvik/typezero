@@ -1,0 +1,42 @@
+import { readText } from "../../../input.tz";
+
+function movesFor(text: string, ending: string): int | undefined {
+  const digits = text.split("");
+  let moves = 0;
+
+  for (let index = 1; index >= 0; index--) {
+    const place = digits.length - 2 + index;
+    const from = digits.slice(0, place + 1).lastIndexOf(ending.charAt(index));
+    if (from == -1) {
+      return undefined;
+    }
+
+    digits.splice(from, 1);
+    digits.splice(place, 0, ending.charAt(index));
+    moves += place - from;
+  }
+
+  const lead = digits.findIndex((digit) => digit != "0");
+  if (lead == -1) {
+    return undefined;
+  }
+
+  const first = digits[lead] ?? "0";
+
+  digits.splice(lead, 1);
+  digits.unshift(first);
+
+  const value = parseInt(digits.join("")).unwrapOr(1);
+  if (value % 25 != 0) {
+    return undefined;
+  }
+
+  return moves + lead;
+}
+
+const text = readText();
+const all = ["00", "25", "50", "75"]
+  .map((ending) => movesFor(text, ending))
+  .filter((moves) => moves != undefined);
+
+console.log(all.length == 0 ? -1 : Math.min(...all));

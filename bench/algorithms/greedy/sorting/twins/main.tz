@@ -1,0 +1,21 @@
+import { readInt, readInts } from "../../../input.tz";
+import { at } from "../../../lists.tz";
+
+readInt();
+
+const coins = readInts().sort((a, b) => b - a);
+const all = coins.reduce((sum, coin) => sum + coin, 0);
+
+function main(): void {
+  let own = 0;
+  let taken = 0;
+
+  while (2 * own <= all) {
+    own += at(coins, taken);
+    taken++;
+  }
+
+  console.log(taken);
+}
+
+main();

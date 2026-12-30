@@ -1,0 +1,12 @@
+import { readText } from "../../../input.tz";
+
+const gestures = [readText(), readText(), readText()];
+const beats = (one: string, other: string): boolean =>
+  (one == "rock" && other == "scissors") ||
+  (one == "scissors" && other == "paper") ||
+  (one == "paper" && other == "rock");
+const winner = gestures.findIndex((own, index) =>
+  gestures.every((other, place) => place == index || beats(own, other)),
+);
+
+console.log("FMS".at(winner >= 0 ? winner : 5) ?? "?");

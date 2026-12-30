@@ -1,0 +1,65 @@
+import { readTriple } from "../../../input.tz";
+
+const [point, value, twice] = readTriple();
+
+function isSolved(): boolean {
+  if (value < 2 || twice < value) {
+    return false;
+  }
+
+  let sum = 0;
+  let scale = 1;
+  let isLarge = false;
+
+  for (let rest = twice; rest > 0; rest /= value) {
+    const digit = rest % value;
+
+    if (digit > 0) {
+      if (isLarge || digit > (value - sum) / Math.max(1, scale)) {
+        return false;
+      }
+
+      sum += digit * scale;
+    }
+
+    if (isLarge || scale > value / Math.max(1, point)) {
+      isLarge = true;
+    } else {
+      scale *= point;
+    }
+  }
+
+  return sum == value;
+}
+
+function isPower(): boolean {
+  if (value < 2) {
+    return false;
+  }
+
+  let rest = twice;
+  let count = 0;
+
+  while (rest % value == 0 && rest > 0) {
+    rest /= value;
+    count++;
+  }
+
+  return rest == 1 && count >= 2;
+}
+
+if (value == 1 && point == 1) {
+  console.log(twice == 1 ? "inf" : "0");
+} else {
+  let count = value == twice ? 1 : 0;
+
+  if (isSolved()) {
+    count++;
+  }
+
+  if (point == 1 && isPower()) {
+    count++;
+  }
+
+  console.log(count);
+}

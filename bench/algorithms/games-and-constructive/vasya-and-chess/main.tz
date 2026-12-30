@@ -1,0 +1,8 @@
+import { readInt } from "../../input.tz";
+
+if (readInt() % 2 == 0) {
+  console.log("white");
+  console.log("1 2");
+} else {
+  console.log("black");
+}

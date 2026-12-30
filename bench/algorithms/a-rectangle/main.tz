@@ -1,7 +1,0 @@
-import { readInts } from "../input.tz";
-
-const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = readInts();
-const wide = (x2 - x1) / 2;
-const high = (y2 - y1) / 2;
-
-console.log((wide + 1) * (high + 1) + wide * high);

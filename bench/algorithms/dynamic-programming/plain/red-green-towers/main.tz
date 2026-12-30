@@ -1,0 +1,34 @@
+import { readPair } from "../../../input.tz";
+import { at, put, zeros } from "../../../lists.tz";
+
+const kModulo = 1_000_000_007;
+const [red, green] = readPair();
+const least = Math.min(red, green);
+const most = Math.max(red, green);
+const ways = zeros(least + 1);
+
+function main(): void {
+  let used = 0;
+
+  put(ways, 0, 1);
+
+  for (let level = 1; used + level <= red + green; level++) {
+    used += level;
+
+    for (let taken = Math.min(least, used); taken >= level; taken--) {
+      const sum = at(ways, taken) + at(ways, taken - level);
+
+      put(ways, taken, sum >= kModulo ? sum - kModulo : sum);
+    }
+  }
+
+  let towers = 0;
+
+  for (let taken = Math.max(0, used - most); taken <= least; taken++) {
+    towers += at(ways, taken);
+  }
+
+  console.log(towers % kModulo);
+}
+
+main();

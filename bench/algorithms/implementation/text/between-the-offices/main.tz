@@ -1,0 +1,7 @@
+import { readInt, readText } from "../../../input.tz";
+
+readInt();
+
+const days = readText();
+
+console.log(days.startsWith("S") && days.endsWith("F") ? "YES" : "NO");

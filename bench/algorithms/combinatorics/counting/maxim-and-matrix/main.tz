@@ -1,0 +1,46 @@
+import { readPair } from "../../../input.tz";
+
+const [limit, sum] = readPair();
+
+function choose(all: int, taken: int): int {
+  if (taken < 0 || taken > all) {
+    return 0;
+  }
+
+  let ways = 1;
+
+  for (let index = 1; index <= taken; index++) {
+    ways = (ways * (all - index + 1)) / index;
+  }
+
+  return ways;
+}
+
+function numbers(ones: int): int {
+  const end = limit + 2;
+  let left = ones;
+  let count = 0;
+
+  for (let bit = 42; bit >= 0; bit--) {
+    if (((end >> bit) & 1) == 1) {
+      count += choose(bit, left);
+      left--;
+    }
+  }
+
+  return count;
+}
+
+function main(): void {
+  let ones = 1;
+  let rest = sum;
+
+  while (rest % 2 == 0) {
+    rest /= 2;
+    ones++;
+  }
+
+  console.log(rest == 1 ? numbers(ones) - (sum == 1 ? 1 : 0) : 0);
+}
+
+main();

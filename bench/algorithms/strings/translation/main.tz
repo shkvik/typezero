@@ -1,0 +1,5 @@
+import { readText } from "../../input.tz";
+
+const word = readText();
+
+console.log([...readText()].reverse().join("") == word ? "YES" : "NO");

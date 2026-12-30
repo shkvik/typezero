@@ -1,0 +1,18 @@
+import { readInt, readPair } from "../../../input.tz";
+
+const step = readInt();
+const [hours, minutes] = readPair();
+
+function main(): void {
+  let time = hours * 60 + minutes;
+  let presses = 0;
+
+  while ((time / 60) % 10 != 7 && (time % 60) % 10 != 7) {
+    time = (time - step + 1440) % 1440;
+    presses++;
+  }
+
+  console.log(presses);
+}
+
+main();

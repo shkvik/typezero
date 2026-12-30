@@ -1,4 +1,0 @@
-import { readInt, readInts } from "../input.tz";
-
-readInt();
-console.log(new Set(readInts().filter((score) => score > 0)).size);

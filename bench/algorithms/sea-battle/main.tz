@@ -1,8 +1,0 @@
-import { readInts } from "../input.tz";
-import { at } from "../lists.tz";
-
-const sides = readInts();
-const width = at(sides, 0);
-const height = at(sides, 1) + at(sides, 3);
-
-console.log(2 * (width + height) + 4);

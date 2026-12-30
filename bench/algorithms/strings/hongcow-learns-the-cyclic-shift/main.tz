@@ -1,0 +1,10 @@
+import { readText } from "../../input.tz";
+
+const word = readText();
+const shifts = new Set<string>();
+
+for (let shift = 0; shift < word.length; shift++) {
+  shifts.add(`${word.slice(shift)}${word.slice(0, shift)}`);
+}
+
+console.log(shifts.size);

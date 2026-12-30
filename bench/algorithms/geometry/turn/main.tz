@@ -1,0 +1,5 @@
+import { readInt } from "../../input.tz";
+
+const angle = ((readInt() % 360) + 360) % 360;
+
+console.log(angle == 315 ? 0 : ((angle + 44) / 90) % 4);

@@ -1,8 +1,0 @@
-import { readText } from "../input.tz";
-
-const first = [...readText()];
-const second = [...readText()];
-
-console.log(
-  first.map((digit, index) => (digit == second[index] ? "0" : "1")).join(""),
-);

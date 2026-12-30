@@ -1,0 +1,123 @@
+import { readPair } from "../../../input.tz";
+import { at, Factorials, put, zeros } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+const [songs, total] = readPair();
+const lists: int[][] = [[], [], []];
+
+for (let song = 0; song < songs; song++) {
+  const [time, genre] = readPair();
+
+  lists[genre - 1]?.push(time);
+}
+
+const [first = [], second = [], third = []] = lists;
+const a = first.length + 1;
+const b = second.length + 1;
+const c = third.length + 1;
+const width = total + 1;
+const both = zeros(a * b * width);
+const alone = zeros(c * width);
+
+put(both, 0, 1);
+put(alone, 0, 1);
+
+function take(cells: int[], time: int, step: int, most: int, inner: int): void {
+  for (let row = most - 1; row >= 1; row--) {
+    for (let column = 0; column < inner; column++) {
+      const from = (row - 1) * step + column * width;
+      const to = row * step + column * width;
+
+      for (let sum = total; sum >= time; sum--) {
+        const own = at(cells, to + sum) + at(cells, from + sum - time);
+
+        put(cells, to + sum, own >= kModulo ? own - kModulo : own);
+      }
+    }
+  }
+}
+
+for (const time of first) {
+  take(both, time, b * width, a, b);
+}
+
+for (const time of second) {
+  for (let row = 0; row < a; row++) {
+    for (let column = b - 1; column >= 1; column--) {
+      const to = (row * b + column) * width;
+
+      for (let sum = total; sum >= time; sum--) {
+        const own = at(both, to + sum) + at(both, to - width + sum - time);
+
+        put(both, to + sum, own >= kModulo ? own - kModulo : own);
+      }
+    }
+  }
+}
+
+for (const time of third) {
+  take(alone, time, width, c, 1);
+}
+
+const orders = zeros(a * b * c * 3);
+
+for (let x = 0; x < a; x++) {
+  for (let y = 0; y < b; y++) {
+    for (let z = 0; z < c; z++) {
+      const cell = ((x * b + y) * c + z) * 3;
+      const counts = [x, y, z];
+      const steps = [b * c * 3, c * 3, 3];
+
+      for (let last = 0; last < 3; last++) {
+        if (at(counts, last) == 0) {
+          continue;
+        }
+
+        const before = cell - at(steps, last);
+        const others =
+          at(orders, before + ((last + 1) % 3)) +
+          at(orders, before + ((last + 2) % 3));
+
+        put(orders, cell + last, x + y + z == 1 ? 1 : others % kModulo);
+      }
+    }
+  }
+}
+
+const factorials = new Factorials(songs, kModulo);
+
+function main(): void {
+  let answer = 0;
+
+  for (let x = 0; x < a; x++) {
+    for (let y = 0; y < b; y++) {
+      for (let z = 0; z < c; z++) {
+        const cell = ((x * b + y) * c + z) * 3;
+        const own =
+          at(orders, cell) + at(orders, cell + 1) + at(orders, cell + 2);
+
+        if (own == 0) {
+          continue;
+        }
+
+        let ways = 0;
+
+        for (let sum = 0; sum <= total; sum++) {
+          const pair = at(both, (x * b + y) * width + sum);
+
+          ways = (ways + pair * at(alone, z * width + total - sum)) % kModulo;
+        }
+
+        const mixed = (factorials.of(x) * factorials.of(y)) % kModulo;
+        const arranged = (mixed * factorials.of(z)) % kModulo;
+        const part = ((own % kModulo) * arranged) % kModulo;
+
+        answer = (answer + part * ways) % kModulo;
+      }
+    }
+  }
+
+  console.log(answer);
+}
+
+main();

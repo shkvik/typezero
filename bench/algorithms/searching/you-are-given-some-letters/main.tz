@@ -1,0 +1,36 @@
+import { readPair } from "../../input.tz";
+
+const [a, b] = readPair();
+
+function periods(): int {
+  const size = a + b;
+  let count = 0;
+  let first = 1;
+
+  while (first <= size) {
+    const times = size / first;
+
+    if (times <= 0) {
+      break;
+    }
+
+    const last = size / times;
+    const leastA = (a + times) / (times + 1);
+    const leastB = (b + times) / (times + 1);
+    const mostA = a / times;
+    const mostB = b / times;
+
+    if (leastA <= mostA && leastB <= mostB) {
+      const from = Math.max(first, leastA + leastB);
+      const to = Math.min(last, mostA + mostB);
+
+      count += Math.max(0, to - from + 1);
+    }
+
+    first = last + 1;
+  }
+
+  return count;
+}
+
+console.log(periods());

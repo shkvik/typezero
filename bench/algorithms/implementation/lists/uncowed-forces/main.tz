@@ -1,0 +1,21 @@
+import { readInts, readPair } from "../../../input.tz";
+import { at } from "../../../lists.tz";
+
+const minutes = readInts();
+const wrong = readInts();
+const [good, bad] = readPair();
+
+function main(): void {
+  let score = 100 * good - 50 * bad;
+
+  for (const [index, minute] of minutes.entries()) {
+    const points = 500 * (index + 1);
+    const own = points - (minute * points) / 250 - 50 * at(wrong, index);
+
+    score += Math.max((3 * points) / 10, own);
+  }
+
+  console.log(score);
+}
+
+main();

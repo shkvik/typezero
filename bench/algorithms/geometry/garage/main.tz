@@ -1,0 +1,23 @@
+import { readInt } from "../../input.tz";
+
+const rank = readInt();
+
+function main(): void {
+  let low = 2;
+  let high = 2000000000;
+
+  while (high - low > 1) {
+    const middle = (low + high) / 2;
+    const count = (middle + 1) / 2 - 1 + Math.max(0, middle / 4 - 1);
+
+    if (count >= rank) {
+      high = middle;
+    } else {
+      low = middle;
+    }
+  }
+
+  console.log(high);
+}
+
+main();

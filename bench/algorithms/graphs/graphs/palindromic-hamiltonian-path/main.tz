@@ -1,0 +1,145 @@
+import { readPair, readTriple } from "../../../input.tz";
+import { at, put, zeros } from "../../../lists.tz";
+
+const [size, edges, letters] = readTriple();
+const near = zeros(size);
+
+for (let edge = 0; edge < edges; edge++) {
+  const [from, to] = readPair();
+
+  put(near, from - 1, at(near, from - 1) | (1 << Math.max(0, to - 1)));
+  put(near, to - 1, at(near, to - 1) | (1 << Math.max(0, from - 1)));
+}
+
+function linked(one: int, other: int): boolean {
+  return ((at(near, one) >> Math.max(0, other)) & 1) == 1;
+}
+
+class Search {
+  private readonly pairs: int;
+  private readonly lefts: int[];
+  private readonly rights: int[];
+  private readonly good: Set<int>;
+  private total: int;
+
+  constructor() {
+    this.pairs = size / 2;
+    this.lefts = [];
+    this.rights = [];
+    this.good = new Set<int>();
+    this.total = 0;
+  }
+
+  public count(): int {
+    this.match((1 << Math.max(0, size)) - 1);
+
+    return this.total;
+  }
+
+  private match(free: int): void {
+    if (free == 0) {
+      if (this.walkable()) {
+        this.merge(0, 0, 0, 1);
+      }
+
+      return;
+    }
+
+    let left = 0;
+
+    while (((free >> left) & 1) == 0) {
+      left++;
+    }
+
+    for (let right = left + 1; right < size; right++) {
+      if (((free >> right) & 1) == 1) {
+        this.lefts.push(left);
+        this.rights.push(right);
+        this.match(free ^ (1 << left) ^ (1 << right));
+        this.lefts.pop();
+        this.rights.pop();
+      }
+    }
+  }
+
+  private links(pair: int): int {
+    const left = at(this.lefts, pair);
+    const right = at(this.rights, pair);
+    let result = 0;
+
+    for (let other = 0; other < this.pairs; other++) {
+      const first = at(this.lefts, other);
+      const second = at(this.rights, other);
+      const straight = linked(left, first) && linked(right, second);
+      const across = linked(left, second) && linked(right, first);
+
+      if (straight || across) {
+        result |= 1 << other;
+      }
+    }
+
+    return result;
+  }
+
+  private walkable(): boolean {
+    const all = 1 << Math.max(0, this.pairs);
+    const ends = zeros(all);
+    const links: int[] = [];
+
+    for (let pair = 0; pair < this.pairs; pair++) {
+      links.push(this.links(pair));
+
+      if (linked(at(this.lefts, pair), at(this.rights, pair))) {
+        put(ends, 1 << pair, 1 << pair);
+      }
+    }
+
+    for (let mask = 1; mask < all; mask++) {
+      let next = 0;
+
+      for (const [pair, link] of links.entries()) {
+        if (((at(ends, mask) >> pair) & 1) == 1) {
+          next |= link;
+        }
+      }
+
+      for (let pair = 0; pair < this.pairs; pair++) {
+        const own = 1 << pair;
+
+        if ((next & own) != 0 && (mask & own) == 0) {
+          put(ends, mask | own, at(ends, mask | own) | own);
+        }
+      }
+    }
+
+    return at(ends, all - 1) != 0;
+  }
+
+  private merge(pair: int, classes: int, code: int, ways: int): void {
+    if (pair == this.pairs) {
+      if (!this.good.has(code)) {
+        this.good.add(code);
+        this.total += ways;
+      }
+
+      return;
+    }
+
+    const left = 3 * Math.max(0, at(this.lefts, pair));
+    const right = 3 * Math.max(0, at(this.rights, pair));
+
+    for (let kind = 0; kind <= classes; kind++) {
+      const next = code | (kind << left) | (kind << right);
+
+      if (kind < classes) {
+        this.merge(pair + 1, classes, next, ways);
+      } else if (classes < letters) {
+        this.merge(pair + 1, classes + 1, next, ways * (letters - classes));
+      }
+    }
+  }
+}
+
+const search = new Search();
+
+console.log(search.count());

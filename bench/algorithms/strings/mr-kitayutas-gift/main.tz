@@ -1,0 +1,131 @@
+import { readInt, readText } from "../../input.tz";
+import { add, at, power, put, zeros } from "../../lists.tz";
+
+const kModulo = 10007;
+const text = [...readText()];
+const size = text.length;
+const length = size + readInt();
+const half = (length + 1) / 2;
+const paths = zeros(size * size * (size + 1));
+const ends = zeros(size + 1);
+const pairs = zeros(size + 1);
+
+put(paths, (size - 1) * (size + 1), 1);
+
+for (let span = size - 1; span >= 0; span--) {
+  for (let left = 0; left + span < size; left++) {
+    const right = left + span;
+    const cell = (left * size + right) * (size + 1);
+    const isSame = text[left] == text[right];
+
+    for (let red = 0; red < size; red++) {
+      const count = at(paths, cell + red) % kModulo;
+
+      if (count == 0) {
+        continue;
+      }
+
+      if (!isSame) {
+        add(paths, ((left + 1) * size + right) * (size + 1) + red + 1, count);
+        add(paths, (left * size + right - 1) * (size + 1) + red + 1, count);
+      } else if (span <= 1) {
+        add(ends, red, count);
+        add(pairs, red, span == 1 ? count : 0);
+      } else {
+        const next = ((left + 1) * size + right - 1) * (size + 1);
+
+        add(paths, next + red, count);
+      }
+    }
+  }
+}
+
+function product(one: Read<int[]>, other: Read<int[]>): int[] {
+  const result = zeros(one.length + other.length - 1);
+
+  for (const [i, a] of one.entries()) {
+    if (a != 0) {
+      for (const [j, b] of other.entries()) {
+        put(result, i + j, (at(result, i + j) + a * b) % kModulo);
+      }
+    }
+  }
+
+  return result;
+}
+
+function powersOf(loops: int, most: int): int[][] {
+  const list: int[][] = [[1]];
+
+  for (let step = 1; step <= most; step++) {
+    list.push(product(list[step - 1] ?? [], [1, kModulo - loops]));
+  }
+
+  return list;
+}
+
+const reds = powersOf(24, size);
+const greens = powersOf(25, size / 2 + 1);
+
+function coefficient(over: int[], under: int[], place: int): int {
+  let top = over;
+  let bottom = under;
+  let rest = place;
+
+  while (rest > 0) {
+    const turned = bottom.map((value, index) =>
+      index % 2 == 0 ? value : (kModulo - value) % kModulo,
+    );
+    const parity = rest % 2;
+
+    top = product(top, turned).filter((_, index) => index % 2 == parity);
+    bottom = product(bottom, turned).filter((_, index) => index % 2 == 0);
+    rest /= 2;
+  }
+
+  return (at(top, 0) * power(at(bottom, 0), kModulo - 2, kModulo)) % kModulo;
+}
+
+function palindromes(counts: Read<int[]>, hasEnd: boolean): int {
+  const over = zeros(2 * size + 5);
+
+  for (let red = 0; red < size; red++) {
+    const count = at(counts, red) % kModulo;
+    const green = (size - red + 1) / 2;
+
+    if (count == 0) {
+      continue;
+    }
+
+    const rest = product(
+      reds[size - red] ?? [],
+      greens[size / 2 + 1 - green] ?? [],
+    );
+
+    for (const [index, value] of rest.entries()) {
+      const place = red + green + index;
+
+      put(over, place, (at(over, place) + value * count) % kModulo);
+    }
+  }
+
+  const under = product(reds[size] ?? [], greens[size / 2 + 1] ?? []);
+
+  return coefficient(
+    over,
+    hasEnd ? product(under, [1, kModulo - 26]) : under,
+    half,
+  );
+}
+
+function main(): void {
+  let answer = palindromes(ends, true);
+
+  if (length % 2 == 1) {
+    answer = (answer - palindromes(pairs, false) + kModulo) % kModulo;
+  }
+
+  console.log(answer);
+}
+
+main();

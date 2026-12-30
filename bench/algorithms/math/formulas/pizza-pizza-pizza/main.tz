@@ -1,0 +1,9 @@
+import { readInt } from "../../../input.tz";
+
+const slices = readInt() + 1;
+
+if (slices == 1) {
+  console.log(0);
+} else {
+  console.log(slices % 2 == 0 ? slices / 2 : slices);
+}

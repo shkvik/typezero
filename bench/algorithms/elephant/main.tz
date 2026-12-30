@@ -1,3 +1,0 @@
-import { readInt } from "../input.tz";
-
-console.log((readInt() + 4) / 5);

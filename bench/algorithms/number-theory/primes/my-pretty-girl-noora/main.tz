@@ -1,0 +1,50 @@
+import { readTriple } from "../../../input.tz";
+import { at, put, zeros } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+
+function smallestFactors(size: int): int[] {
+  const factors = zeros(size + 1);
+
+  for (let prime = 2; prime <= size; prime++) {
+    if (at(factors, prime) != 0) {
+      continue;
+    }
+
+    put(factors, prime, prime);
+
+    for (let place = prime * prime; place <= size; place += prime) {
+      if (at(factors, place) == 0) {
+        put(factors, place, prime);
+      }
+    }
+  }
+
+  return factors;
+}
+
+function solve(factor: int, from: int, to: int): int {
+  const factors = smallestFactors(to);
+  const best = [0, 0];
+  let total = 0;
+  let power = 1;
+
+  for (let girls = 2; girls <= to; girls++) {
+    const group = Math.max(1, at(factors, girls));
+    const next = girls / group;
+    const compared = ((girls * (group - 1)) / 2) % kModulo;
+
+    best.push((compared + at(best, next)) % kModulo);
+
+    if (girls >= from) {
+      total = (total + power * at(best, girls)) % kModulo;
+      power = (power * factor) % kModulo;
+    }
+  }
+
+  return total;
+}
+
+const [factor, from, to] = readTriple();
+
+console.log(solve(factor, from, to));

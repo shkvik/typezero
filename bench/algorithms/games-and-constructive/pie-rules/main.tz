@@ -1,0 +1,17 @@
+import { readInt, readInts } from "../../input.tz";
+
+readInt();
+
+function main(): void {
+  let sum = 0;
+  let decider = 0;
+
+  for (const slice of readInts().reverse()) {
+    decider = Math.max(decider, slice + sum - decider);
+    sum += slice;
+  }
+
+  console.log(`${sum - decider} ${decider}`);
+}
+
+main();

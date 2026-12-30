@@ -1,0 +1,21 @@
+import { readPair } from "../../../input.tz";
+
+const [a, c] = readPair();
+
+function main(): void {
+  let first = a;
+  let second = c;
+  let unit = 1;
+  let b = 0;
+
+  while (first > 0 || second > 0) {
+    b += (((second % 3) - (first % 3) + 3) % 3) * unit;
+    first /= 3;
+    second /= 3;
+    unit *= 3;
+  }
+
+  console.log(b);
+}
+
+main();

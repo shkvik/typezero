@@ -1,0 +1,20 @@
+import { readText } from "../../input.tz";
+
+const code = readText();
+const digits: string[] = [];
+
+for (let index = 0; index < 10; index++) {
+  digits.push(readText());
+}
+
+function main(): void {
+  let password = "";
+
+  for (let place = 0; place < 80; place += 10) {
+    password += String(digits.indexOf(code.slice(place, place + 10)));
+  }
+
+  console.log(password);
+}
+
+main();

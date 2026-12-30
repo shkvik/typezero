@@ -1,0 +1,17 @@
+import { readInts } from "../../input.tz";
+import { at } from "../../lists.tz";
+
+const sides = readInts();
+const whole = at(sides, 0) + at(sides, 1) + at(sides, 2);
+
+function main(): void {
+  let triangles = whole * whole;
+
+  for (const side of [at(sides, 0), at(sides, 2), at(sides, 4)]) {
+    triangles -= side * side;
+  }
+
+  console.log(triangles);
+}
+
+main();

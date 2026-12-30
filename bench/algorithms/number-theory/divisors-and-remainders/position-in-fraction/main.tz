@@ -1,0 +1,24 @@
+import { readTriple } from "../../../input.tz";
+
+const [over, under, wanted] = readTriple();
+
+function main(): void {
+  let rest = over;
+  let place = -1;
+
+  for (let index = 1; index <= under && place < 0; index++) {
+    if (under > 0) {
+      const digit = (rest * 10) / under;
+
+      rest = (rest * 10) % under;
+
+      if (digit == wanted) {
+        place = index;
+      }
+    }
+  }
+
+  console.log(place);
+}
+
+main();

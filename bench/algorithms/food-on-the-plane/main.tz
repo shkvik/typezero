@@ -1,7 +1,0 @@
-import { readText } from "../input.tz";
-
-const place = readText();
-const row = parseInt(place.slice(0, -1)).unwrapOr(1) - 1;
-const seat = "fedabc".indexOf(place.slice(-1)) + 1;
-
-console.log((row / 4) * 16 + (row % 2) * 7 + seat);

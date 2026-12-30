@@ -1,0 +1,73 @@
+import { readTriple } from "../../../input.tz";
+import { at, put, zeros } from "../../../lists.tz";
+
+const kModulo = 998244353;
+const kMasks = 1024;
+const [low, high, limit] = readTriple();
+
+function extended(mask: int, digit: int): int {
+  return mask == 0 && digit == 0 ? 0 : mask | (1 << digit);
+}
+
+function fits(mask: int): boolean {
+  let different = 0;
+
+  for (let left = mask; left > 0; left /= 2) {
+    different += left % 2;
+  }
+
+  return different <= limit;
+}
+
+function total(top: int): int {
+  let counts = zeros(kMasks);
+  let sums = zeros(kMasks);
+  let border = 0;
+  let value = 0;
+
+  for (const symbol of `${top}`) {
+    const own = parseInt(symbol).unwrapOr(0);
+    const nextCounts = zeros(kMasks);
+    const nextSums = zeros(kMasks);
+
+    for (let mask = 0; mask < kMasks; mask++) {
+      const count = at(counts, mask);
+      const sum = at(sums, mask);
+
+      for (let digit = 0; digit < 10; digit++) {
+        const next = extended(mask, digit);
+
+        put(nextCounts, next, (at(nextCounts, next) + count) % kModulo);
+        put(
+          nextSums,
+          next,
+          (at(nextSums, next) + sum * 10 + digit * count) % kModulo,
+        );
+      }
+    }
+
+    for (let digit = 0; digit < own; digit++) {
+      const next = extended(border, digit);
+
+      put(nextCounts, next, (at(nextCounts, next) + 1) % kModulo);
+      put(nextSums, next, (at(nextSums, next) + value * 10 + digit) % kModulo);
+    }
+
+    border = extended(border, own);
+    value = (value * 10 + own) % kModulo;
+    counts = nextCounts;
+    sums = nextSums;
+  }
+
+  let result = fits(border) ? value : 0;
+
+  for (const [mask, sum] of sums.entries()) {
+    if (fits(mask)) {
+      result += sum;
+    }
+  }
+
+  return result % kModulo;
+}
+
+console.log((total(high) - total(low - 1) + kModulo) % kModulo);

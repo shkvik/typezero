@@ -1,0 +1,17 @@
+import { readInt } from "../../../input.tz";
+import { at } from "../../../lists.tz";
+
+const coins = [readInt()];
+
+while (at(coins, coins.length - 1) > 1) {
+  const last = at(coins, coins.length - 1);
+  let factor = 2;
+
+  while (last % factor != 0) {
+    factor++;
+  }
+
+  coins.push(last / factor);
+}
+
+console.log(coins.join(" "));

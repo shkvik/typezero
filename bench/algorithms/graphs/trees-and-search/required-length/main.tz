@@ -1,0 +1,51 @@
+import { readPair } from "../../../input.tz";
+
+const [length, start] = readPair();
+
+function operations(goal: int): int {
+  const seen = new Set<int>([start]);
+  let level = [start];
+  let steps = 0;
+
+  while (level.length > 0) {
+    const next: int[] = [];
+
+    for (const number of level) {
+      if (number >= goal) {
+        return steps;
+      }
+
+      let mask = 0;
+
+      for (let rest = number; rest > 0; rest /= 10) {
+        mask |= 1 << (rest % 10);
+      }
+
+      for (let digit = 2; digit <= 9; digit++) {
+        const product = number * digit;
+
+        if (((mask >> digit) & 1) == 1 && !seen.has(product)) {
+          seen.add(product);
+          next.push(product);
+        }
+      }
+    }
+
+    level = next;
+    steps++;
+  }
+
+  return -1;
+}
+
+function main(): void {
+  let goal = 1;
+
+  for (let index = 1; index < length; index++) {
+    goal *= 10;
+  }
+
+  console.log(operations(goal));
+}
+
+main();

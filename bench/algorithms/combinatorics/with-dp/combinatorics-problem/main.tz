@@ -1,0 +1,31 @@
+import { readInts } from "../../../input.tz";
+import { at, filled, put } from "../../../lists.tz";
+
+const kModulo = 998244353;
+const [size = 0, start = 0, x = 0, y = 0, m = 1, k = 1] = readInts();
+
+function checksum(): int {
+  if (m <= 0) {
+    return 0;
+  }
+
+  const sums = filled(k + 1, 0);
+  let value = start;
+  let result = 0;
+
+  for (let index = 1; index <= size; index++) {
+    for (let level = k; level >= 1; level--) {
+      const added = at(sums, level) + at(sums, level - 1);
+
+      put(sums, level, (level == 1 ? added + value : added) % kModulo);
+    }
+
+    put(sums, 0, (at(sums, 0) + value) % kModulo);
+    result ^= at(sums, k) * index;
+    value = (value * x + y) % m;
+  }
+
+  return result;
+}
+
+console.log(checksum());

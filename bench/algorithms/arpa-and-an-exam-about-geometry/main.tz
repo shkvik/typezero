@@ -1,8 +1,0 @@
-import { readInts } from "../input.tz";
-
-const [ax = 0, ay = 0, bx = 0, by = 0, cx = 0, cy = 0] = readInts();
-const squared = (x: int, y: int): int => x * x + y * y;
-const isEqual = squared(ax - bx, ay - by) == squared(bx - cx, by - cy);
-const isLine = (bx - ax) * (cy - by) == (by - ay) * (cx - bx);
-
-console.log(isEqual && !isLine ? "Yes" : "No");

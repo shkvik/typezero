@@ -1,0 +1,69 @@
+import { readTriple } from "../../../input.tz";
+import { at, filled, put } from "../../../lists.tz";
+
+const [size, ones, seed] = readTriple();
+const state = [seed];
+
+function nextIndex(limit: int): int {
+  const value = (at(state, 0) * 37 + 10007) % 1000000007;
+
+  put(state, 0, value);
+
+  return limit > 0 ? value % limit : 0;
+}
+
+function shuffle(list: int[]): void {
+  for (let index = 0; index < list.length; index++) {
+    const other = nextIndex(index + 1);
+    const own = at(list, index);
+
+    put(list, index, at(list, other));
+    put(list, other, own);
+  }
+}
+
+const a: int[] = [];
+const b: int[] = [];
+
+for (let index = 0; index < size; index++) {
+  a.push(index + 1);
+  b.push(index < ones ? 1 : 0);
+}
+
+shuffle(a);
+shuffle(b);
+
+const places = filled(size + 1, 0);
+const marked: int[] = [];
+
+for (const [index, value] of a.entries()) {
+  put(places, value, index);
+
+  if (at(b, index) == 1) {
+    marked.push(index);
+  }
+}
+
+function largest(index: int): int {
+  for (let value = size; value > Math.max(0, size - 40); value--) {
+    const place = at(places, value);
+
+    if (place <= index && at(b, index - place) == 1) {
+      return value;
+    }
+  }
+
+  let best = 0;
+
+  for (const place of marked) {
+    if (place > index) {
+      break;
+    }
+
+    best = Math.max(best, at(a, index - place));
+  }
+
+  return best;
+}
+
+console.log(a.map((_, index) => largest(index)).join("\n"));

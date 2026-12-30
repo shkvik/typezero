@@ -1,0 +1,80 @@
+import { readPair } from "../../../input.tz";
+import { add, at, put, zeros } from "../../../lists.tz";
+
+const [count, edges] = readPair();
+const degrees = zeros(count + 1);
+const parts = zeros(count + 1).map((_, index) => index);
+const added: string[] = [];
+
+function join(from: int, to: int): boolean {
+  const own = at(parts, from);
+  const other = at(parts, to);
+
+  add(degrees, from, 1);
+  add(degrees, to, 1);
+
+  if (own == other) {
+    return false;
+  }
+
+  for (let vertex = 1; vertex <= count; vertex++) {
+    if (at(parts, vertex) == other) {
+      put(parts, vertex, own);
+    }
+  }
+
+  return true;
+}
+
+function possible(): boolean {
+  let cycles = 0;
+
+  for (let edge = 0; edge < edges; edge++) {
+    const [from, to] = readPair();
+
+    cycles += join(from, to) ? 0 : 1;
+  }
+
+  if (degrees.some((degree) => degree > 2)) {
+    return false;
+  }
+
+  return cycles == 0 || (cycles == 1 && edges == count);
+}
+
+function complete(): void {
+  for (let from = 1; from <= count; from++) {
+    for (let to = from + 1; to <= count; to++) {
+      const free = at(degrees, from) < 2 && at(degrees, to) < 2;
+
+      if (free && at(parts, from) != at(parts, to)) {
+        join(from, to);
+        added.push(`${from} ${to}`);
+      }
+    }
+  }
+
+  const ends: int[] = [];
+
+  for (let vertex = 1; vertex <= count; vertex++) {
+    for (let left = at(degrees, vertex); left < 2; left++) {
+      ends.push(vertex);
+    }
+  }
+
+  if (ends.length == 2) {
+    added.push(ends.join(" "));
+  }
+}
+
+if (possible()) {
+  complete();
+  console.log("YES");
+  console.log(added.length);
+
+  for (const edge of added) {
+    console.log(edge);
+  }
+} else {
+  console.log("NO");
+}

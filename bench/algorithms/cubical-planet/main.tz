@@ -1,9 +1,0 @@
-import { readInts } from "../input.tz";
-import { at } from "../lists.tz";
-
-const first = readInts();
-const second = readInts();
-
-console.log(
-  first.some((place, axis) => place == at(second, axis)) ? "YES" : "NO",
-);

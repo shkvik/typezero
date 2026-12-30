@@ -1,0 +1,62 @@
+import { readPair } from "../../../input.tz";
+import { at, put, zeros } from "../../../lists.tz";
+
+const [low, high] = readPair();
+
+function lengthOf(value: int): int {
+  let length = 0;
+
+  for (let rest = value; rest > 0; rest /= 2) {
+    length++;
+  }
+
+  return length;
+}
+
+function ofLength(length: int, limit: int): int {
+  const isFull = length == lengthOf(limit);
+  const exact = zeros(length + 1);
+  let total = 0;
+
+  for (let size = 1; size < length; size++) {
+    if (length % size != 0) {
+      continue;
+    }
+
+    let count = 1 << (size - 1);
+
+    if (isFull) {
+      const start = limit >> (length - size);
+      let whole = 0;
+
+      for (let place = 0; place < length; place += size) {
+        whole = (whole << size) | start;
+      }
+
+      count = start - count + (whole <= limit ? 1 : 0);
+    }
+
+    for (let part = 1; part < size; part++) {
+      if (size % part == 0) {
+        count -= at(exact, part);
+      }
+    }
+
+    put(exact, size, count);
+    total += count;
+  }
+
+  return total;
+}
+
+function upTo(limit: int): int {
+  let total = 0;
+
+  for (let length = 1; length <= lengthOf(limit); length++) {
+    total += ofLength(length, limit);
+  }
+
+  return total;
+}
+
+console.log(upTo(high) - upTo(low - 1));

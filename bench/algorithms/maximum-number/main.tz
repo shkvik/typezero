@@ -1,6 +1,0 @@
-import { readInt } from "../input.tz";
-
-const sections = readInt();
-const ones = Math.max(0, sections / 2 - (sections % 2));
-
-console.log(`${sections % 2 == 1 ? "7" : ""}${"1".repeat(ones)}`);

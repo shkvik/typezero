@@ -1,0 +1,8 @@
+import { readPair } from "../../../input.tz";
+import { power } from "../../../lists.tz";
+
+const [aliens, modulo] = readPair();
+
+if (modulo > 0) {
+  console.log((power(3, aliens, modulo) + modulo - 1) % modulo);
+}

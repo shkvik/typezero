@@ -1,5 +1,0 @@
-import { readPair } from "../input.tz";
-
-const [ships, bases] = readPair();
-
-console.log(ships == bases ? "Yes" : "No");

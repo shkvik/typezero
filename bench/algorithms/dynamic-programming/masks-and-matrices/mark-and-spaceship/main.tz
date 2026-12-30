@@ -1,0 +1,195 @@
+import { readInts } from "../../../input.tz";
+import { add, at, zeros } from "../../../lists.tz";
+
+const kSmall = 7;
+const box = readInts();
+
+function limitOf(moves: int): int {
+  return (moves * (moves + 1)) / 2;
+}
+
+function encode(point: Read<int[]>): int {
+  const sizes = point.map((value) => Math.abs(value)).sort((a, b) => a - b);
+
+  return sizes.reduce((code, size) => code * 8192 + size, 0);
+}
+
+function decode(code: int): int[] {
+  return [
+    (code >> 39) & 8191,
+    (code >> 26) & 8191,
+    (code >> 13) & 8191,
+    code & 8191,
+  ];
+}
+
+function sumOf(code: int): int {
+  return decode(code).reduce((sum, size) => sum + size, 0);
+}
+
+function moved(point: Read<int[]>, place: int, step: int): int {
+  return encode(
+    point.map((size, index) => (index == place ? size + step : size)),
+  );
+}
+
+function isBad(code: int, moves: int, before: Read<Set<int>>): boolean {
+  const point = decode(code);
+  const limit = limitOf(moves - 1);
+
+  for (let place = 0; place < 4; place++) {
+    for (const step of [moves, -moves]) {
+      const other = moved(point, place, step);
+
+      if (sumOf(other) <= limit && !before.has(other)) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
+
+function smallPoints(moves: int): int[] {
+  const limit = limitOf(moves);
+  const codes: int[] = [];
+
+  for (let a = 0; 4 * a <= limit; a++) {
+    for (let b = a; a + 3 * b <= limit; b++) {
+      for (let c = b; a + b + 2 * c <= limit; c++) {
+        for (let d = c; a + b + c + d <= limit; d++) {
+          if ((a + b + c + d) % 2 == limit % 2) {
+            codes.push(encode([a, b, c, d]));
+          }
+        }
+      }
+    }
+  }
+
+  return codes;
+}
+
+function grown(before: Read<Set<int>>, moves: int): Set<int> {
+  const limit = limitOf(moves);
+  const codes = new Set<int>();
+
+  for (const code of before) {
+    const point = decode(code);
+
+    for (let place = 0; place < 4; place++) {
+      for (const step of [moves, -moves]) {
+        const other = moved(point, place, step);
+
+        if (sumOf(other) <= limit) {
+          codes.add(other);
+        }
+      }
+    }
+  }
+
+  return codes;
+}
+
+function images(code: int): int {
+  const point = decode(code);
+  const seen = new Set<int>();
+
+  for (let order = 0; order < 256; order++) {
+    const places = [order & 3, (order >> 2) & 3, (order >> 4) & 3, order >> 6];
+
+    if (new Set(places).size < 4) {
+      continue;
+    }
+
+    const turned = places.map((place) => at(point, place));
+
+    if (turned.every((size, index) => size <= at(box, index))) {
+      seen.add(turned.reduce((sum, size) => sum * 8192 + size, 0));
+    }
+  }
+
+  return seen.size * (1 << point.filter((size) => size > 0).length);
+}
+
+function firstMoves(sum: int, from: int): int {
+  let moves = from;
+
+  while (limitOf(moves) < sum || limitOf(moves) % 2 != sum % 2) {
+    moves++;
+  }
+
+  return moves;
+}
+
+function countsBySum(): int[] {
+  let counts = [1];
+
+  for (const side of box) {
+    const next = zeros(counts.length + side);
+
+    for (const [sum, count] of counts.entries()) {
+      for (let size = 0; size <= side; size++) {
+        add(next, sum + size, size == 0 ? count : 2 * count);
+      }
+    }
+
+    counts = next;
+  }
+
+  return counts;
+}
+
+function badSets(most: int): Set<int>[] {
+  const sets: Set<int>[] = [new Set<int>()];
+
+  for (let moves = 1; moves <= most; moves++) {
+    const before = sets[moves - 1] ?? new Set<int>();
+    const codes =
+      moves <= kSmall ? smallPoints(moves) : [...grown(before, moves)];
+
+    const bad = codes.filter((code) => isBad(code, moves, before));
+
+    sets.push(new Set(bad));
+  }
+
+  return sets;
+}
+
+function total(): int {
+  const most = box.reduce((sum, side) => sum + side, 0);
+  let result = 0;
+
+  for (const [sum, count] of countsBySum().entries()) {
+    result += count * firstMoves(sum, 0);
+  }
+
+  const sets = badSets(firstMoves(most, 0) + 12);
+
+  for (const [moves, codes] of sets.entries()) {
+    for (const code of codes) {
+      const sum = sumOf(code);
+
+      if (sum > most || firstMoves(sum, 0) != moves) {
+        continue;
+      }
+
+      const count = images(code);
+
+      if (count == 0) {
+        continue;
+      }
+
+      let real = moves;
+
+      while (sets[real]?.has(code) ?? false) {
+        real = firstMoves(sum, real + 1);
+      }
+
+      result += count * (real - moves);
+    }
+  }
+
+  return result;
+}
+
+console.log(total());

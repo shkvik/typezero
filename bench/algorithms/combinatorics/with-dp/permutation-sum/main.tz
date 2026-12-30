@@ -1,0 +1,40 @@
+import { readInt } from "../../../input.tz";
+
+const kModulo = 1_000_000_007;
+const size = readInt();
+
+function count(row: int, columns: int, sums: int): int {
+  if (row >= size) {
+    return 1;
+  }
+
+  let total = 0;
+
+  for (let column = 0; column < size; column++) {
+    const own = 1 << column;
+    const sum = row + column;
+    const place = 1 << (sum >= size ? sum - size : sum);
+
+    if ((columns & own) == 0 && (sums & place) == 0) {
+      total += count(row + 1, columns | own, sums | place);
+    }
+  }
+
+  return total;
+}
+
+function answer(): int {
+  if (size % 2 == 0) {
+    return 0;
+  }
+
+  let result = (count(1, 1, 1) * size) % kModulo;
+
+  for (let factor = 2; factor <= size; factor++) {
+    result = (result * factor) % kModulo;
+  }
+
+  return result;
+}
+
+console.log(answer());

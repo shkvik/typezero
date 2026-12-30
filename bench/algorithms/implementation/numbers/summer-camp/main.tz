@@ -1,0 +1,17 @@
+import { readInt } from "../../../input.tz";
+
+const place = readInt();
+
+function main(): void {
+  let line = "";
+  let number = 1;
+
+  while (line.length < place) {
+    line += String(number);
+    number++;
+  }
+
+  console.log(line.at(place - 1) ?? "");
+}
+
+main();

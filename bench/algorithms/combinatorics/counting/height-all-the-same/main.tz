@@ -1,0 +1,11 @@
+import { readInts } from "../../../input.tz";
+import { power } from "../../../lists.tz";
+
+const kModulo = 998244353;
+const [rows = 0, columns = 0, low = 0, high = 0] = readInts();
+const cells = rows * columns;
+const all = power(high - low + 1, cells, kModulo);
+const difference = (high - low) % 2 == 0 ? 1 : 0;
+const half = (kModulo + 1) / 2;
+
+console.log(cells % 2 == 1 ? all : ((all + difference) * half) % kModulo);

@@ -1,3 +1,0 @@
-import { readText } from "../input.tz";
-
-console.log(readText().split("+").sort().join("+"));

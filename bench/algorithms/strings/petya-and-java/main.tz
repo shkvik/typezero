@@ -1,0 +1,18 @@
+import { readText } from "../../input.tz";
+
+type Kind = { readonly name: string; readonly most: string };
+
+const number = readText();
+const kinds: Kind[] = [
+  { name: "byte", most: "127" },
+  { name: "short", most: "32767" },
+  { name: "int", most: "2147483647" },
+  { name: "long", most: "9223372036854775807" },
+];
+const fits = kinds.find(
+  ({ most }) =>
+    number.length < most.length ||
+    (number.length == most.length && number <= most),
+);
+
+console.log(fits?.name ?? "BigInteger");

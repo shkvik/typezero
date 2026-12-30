@@ -1,8 +1,0 @@
-import { readInt, readInts } from "../input.tz";
-
-readInt();
-console.log(
-  readInts()
-    .sort((a, b) => a - b)
-    .join(" "),
-);

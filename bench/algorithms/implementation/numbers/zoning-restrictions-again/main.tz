@@ -1,0 +1,15 @@
+import { readTriple } from "../../../input.tz";
+import { at, filled, put } from "../../../lists.tz";
+
+const [spots, height, limits] = readTriple();
+const heights = filled(spots, height);
+
+for (let limit = 0; limit < limits; limit++) {
+  const [from, to, most] = readTriple();
+
+  for (let spot = from - 1; spot < to; spot++) {
+    put(heights, spot, Math.min(at(heights, spot), most));
+  }
+}
+
+console.log(heights.reduce((sum, value) => sum + value * value, 0));

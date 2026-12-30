@@ -1,0 +1,8 @@
+import { readInts } from "../../../input.tz";
+
+const [l1 = 0, r1 = 0, l2 = 0, r2 = 0, k = 0] = readInts();
+const from = Math.max(l1, l2);
+const to = Math.min(r1, r2);
+const isBusy = from <= k && k <= to;
+
+console.log(Math.max(0, to - from + 1 - (isBusy ? 1 : 0)));

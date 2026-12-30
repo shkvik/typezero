@@ -1,0 +1,4 @@
+import { readInt, readText } from "../../input.tz";
+
+readInt();
+console.log(new Set([...readText().toLowerCase()]).size == 26 ? "YES" : "NO");

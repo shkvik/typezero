@@ -1,0 +1,35 @@
+import { readTriple } from "../../../input.tz";
+
+type Food = "fish" | "rabbit" | "chicken";
+
+const kWeek: readonly Food[] = [
+  "fish",
+  "rabbit",
+  "chicken",
+  "fish",
+  "chicken",
+  "rabbit",
+  "fish",
+];
+
+function daysFrom(start: int, fish: int, rabbit: int, chicken: int): int {
+  const left: Record<Food, int> = { fish, rabbit, chicken };
+
+  for (let days = 0; ; days++) {
+    const food = kWeek[(start + days) % 7] ?? "fish";
+
+    if (left[food] == 0) {
+      return days;
+    }
+
+    left[food]--;
+  }
+}
+
+const [fish, rabbit, chicken] = readTriple();
+const weeks = Math.min(fish / 3, rabbit / 2, chicken / 2);
+const days = kWeek.map((_, start) =>
+  daysFrom(start, fish - 3 * weeks, rabbit - 2 * weeks, chicken - 2 * weeks),
+);
+
+console.log(7 * weeks + Math.max(0, ...days));

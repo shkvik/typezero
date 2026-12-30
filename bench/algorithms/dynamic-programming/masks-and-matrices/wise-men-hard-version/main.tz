@@ -1,0 +1,150 @@
+import { readInt, readText } from "../../../input.tz";
+import { add, at, put, zeros } from "../../../lists.tz";
+
+type Word = Bit.Wrap64;
+
+const men = readInt();
+const knows: int[] = [];
+const all = 1 << men;
+
+for (let man = 0; man < men; man++) {
+  let mask = 0;
+
+  for (const [index, letter] of [...readText()].entries()) {
+    mask |= letter == "1" ? 1 << index : 0;
+  }
+
+  knows.push(mask);
+}
+
+const sizes = zeros(all);
+const paths = zeros(all * men);
+
+for (let man = 0; man < men; man++) {
+  put(paths, (1 << man) * men + man, 1);
+}
+
+const groups: Word[][] = [];
+
+for (let size = 0; size <= men; size++) {
+  groups.push(new Array<Word>(all).fill(0));
+}
+
+function store(size: int, mask: int, value: int): void {
+  const group = groups[size];
+
+  if (group != undefined && mask >= 0 && mask < group.length) {
+    group[mask] = Bit.Wrap64.from(value);
+  }
+}
+
+for (let mask = 1; mask < all; mask++) {
+  let sum = 0;
+
+  put(sizes, mask, at(sizes, mask & (mask - 1)) + 1);
+
+  for (let last = 0; last < men; last++) {
+    const count = at(paths, mask * men + last);
+
+    if (count == 0) {
+      continue;
+    }
+
+    sum += count;
+
+    const free = at(knows, last) & ~mask;
+
+    for (let rest = free; rest > 0; rest &= rest - 1) {
+      let next = 0;
+
+      while (((rest >> next) & 1) == 0) {
+        next++;
+      }
+
+      add(paths, (mask | (1 << next)) * men + next, count);
+    }
+  }
+
+  store(at(sizes, mask), mask, sum);
+}
+
+function spread(group: Word[]): void {
+  for (let bit = 1; bit < all; bit *= 2) {
+    for (let mask = 0; mask < group.length; mask++) {
+      if ((mask & bit) != 0) {
+        const own = group[mask ^ bit] ?? 0;
+
+        group[mask] += own;
+      }
+    }
+  }
+}
+
+for (const group of groups) {
+  spread(group);
+}
+
+const totals = new Map<string, Word>();
+
+function split(
+  parts: Read<int[]>,
+  product: Read<Word[]>,
+  rest: int,
+  least: int,
+): void {
+  const last = groups[rest] ?? [];
+  let sum: Word = 0;
+
+  for (const [mask, own] of product.entries()) {
+    const value = own * (last[mask] ?? 0);
+
+    if ((men - at(sizes, mask)) % 2 == 0) {
+      sum += value;
+    } else {
+      sum -= value;
+    }
+  }
+
+  totals.set([...parts, rest].join(" "), sum);
+
+  for (let part = least; 2 * part <= rest; part++) {
+    const group = groups[part] ?? [];
+    const next = product.map((own, mask) => own * (group[mask] ?? 0));
+
+    split([...parts, part], next, rest - part, part);
+  }
+}
+
+split([], new Array<Word>(all).fill(1), men, 1);
+
+const answers: Word[] = [];
+
+for (let code = 0; code < all / 2; code++) {
+  const parts: int[] = [];
+  let run = 1;
+
+  for (let place = 0; place < men - 1; place++) {
+    if (((code >> place) & 1) == 1) {
+      run++;
+    } else {
+      parts.push(run);
+      run = 1;
+    }
+  }
+
+  parts.push(run);
+  parts.sort((a, b) => a - b);
+  answers.push(totals.get(parts.join(" ")) ?? 0);
+}
+
+for (let bit = 1; bit < answers.length; bit *= 2) {
+  for (let code = 0; code < answers.length; code++) {
+    if ((code & bit) == 0) {
+      const other = answers[code | bit] ?? 0;
+
+      answers[code] -= other;
+    }
+  }
+}
+
+console.log(answers.map((own) => String(own.value)).join(" "));

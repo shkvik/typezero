@@ -1,0 +1,29 @@
+import { readInt } from "../../../input.tz";
+import { at, put } from "../../../lists.tz";
+
+const kPrimes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47];
+const kMost = 1000000000000000000;
+const wanted = readInt();
+const best = [kMost];
+
+function search(index: int, value: int, divisors: int, most: int): void {
+  if (divisors == wanted) {
+    put(best, 0, Math.min(at(best, 0), value));
+  }
+
+  const prime = at(kPrimes, index);
+
+  if (divisors >= wanted || prime < 2) {
+    return;
+  }
+
+  let next = value;
+
+  for (let count = 1; count <= most && next <= kMost / prime; count++) {
+    next *= prime;
+    search(index + 1, next, divisors * (count + 1), count);
+  }
+}
+
+search(0, 1, 1, 60);
+console.log(best[0]);

@@ -1,0 +1,23 @@
+import { readPair } from "../../../input.tz";
+
+const [height, exit] = readPair();
+
+function main(): void {
+  let visited = 0;
+  let direction = 0;
+
+  for (let level = height; level > 0; level--) {
+    const side = ((exit - 1) >> (level - 1)) & 1;
+
+    if (side == direction) {
+      visited++;
+      direction = 1 - direction;
+    } else {
+      visited += 1 << level;
+    }
+  }
+
+  console.log(visited);
+}
+
+main();

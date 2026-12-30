@@ -1,0 +1,53 @@
+import { readTriple } from "../../../input.tz";
+import { at, put } from "../../../lists.tz";
+
+const kMask = 0xffffffff;
+const [bears, places, scenarios] = readTriple();
+const kinds = Math.min(places, bears - 1);
+const choices: int[] = [];
+
+function common(a: int, b: int): int {
+  return b == 0 ? a : common(b, a % b);
+}
+
+for (let taken = 0; taken <= kinds; taken++) {
+  const factors: int[] = [];
+
+  for (let index = 0; index < taken; index++) {
+    factors.push(bears - index);
+  }
+
+  for (let divisor = 2; divisor <= taken; divisor++) {
+    let rest = divisor;
+
+    for (let index = 0; index < factors.length; index++) {
+      const factor = at(factors, index);
+      const shared = common(factor, rest);
+
+      if (shared > 0) {
+        put(factors, index, factor / shared);
+        rest /= shared;
+      }
+    }
+  }
+
+  choices.push(factors.reduce((value, factor) => (value * factor) & kMask, 1));
+}
+
+function main(): void {
+  let answer = 0;
+
+  for (let nights = 1; nights <= scenarios; nights++) {
+    let barrels = 0;
+
+    for (let taken = kinds; taken >= 0; taken--) {
+      barrels = (barrels * nights + at(choices, taken)) & kMask;
+    }
+
+    answer ^= (barrels * nights) & kMask;
+  }
+
+  console.log(answer);
+}
+
+main();

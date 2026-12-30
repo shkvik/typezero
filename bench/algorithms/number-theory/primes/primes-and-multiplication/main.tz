@@ -1,0 +1,39 @@
+import { readPair } from "../../../input.tz";
+import { power } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+const [number, most] = readPair();
+
+function share(prime: int): int {
+  let count = 0;
+
+  for (let left = most; left > 0 && prime > 1;) {
+    left /= prime;
+    count += left;
+  }
+
+  return power(prime, count, kModulo);
+}
+
+function main(): void {
+  let rest = number;
+  let answer = 1;
+
+  for (let factor = 2; factor * factor <= rest; factor++) {
+    if (rest % factor == 0) {
+      answer = (answer * share(factor)) % kModulo;
+
+      while (rest % factor == 0) {
+        rest /= factor;
+      }
+    }
+  }
+
+  if (rest > 1) {
+    answer = (answer * share(rest)) % kModulo;
+  }
+
+  console.log(answer);
+}
+
+main();

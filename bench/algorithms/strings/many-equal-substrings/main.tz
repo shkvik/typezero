@@ -1,0 +1,16 @@
+import { readPair, readText } from "../../input.tz";
+
+const [size, count] = readPair();
+const text = readText();
+
+function main(): void {
+  let border = size - 1;
+
+  while (border > 0 && text.slice(0, border) != text.slice(size - border)) {
+    border--;
+  }
+
+  console.log(`${text}${text.slice(border).repeat(Math.max(0, count - 1))}`);
+}
+
+main();

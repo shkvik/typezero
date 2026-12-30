@@ -1,0 +1,37 @@
+import { readTriple } from "../../../input.tz";
+
+function common(a: int, b: int): int {
+  return b == 0 ? a : common(b, a % b);
+}
+
+const [most, first, second] = readTriple();
+
+function ties(): int {
+  const least = Math.min(first, second);
+  const divisor = common(first, second);
+
+  if (divisor <= 0 || second <= 0) {
+    return 0;
+  }
+
+  const part = first / divisor;
+
+  if (part > most / second) {
+    return Math.min(most, least - 1);
+  }
+
+  const cycle = part * second;
+
+  if (cycle <= 0) {
+    return 0;
+  }
+
+  return (most / cycle) * least + Math.min(least, (most % cycle) + 1) - 1;
+}
+
+const count = ties();
+const shared = common(count, most);
+
+if (shared > 0) {
+  console.log(`${count / shared}/${most / shared}`);
+}

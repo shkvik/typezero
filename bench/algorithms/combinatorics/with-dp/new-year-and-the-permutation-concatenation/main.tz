@@ -1,0 +1,18 @@
+import { readInt } from "../../../input.tz";
+
+const kModulo = 998244353;
+const size = readInt();
+
+function main(): void {
+  let share = 1;
+  let lost = 0;
+
+  for (let factor = size; factor > 1; factor--) {
+    share = (share * factor) % kModulo;
+    lost = (lost + share) % kModulo;
+  }
+
+  console.log((share * size - lost + kModulo) % kModulo);
+}
+
+main();

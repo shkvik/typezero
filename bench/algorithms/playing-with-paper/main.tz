@@ -1,9 +1,0 @@
-import { readPair } from "../input.tz";
-
-function ships(a: int, b: int): int {
-  return b == 0 ? 0 : a / b + ships(b, a % b);
-}
-
-const [a, b] = readPair();
-
-console.log(ships(a, b));

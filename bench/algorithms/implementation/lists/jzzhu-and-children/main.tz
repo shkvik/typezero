@@ -1,0 +1,23 @@
+import { readInts, readPair } from "../../../input.tz";
+import { at } from "../../../lists.tz";
+
+const [count, gift] = readPair();
+const wishes = readInts();
+
+function main(): void {
+  let last = 0;
+  let most = 0;
+
+  for (let index = 0; index < count; index++) {
+    const rounds = (at(wishes, index) + gift - 1) / Math.max(1, gift);
+
+    if (rounds >= most) {
+      most = rounds;
+      last = index + 1;
+    }
+  }
+
+  console.log(last);
+}
+
+main();

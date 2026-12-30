@@ -1,0 +1,68 @@
+import { readPair } from "../../../input.tz";
+import { at, power } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+
+class Choices {
+  private readonly factorials: int[];
+  private readonly inverses: int[];
+
+  constructor(size: int) {
+    this.factorials = [1];
+    this.inverses = [];
+
+    for (let index = 1; index <= size; index++) {
+      this.factorials.push((at(this.factorials, index - 1) * index) % kModulo);
+    }
+
+    let inverse = power(at(this.factorials, size), kModulo - 2, kModulo);
+
+    for (let index = size; index >= 0; index--) {
+      this.inverses.push(inverse);
+      inverse = (inverse * index) % kModulo;
+    }
+
+    this.inverses.reverse();
+  }
+
+  public of(all: int, taken: int): int {
+    if (taken < 0 || taken > all) {
+      return 0;
+    }
+
+    const below = at(this.inverses, taken) * at(this.inverses, all - taken);
+
+    return (at(this.factorials, all) * (below % kModulo)) % kModulo;
+  }
+}
+
+function solve(length: int, carries: int): int {
+  const powers = [1];
+
+  for (let index = 0; index < length; index++) {
+    powers.push((at(powers, index) * 3) % kModulo);
+  }
+
+  if (carries == 0) {
+    return at(powers, length);
+  }
+
+  const choices = new Choices(length + 1);
+  const zeros = length - carries;
+  let total = 0;
+
+  for (let groups = 1; groups <= carries; groups++) {
+    const ones = choices.of(carries - 1, groups - 1);
+    const closed = choices.of(zeros, groups) * at(powers, length - 2 * groups);
+    const open =
+      choices.of(zeros, groups - 1) * at(powers, length - 2 * groups + 1);
+
+    total = (total + ones * ((closed + open) % kModulo)) % kModulo;
+  }
+
+  return total;
+}
+
+const [length, carries] = readPair();
+
+console.log(solve(length, carries));

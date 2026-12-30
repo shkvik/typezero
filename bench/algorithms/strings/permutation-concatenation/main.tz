@@ -1,0 +1,39 @@
+import { readInt } from "../../input.tz";
+import { at } from "../../lists.tz";
+
+const kModulo = 998244353;
+const size = readInt();
+const taken = [1];
+const counts: int[] = [];
+
+for (let index = 1; index <= size; index++) {
+  taken.push((at(taken, index - 1) * (size - index + 1)) % kModulo);
+}
+
+const all = at(taken, size);
+const length = (all * size) % kModulo;
+const half = (kModulo + 1) / 2;
+
+function main(): void {
+  let answer = (((length * (length + 1)) % kModulo) * half) % kModulo;
+
+  for (let common = 0; common <= size - 2; common++) {
+    const before = common > 0 ? 2 * at(taken, common - 1) : 0;
+    const count = at(taken, common + 1) - at(taken, common) + before + kModulo;
+
+    counts.push(count % kModulo);
+    answer -= (common * (count % kModulo)) % kModulo;
+  }
+
+  answer -= ((size - 1) * all) % kModulo;
+
+  for (const [index, count] of counts.entries()) {
+    const own = all - count - (index == 0 ? 1 : 0) + kModulo;
+
+    answer -= ((size + index) * (own % kModulo)) % kModulo;
+  }
+
+  console.log(((answer % kModulo) + kModulo) % kModulo);
+}
+
+main();

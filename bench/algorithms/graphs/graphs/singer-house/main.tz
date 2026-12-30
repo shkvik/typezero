@@ -1,0 +1,39 @@
+import { readInt } from "../../../input.tz";
+import { add, at, zeros } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+
+function pathsIn(height: int): int {
+  let ways = [1, 1];
+
+  for (let level = 2; level <= height; level++) {
+    const most = height - level + 2;
+    const both = zeros(most + 1);
+
+    for (const [left, first] of ways.entries()) {
+      for (const [right, second] of ways.entries()) {
+        if (left + right > most) {
+          break;
+        }
+
+        add(both, left + right, (first * second) % kModulo);
+      }
+    }
+
+    const next = zeros(most + 1);
+
+    for (const [count, sum] of both.entries()) {
+      const pairs = sum % kModulo;
+
+      add(next, count, pairs * (2 * count + 1));
+      add(next, count + 1, pairs);
+      add(next, count - 1, pairs * ((count * (count - 1)) % kModulo));
+    }
+
+    ways = next.map((value) => value % kModulo);
+  }
+
+  return at(ways, 1);
+}
+
+console.log(pathsIn(readInt()));

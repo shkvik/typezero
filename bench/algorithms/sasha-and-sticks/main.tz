@@ -1,6 +1,0 @@
-import { readPair } from "../input.tz";
-
-const [sticks, taken] = readPair();
-const turns = taken == 0 ? 0 : sticks / taken;
-
-console.log(turns % 2 == 1 ? "YES" : "NO");

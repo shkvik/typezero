@@ -1,0 +1,41 @@
+import { readInt } from "../../input.tz";
+import { at } from "../../lists.tz";
+
+function winningSplit(stones: int): int {
+  const values: int[] = [0];
+  const prefixes: int[] = [0];
+
+  for (let pile = 1; pile <= stones; pile++) {
+    const reached = new Set<int>();
+
+    for (let parts = 2; (parts * (parts + 1)) / 2 <= pile; parts++) {
+      const rest = pile - (parts * (parts - 1)) / 2;
+      if (rest % parts != 0) {
+        continue;
+      }
+
+      const smallest = rest / parts;
+      const xor =
+        at(prefixes, smallest + parts - 1) ^ at(prefixes, smallest - 1);
+
+      if (pile == stones && xor == 0) {
+        return parts;
+      }
+
+      reached.add(xor);
+    }
+
+    let value = 0;
+
+    while (reached.has(value)) {
+      value++;
+    }
+
+    values.push(value);
+    prefixes.push(at(prefixes, pile - 1) ^ value);
+  }
+
+  return -1;
+}
+
+console.log(winningSplit(readInt()));

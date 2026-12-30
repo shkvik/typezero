@@ -1,0 +1,39 @@
+import { readInt, readInts } from "../../input.tz";
+import { at } from "../../lists.tz";
+
+readInt();
+
+const figures = readInts();
+
+function main(): void {
+  let points = 0;
+  let isInfinite = false;
+
+  for (let index = 1; index < figures.length; index++) {
+    const pair = at(figures, index - 1) * at(figures, index);
+
+    if (pair == 6) {
+      isInfinite = true;
+    }
+
+    points += pair == 2 ? 3 : 4;
+
+    if (
+      index > 1 &&
+      at(figures, index - 2) == 3 &&
+      at(figures, index - 1) == 1 &&
+      at(figures, index) == 2
+    ) {
+      points--;
+    }
+  }
+
+  if (isInfinite) {
+    console.log("Infinite");
+  } else {
+    console.log("Finite");
+    console.log(points);
+  }
+}
+
+main();

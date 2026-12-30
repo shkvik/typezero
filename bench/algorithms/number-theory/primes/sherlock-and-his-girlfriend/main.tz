@@ -1,0 +1,16 @@
+import { readInt } from "../../../input.tz";
+import { at, filled, put } from "../../../lists.tz";
+
+const count = readInt();
+const colors = filled(count + 2, 1);
+
+for (let price = 2; price <= count + 1; price++) {
+  if (at(colors, price) == 1) {
+    for (let other = price * price; other <= count + 1; other += price) {
+      put(colors, other, 2);
+    }
+  }
+}
+
+console.log(count <= 2 ? 1 : 2);
+console.log(colors.slice(2).join(" "));

@@ -1,0 +1,5 @@
+import { readTriple } from "../../../input.tz";
+
+const [people, wizards, percent] = readTriple();
+
+console.log(Math.max(0, (people * percent + 99) / 100 - wizards));

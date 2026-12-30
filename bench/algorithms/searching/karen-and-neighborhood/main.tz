@@ -1,0 +1,78 @@
+import { readPair } from "../../input.tz";
+
+const [houses, person] = readPair();
+
+function settled(length: int, distance: int): int {
+  const known = new Map<int, int>();
+  const count = (size: int): int => {
+    const middle = (size + 1) / 2;
+
+    if (middle < distance || size <= 0) {
+      return 0;
+    }
+
+    const ready = known.get(size);
+
+    if (ready != undefined) {
+      return ready;
+    }
+
+    const own = 1 + count(middle - 1) + count(size - middle);
+
+    known.set(size, own);
+
+    return own;
+  };
+
+  return count(length);
+}
+
+function find(): int {
+  if (person == 1) {
+    return 1;
+  }
+
+  if (person == 2) {
+    return houses;
+  }
+
+  const wanted = person - 2;
+  let low = 1;
+  let high = houses;
+
+  while (high - low > 1) {
+    const middle = low + (high - low) / 2;
+
+    if (settled(houses - 2, middle) >= wanted) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+
+  const exact = (length: int): int =>
+    settled(length, low) - settled(length, low + 1);
+  let rank = wanted - settled(houses - 2, low + 1);
+  let left = 1;
+  let length = houses - 2;
+
+  while (true) {
+    const middle = (length + 1) / 2;
+
+    if (middle <= low) {
+      return low == 1 ? left + rank : left + middle;
+    }
+
+    const first = exact(middle - 1);
+
+    if (rank <= first) {
+      length = middle - 1;
+    } else {
+      rank -= first;
+      left += middle;
+      length -= middle;
+    }
+  }
+}
+
+console.log(find());

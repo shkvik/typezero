@@ -1,0 +1,75 @@
+import { readTriple } from "../../../input.tz";
+import { at, power, put, zeros } from "../../../lists.tz";
+
+const [digits, base, modulo] = readTriple();
+
+function product(one: Read<int[]>, other: Read<int[]>): int[] {
+  const result = zeros(base);
+
+  if (modulo <= 0) {
+    return result;
+  }
+
+  for (const [i, a] of one.entries()) {
+    for (const [j, b] of other.entries()) {
+      const place = i + j >= base ? i + j - base : i + j;
+
+      put(result, place, (at(result, place) + a * b) % modulo);
+    }
+  }
+
+  return result;
+}
+
+function sums(isAllowed: (digit: int) => boolean): int[] {
+  let square: int[] = [];
+  let result = zeros(base);
+
+  put(result, 0, 1);
+
+  for (let digit = 0; digit < base; digit++) {
+    square.push(isAllowed(digit) ? 1 : 0);
+  }
+
+  for (let left = digits; left > 0; left /= 2) {
+    if (left % 2 == 1) {
+      result = product(result, square);
+    }
+
+    square = product(square, square);
+  }
+
+  return result;
+}
+
+function lucky(): int {
+  if (modulo <= 0 || base <= 0) {
+    return 0;
+  }
+
+  const all = sums(() => true);
+  const free = sums((digit) => (2 * digit) % base != 0);
+  let total = power(base, digits, modulo);
+
+  for (let sum = 0; sum < base; sum++) {
+    let half = -1;
+
+    for (let digit = 0; digit < base && half < 0; digit++) {
+      if ((2 * digit) % base == sum) {
+        half = digit;
+      }
+    }
+
+    if (half < 0) {
+      total -= at(all, sum);
+    } else {
+      const moved = sum - (((digits % base) * half) % base);
+
+      total -= at(free, (moved + base) % base);
+    }
+  }
+
+  return ((total % modulo) + modulo) % modulo;
+}
+
+console.log(lucky());

@@ -1,6 +1,6 @@
 """Builds the solutions with tz and runs each one on the official tests of its problem.
 
-    python bench/algorithms/run.py [--debug] [problem ...]"""
+    python bench/algorithms/run.py [--debug] [topic or problem ...]"""
 import json
 import os
 import subprocess
@@ -35,7 +35,8 @@ def is_same(wanted, said):
 
 
 def check(problem, options):
-    exe = os.path.abspath(os.path.join(OUT, problem + ".exe"))
+    name = os.path.basename(problem)
+    exe = os.path.abspath(os.path.join(OUT, name + ".exe"))
     source = os.path.join(HERE, problem, "program.tz")
     if not os.path.exists(source):
         source = os.path.join(HERE, problem, "main.tz")
@@ -53,8 +54,8 @@ def check(problem, options):
         except subprocess.TimeoutExpired:
             return problem, number - 1, f"test {number}: longer than {SECONDS} s"
         said = done.stdout.decode("utf8", "replace")
-        if problem in CHECKERS:
-            good = CHECKERS[problem](case["input"], case["output"], said)
+        if name in CHECKERS:
+            good = CHECKERS[name](case["input"], case["output"], said)
         else:
             good = is_same(case["output"].split(), said.split())
         if done.returncode != 0 or not good:
@@ -65,10 +66,27 @@ def check(problem, options):
     return problem, len(cases), ""
 
 
+def find(words):
+    """The problems of the given topics, or those with the given names; all of them without words."""
+    problems = sorted(os.path.relpath(folder, HERE).replace(os.sep, "/")
+                      for folder, _, files in os.walk(HERE) if "cases.json" in files)
+    if not words:
+        return problems
+    found = set()
+    for word in words:
+        word = word.strip("/")
+        own = [problem for problem in problems if (problem + "/").startswith(word + "/")]
+        own = own or [problem for problem in problems if os.path.basename(problem) == word]
+        if not own:
+            sys.exit(f"no topic and no problem is called {word}")
+        found.update(own)
+    return sorted(found)
+
+
 def main():
     words = [word for word in sys.argv[1:] if word != "--debug"]
     options = ["--check-counts"] if "--debug" in sys.argv else ["-O"]
-    problems = words or sorted(name for name in os.listdir(HERE) if os.path.exists(os.path.join(HERE, name, "cases.json")))
+    problems = find(words)
     os.makedirs(OUT, exist_ok=True)
     with ThreadPoolExecutor(min(12, os.cpu_count() or 4)) as pool:
         results = list(pool.map(lambda problem: check(problem, options), problems))

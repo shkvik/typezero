@@ -1,7 +1,0 @@
-import { readPair } from "../input.tz";
-import { at } from "../lists.tz";
-
-const kDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const [month, weekday] = readPair();
-
-console.log((at(kDays, month - 1) + weekday - 1 + 6) / 7);

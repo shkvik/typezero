@@ -1,0 +1,72 @@
+import { readPair } from "../../input.tz";
+import { add, at } from "../../lists.tz";
+
+const kModulo = 1000000007;
+const [width, height] = readPair();
+const classes: int[] = [];
+
+for (let kind = 0; kind < 4; kind++) {
+  const xs = kind / 2 == 0 ? width / 2 + 1 : (width + 1) / 2;
+  const ys = kind % 2 == 0 ? height / 2 + 1 : (height + 1) / 2;
+
+  classes.push((xs * ys) % kModulo);
+}
+
+function main(): void {
+  let total = 0;
+
+  for (const [a, first] of classes.entries()) {
+    for (const [b, second] of classes.entries()) {
+      for (const [c, third] of classes.entries()) {
+        const area =
+          (b / 2 - a / 2) * ((c % 2) - (a % 2)) -
+          (c / 2 - a / 2) * ((b % 2) - (a % 2));
+
+        if (area % 2 == 0) {
+          total = (total + ((first * second) % kModulo) * third) % kModulo;
+        }
+      }
+    }
+  }
+
+  const most = Math.max(width, height);
+  const totient: int[] = [];
+
+  for (let number = 0; number <= most; number++) {
+    totient.push(number);
+  }
+
+  for (let number = 1; number <= most; number++) {
+    for (let multiple = 2 * number; multiple <= most; multiple += number) {
+      add(totient, multiple, -at(totient, number));
+    }
+  }
+
+  const starts = (size: int, step: int): int => {
+    const count = size / Math.max(1, step);
+
+    return count * (size + 1) - (step * count * (count + 1)) / 2;
+  };
+  let inside = 0;
+
+  for (let step = 1; step <= most; step++) {
+    const own = at(totient, step) - (step == 1 ? 1 : 0);
+    const wide = starts(width, step);
+    const high = starts(height, step);
+    const pairs =
+      (2 * ((wide * high) % kModulo) +
+        wide * (height + 1) +
+        high * (width + 1)) %
+      kModulo;
+
+    inside = (inside + own * pairs) % kModulo;
+  }
+
+  const points = ((width + 1) * (height + 1)) % kModulo;
+  const same = (3 * ((points * (points - 1)) % kModulo) + points) % kModulo;
+  const flat = (same + 6 * inside) % kModulo;
+
+  console.log((((total - flat) % kModulo) + kModulo) % kModulo);
+}
+
+main();

@@ -1,0 +1,22 @@
+import { readInt, readInts } from "../../../input.tz";
+import { at } from "../../../lists.tz";
+
+function main(): void {
+  let left = readInt();
+  const pages = readInts();
+  let day = 0;
+
+  while (true) {
+    left -= at(pages, day % 7);
+
+    if (left <= 0) {
+      break;
+    }
+
+    day++;
+  }
+
+  console.log((day % 7) + 1);
+}
+
+main();

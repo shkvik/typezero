@@ -1,0 +1,10 @@
+import { readInts } from "../../../input.tz";
+import { power } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+const [rows = 0, columns = 0, colors = 0, height = 0, width = 0] = readInts();
+const [ax = 0, ay = 0, bx = 0, by = 0] = readInts();
+const isSame = ax == bx && ay == by;
+const free = rows * columns - (isSame ? 0 : height * width);
+
+console.log(power(colors, free, kModulo));

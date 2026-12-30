@@ -1,0 +1,15 @@
+import { readInt } from "../../input.tz";
+
+const floor = readInt();
+
+function floorsToLucky(): int {
+  let climbed = 1;
+
+  while (!String(floor + climbed).includes("8")) {
+    climbed++;
+  }
+
+  return climbed;
+}
+
+console.log(floorsToLucky());

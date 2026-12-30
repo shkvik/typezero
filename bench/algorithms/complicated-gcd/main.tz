@@ -1,5 +1,0 @@
-import { readWords } from "../input.tz";
-
-const [first = "", last = ""] = readWords();
-
-console.log(first == last ? first : "1");

@@ -1,0 +1,58 @@
+import { readPair } from "../../../input.tz";
+import { at, Factorials, power, Table } from "../../../lists.tz";
+
+const kModulo = 998244353;
+const [steps, share] = readPair();
+const tenth = power(10000, kModulo - 2, kModulo);
+const up = (share * tenth) % kModulo;
+const down = ((10000 - share) * tenth) % kModulo;
+const factorials = new Factorials(steps, kModulo);
+const good = new Table(steps + 1, steps + 2, 0);
+const pairs = new Table(steps + 1, steps + 2, 0);
+
+for (let count = 0; count <= steps; count++) {
+  const chosen: int[] = [];
+
+  for (let part = 0; part <= count; part++) {
+    chosen.push(factorials.choose(count, part));
+  }
+
+  for (let balance = 0; balance + count <= steps; balance++) {
+    let own = count == 0 ? 1 : 0;
+
+    for (let part = 0; part < count; part++) {
+      const higher = up * good.get(part, balance + 1);
+      const lower = balance > 0 ? down * good.get(part, balance - 1) : 0;
+      const ways = factorials.choose(count - 1, part);
+      const rest = (ways * pairs.get(count - 1 - part, balance)) % kModulo;
+
+      own = (own + ((higher + lower) % kModulo) * rest) % kModulo;
+    }
+
+    good.set(count, balance, own);
+
+    let both = 0;
+
+    for (let part = 0; part <= count; part++) {
+      const first = (at(chosen, part) * good.get(part, balance)) % kModulo;
+
+      both = (both + first * good.get(count - part, balance)) % kModulo;
+    }
+
+    pairs.set(count, balance, both);
+  }
+}
+
+function main(): void {
+  let all = 1;
+
+  for (let count = 1; count <= steps; count++) {
+    all = (all * (2 * count - 1)) % kModulo;
+  }
+
+  console.log(
+    (good.get(steps, 0) * power(all, kModulo - 2, kModulo)) % kModulo,
+  );
+}
+
+main();

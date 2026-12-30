@@ -1,0 +1,46 @@
+import { readTriple } from "../../../input.tz";
+import { at, power, put, zeros } from "../../../lists.tz";
+
+const kModulo = 1_000_003;
+const [width, widest, highest] = readTriple();
+function product(one: Read<int[]>, other: Read<int[]>, shift: int): int[] {
+  const result = zeros((one.length + other.length) / 2);
+
+  for (const [first, own] of one.entries()) {
+    for (const [second, value] of other.entries()) {
+      if ((first + second) % 2 == shift) {
+        const place = (first + second) / 2;
+
+        put(result, place, (at(result, place) + own * value) % kModulo);
+      }
+    }
+  }
+
+  return result;
+}
+
+function main(): void {
+  let upper = [1];
+  let lower = [1];
+  let ways = 1;
+
+  for (let index = 0; index <= widest; index++) {
+    lower.push(kModulo - ways);
+    ways = (ways * highest) % kModulo;
+  }
+
+  for (let left = width + 1; left > 0; left /= 2) {
+    const mirror = lower.map((value, index) =>
+      index % 2 == 0 ? value : kModulo - value,
+    );
+
+    upper = product(upper, mirror, left % 2);
+    lower = product(lower, mirror, 0);
+  }
+
+  const share = power(at(lower, 0), kModulo - 2, kModulo);
+
+  console.log((at(upper, 0) * share) % kModulo);
+}
+
+main();

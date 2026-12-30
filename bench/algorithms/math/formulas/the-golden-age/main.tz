@@ -1,0 +1,39 @@
+import { readInts } from "../../../input.tz";
+import { at } from "../../../lists.tz";
+
+const [x = 2, y = 2, low = 1, high = 1] = readInts();
+const unlucky = [low - 1, high + 1];
+
+function powersOf(base: int): int[] {
+  const list = [1];
+
+  while (at(list, list.length - 1) <= high / Math.max(1, base)) {
+    list.push(at(list, list.length - 1) * base);
+  }
+
+  return list;
+}
+
+for (const first of powersOf(x)) {
+  for (const second of powersOf(y)) {
+    const year = first + second;
+
+    if (year >= low && year <= high) {
+      unlucky.push(year);
+    }
+  }
+}
+
+unlucky.sort((a, b) => a - b);
+
+function main(): void {
+  let best = 0;
+
+  for (let index = 1; index < unlucky.length; index++) {
+    best = Math.max(best, at(unlucky, index) - at(unlucky, index - 1) - 1);
+  }
+
+  console.log(best);
+}
+
+main();

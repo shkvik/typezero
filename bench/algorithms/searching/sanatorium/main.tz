@@ -1,0 +1,7 @@
+import { readTriple } from "../../input.tz";
+
+const [breakfasts, dinners, suppers] = readTriple();
+const most = Math.max(breakfasts, dinners, suppers);
+const missed = (count: int): int => Math.max(0, most - 1 - count);
+
+console.log(missed(breakfasts) + missed(dinners) + missed(suppers));

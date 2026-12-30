@@ -1,0 +1,10 @@
+import { readInt, readInts } from "../../../input.tz";
+
+const shelvesFor = (room: int): int => {
+  const rewards = readInts().reduce((sum, count) => sum + count, 0);
+
+  return room == 0 ? 0 : (rewards + room - 1) / room;
+};
+const needed = shelvesFor(5) + shelvesFor(10);
+
+console.log(needed <= readInt() ? "YES" : "NO");

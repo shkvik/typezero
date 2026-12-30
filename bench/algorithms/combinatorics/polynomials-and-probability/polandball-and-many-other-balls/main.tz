@@ -1,0 +1,80 @@
+import { readPair } from "../../../input.tz";
+import { at, put, zeros } from "../../../lists.tz";
+import { Series } from "../../../series.tz";
+
+const kModulo = 998244353;
+const [balls, groups] = readPair();
+
+function sizeOf(count: int): int {
+  let size = 1;
+
+  while (size < count) {
+    size *= 2;
+  }
+
+  return size;
+}
+
+const size = sizeOf(groups + 1);
+const series = new Series(2 * size, kModulo);
+
+function combined(
+  one: Read<int[]>,
+  factor: int,
+  other: Read<int[]>,
+  shift: int,
+): int[] {
+  const result: int[] = [];
+
+  for (let place = 0; place < size; place++) {
+    const own =
+      at(one, place) * factor +
+      at(other, place) * (shift == 1 ? 0 : kModulo - 1) +
+      (place > 0 ? at(other, place - 1) * (shift == 1 ? 1 : kModulo - 1) : 0);
+
+    result.push(own % kModulo);
+  }
+
+  return result;
+}
+
+function main(): void {
+  let now = zeros(size);
+  let before = zeros(size);
+  let top = 1;
+
+  put(now, 0, 1);
+  put(now, 1, 1);
+  put(before, 0, 1);
+
+  while (2 * top <= balls) {
+    top *= 2;
+  }
+
+  for (let bit = top / 2; bit > 0; bit /= 2) {
+    const square = series.product(now, now, size);
+    const old = series.product(before, before, size);
+    const both = series.product(now, before, size);
+
+    now = combined(square, 1, old, 1);
+    before = combined(both, 2, old, 0);
+
+    if ((balls & bit) != 0) {
+      const next: int[] = [];
+
+      for (let place = 0; place < size; place++) {
+        const shifted =
+          place > 0 ? at(now, place - 1) + at(before, place - 1) : 0;
+
+        next.push((at(now, place) + shifted) % kModulo);
+      }
+
+      before = now;
+      now = next;
+    }
+  }
+
+  console.log(now.slice(1, groups + 1).join(" "));
+}
+
+main();

@@ -1,0 +1,52 @@
+import { readInt, readInts } from "../../../input.tz";
+
+const kModulo = 1000000007;
+const kMost = 2000000000;
+
+function solve(steps: Read<int[]>, bad: Read<int[]>): int {
+  const size = 1 << steps.length;
+  if (size <= 0) {
+    return 0;
+  }
+
+  const sums = new Array<int32>(size).fill(0);
+  const ways = new Array<int32>(size).fill(0);
+
+  ways[0] = 1;
+
+  for (const [index, step] of steps.entries()) {
+    const bit = 1 << index;
+
+    for (let mask = 0; mask < bit; mask++) {
+      const sum = (sums[mask] ?? 0).toInt() + step;
+      const next = mask | bit;
+
+      if (next >= 0 && next < sums.length) {
+        sums[next] = Math.min(sum, kMost).toInt32();
+      }
+    }
+  }
+
+  for (let mask = 1; mask < ways.length; mask++) {
+    if (bad.includes((sums[mask] ?? 0).toInt())) {
+      continue;
+    }
+
+    let total = 0;
+
+    for (let left = mask; left != 0; left &= left - 1) {
+      total += (ways[mask ^ (left & -left)] ?? 0).toInt();
+    }
+
+    ways[mask] = (total % kModulo).toInt32();
+  }
+
+  return (ways[size - 1] ?? 0).toInt();
+}
+
+readInt();
+
+const steps = readInts();
+
+readInt();
+console.log(solve(steps, readInts()));

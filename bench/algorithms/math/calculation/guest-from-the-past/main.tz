@@ -1,0 +1,23 @@
+import { readInt } from "../../../input.tz";
+
+const rubles = readInt();
+const plastic = readInt();
+const glass = readInt();
+const returned = readInt();
+const spent = glass - returned;
+
+function main(): void {
+  let left = rubles;
+  let liters = 0;
+
+  if (plastic > 0 && spent > 0) {
+    if (spent <= plastic && left >= glass) {
+      liters = (left - glass) / spent + 1;
+      left -= liters * spent;
+    }
+
+    console.log(liters + left / plastic);
+  }
+}
+
+main();

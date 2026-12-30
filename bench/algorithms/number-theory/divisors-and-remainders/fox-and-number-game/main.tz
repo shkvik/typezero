@@ -1,0 +1,9 @@
+import { readInt, readInts } from "../../../input.tz";
+
+const count = readInt();
+
+function common(a: int, b: int): int {
+  return b == 0 ? a : common(b, a % b);
+}
+
+console.log(count * readInts().reduce((shared, own) => common(shared, own), 0));

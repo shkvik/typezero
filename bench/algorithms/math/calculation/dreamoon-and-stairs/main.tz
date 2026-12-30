@@ -1,0 +1,9 @@
+import { readPair } from "../../../input.tz";
+
+const [steps, multiple] = readPair();
+
+if (multiple > 0) {
+  const moves = (((steps + 1) / 2 + multiple - 1) / multiple) * multiple;
+
+  console.log(moves <= steps ? moves : -1);
+}

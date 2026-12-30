@@ -1,0 +1,6 @@
+import { readText } from "../../input.tz";
+
+const digits = readText().replace(/0+$/, "");
+const backwards = digits.split("").reverse().join("");
+
+console.log(digits == backwards ? "YES" : "NO");

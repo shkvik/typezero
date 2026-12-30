@@ -1,0 +1,5 @@
+import { readPair } from "../../../input.tz";
+
+const [rows, columns] = readPair();
+
+console.log((rows * columns) / 2);

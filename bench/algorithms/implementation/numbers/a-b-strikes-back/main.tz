@@ -1,0 +1,5 @@
+import { readPair } from "../../../input.tz";
+
+const [a, b] = readPair();
+
+console.log(a + b);

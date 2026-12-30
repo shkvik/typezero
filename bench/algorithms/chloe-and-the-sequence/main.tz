@@ -1,9 +1,0 @@
-import { readPair } from "../input.tz";
-
-function valueAt(place: int): int {
-  return place % 2 == 1 ? 1 : 1 + valueAt(place / 2);
-}
-
-const [, place] = readPair();
-
-console.log(valueAt(place));

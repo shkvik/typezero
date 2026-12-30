@@ -1,6 +1,0 @@
-import { readWords } from "../input.tz";
-
-const [first = "0", second = "0"] = readWords();
-const mirrored = [...second].reverse().join("");
-
-console.log(parseInt(first).unwrapOr(0) + parseInt(mirrored).unwrapOr(0));

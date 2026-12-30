@@ -1,0 +1,21 @@
+import { readInt } from "../../../input.tz";
+
+const players = readInt();
+
+function main(): void {
+  let games = 0;
+  let now = 1;
+  let next = 2;
+
+  while (next <= players) {
+    const sum = now + next;
+
+    now = next;
+    next = sum;
+    games++;
+  }
+
+  console.log(games);
+}
+
+main();

@@ -1,0 +1,17 @@
+import { readInts, readPair } from "../../../input.tz";
+
+const [, length] = readPair();
+
+function main(): void {
+  let best = length;
+
+  for (const bucket of readInts()) {
+    if (bucket > 0 && length % bucket == 0) {
+      best = Math.min(best, length / bucket);
+    }
+  }
+
+  console.log(best);
+}
+
+main();

@@ -1,0 +1,102 @@
+import { readPair } from "../../../input.tz";
+import { add, at, power, Table, zeros } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+const kSize = 52;
+
+class Worlds {
+  private readonly changes: int;
+  private readonly worlds: Table;
+  private readonly suffixes: Table;
+  private readonly inverses: int[];
+
+  constructor(changes: int) {
+    this.changes = changes;
+    this.worlds = new Table(kSize, kSize, 0);
+    this.suffixes = new Table(kSize, kSize + 1, 0);
+    this.inverses = Array.from({ length: kSize }, (_, index) =>
+      power(index, kModulo - 2, kModulo),
+    );
+    this.worlds.set(0, 1, 1);
+  }
+
+  public run(): void {
+    this.closeRow(0);
+
+    for (let used = 1; used <= this.changes; used++) {
+      const pairs = this.pairs(used);
+
+      for (let size = 1; size < kSize - 1; size++) {
+        const kinds = at(pairs, size) - at(pairs, size + 1) + kModulo;
+
+        if (kinds % kModulo != 0) {
+          this.take(used, size, kinds % kModulo);
+        }
+      }
+
+      this.closeRow(used);
+    }
+  }
+
+  public answer(cut: int): int {
+    return this.worlds.get(this.changes, cut);
+  }
+
+  private pairs(used: int): int[] {
+    const result = zeros(kSize + 1);
+
+    for (let size = 1; size < kSize; size++) {
+      let total = 0;
+
+      for (let left = 0; left < used; left++) {
+        const first = this.suffixes.get(left, size);
+        const second = this.suffixes.get(used - 1 - left, size);
+
+        total = (total + first * second) % kModulo;
+      }
+
+      add(result, size, total);
+    }
+
+    return result;
+  }
+
+  private take(used: int, size: int, kinds: int): void {
+    for (let row = this.changes; row >= used; row--) {
+      for (let column = kSize - 1; column > size; column--) {
+        let choices = 1;
+        let total = this.worlds.get(row, column);
+
+        for (
+          let copies = 1;
+          copies * used <= row && copies * size < column;
+          copies++
+        ) {
+          choices = (choices * ((kinds + copies - 1) % kModulo)) % kModulo;
+          choices = (choices * at(this.inverses, copies)) % kModulo;
+          total +=
+            choices *
+            this.worlds.get(row - copies * used, column - copies * size);
+          total %= kModulo;
+        }
+
+        this.worlds.set(row, column, total);
+      }
+    }
+  }
+
+  private closeRow(row: int): void {
+    let total = 0;
+
+    for (let size = kSize - 1; size >= 0; size--) {
+      total = (total + this.worlds.get(row, size)) % kModulo;
+      this.suffixes.set(row, size, total);
+    }
+  }
+}
+
+const [changes, cut] = readPair();
+const worlds = new Worlds(changes);
+
+worlds.run();
+console.log(worlds.answer(cut));

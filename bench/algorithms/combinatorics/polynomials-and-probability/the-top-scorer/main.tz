@@ -1,0 +1,45 @@
+import { readTriple } from "../../../input.tz";
+import { Factorials, power } from "../../../lists.tz";
+
+const kModulo = 998244353;
+const [players, sum, least] = readTriple();
+const factorials = new Factorials(sum + players + 1, kModulo);
+
+function below(total: int, count: int, bound: int): int {
+  if (count == 0) {
+    return total == 0 ? 1 : 0;
+  }
+
+  let ways = 0;
+
+  for (let over = 0; over <= count && over * bound <= total; over++) {
+    const left = total - over * bound + count - 1;
+    const term =
+      (factorials.choose(count, over) * factorials.choose(left, count - 1)) %
+      kModulo;
+
+    ways += over % 2 == 0 ? term : kModulo - term;
+  }
+
+  return ways % kModulo;
+}
+
+function main(): void {
+  let wins = 0;
+
+  for (let score = least; score <= sum; score++) {
+    for (let top = 1; top <= players && top * score <= sum; top++) {
+      const ways = below(sum - top * score, players - top, score);
+      const teams = factorials.choose(players - 1, top - 1);
+      const share = (teams * power(top, kModulo - 2, kModulo)) % kModulo;
+
+      wins = (wins + ways * share) % kModulo;
+    }
+  }
+
+  const all = factorials.choose(sum - least + players - 1, players - 1);
+
+  console.log((wins * power(all, kModulo - 2, kModulo)) % kModulo);
+}
+
+main();

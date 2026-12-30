@@ -1,0 +1,8 @@
+import { readInt, readInts } from "../../../input.tz";
+
+readInt();
+
+const total = (): int => readInts().reduce((sum, stones) => sum + stones, 0);
+const before = total();
+
+console.log(before >= total() ? "Yes" : "No");

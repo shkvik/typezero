@@ -1,0 +1,15 @@
+import { readTriple } from "../../../input.tz";
+
+const [width, height, rings] = readTriple();
+
+function main(): void {
+  let cells = 0;
+
+  for (let ring = 0; ring < rings; ring++) {
+    cells += 2 * (width + height - 8 * ring) - 4;
+  }
+
+  console.log(cells);
+}
+
+main();

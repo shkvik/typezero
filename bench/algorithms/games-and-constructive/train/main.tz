@@ -1,0 +1,66 @@
+import { readText, readTriple } from "../../input.tz";
+import { at, filled, put } from "../../lists.tz";
+
+const kFar = 1000000;
+const [wagons, start, controller] = readTriple();
+const isToHead = readText() == "to head";
+const states = [...readText()];
+const places = [controller];
+
+function main(): void {
+  let place = controller;
+  let step = isToHead ? -1 : 1;
+
+  for (let minute = 0; minute < states.length; minute++) {
+    place += step;
+    places.push(place);
+
+    if (place == 1 || place == wagons) {
+      step = -step;
+    }
+  }
+
+  let latest = filled(wagons + 2, kFar);
+
+  for (let minute = states.length - 1; minute >= 0; minute--) {
+    const before = at(places, minute);
+    const after = at(places, minute + 1);
+    const next = filled(wagons + 2, 0);
+
+    for (let own = 1; own <= wagons; own++) {
+      let best = 0;
+
+      if (states[minute] == "1") {
+        for (let goal = 1; goal <= wagons; goal++) {
+          if (goal != after) {
+            best = Math.max(best, at(latest, goal));
+          }
+        }
+
+        if (minute == states.length - 1) {
+          best = kFar;
+        }
+      } else {
+        for (
+          let goal = Math.max(1, own - 1);
+          goal <= Math.min(wagons, own + 1);
+          goal++
+        ) {
+          const isCaught = goal == before || goal == after;
+
+          best = Math.max(best, isCaught ? minute + 1 : at(latest, goal));
+        }
+      }
+
+      put(next, own, best);
+    }
+
+    latest = next;
+  }
+
+  const caught = at(latest, start);
+
+  console.log(caught == kFar ? "Stowaway" : `Controller ${caught}`);
+}
+
+main();

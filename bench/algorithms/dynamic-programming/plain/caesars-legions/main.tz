@@ -1,0 +1,37 @@
+import { readInts } from "../../../input.tz";
+import { at, put, zeros } from "../../../lists.tz";
+
+const kModulo = 100000000;
+const [footmen = 0, horsemen = 0, most1 = 0, most2 = 0] = readInts();
+const width = horsemen + 1;
+const lastFoot = zeros((footmen + 1) * width);
+const lastHorse = zeros((footmen + 1) * width);
+
+put(lastFoot, 0, 1);
+put(lastHorse, 0, 1);
+
+for (let foot = 0; foot <= footmen; foot++) {
+  for (let horse = 0; horse <= horsemen; horse++) {
+    if (foot + horse == 0) {
+      continue;
+    }
+
+    let first = 0;
+    let second = 0;
+
+    for (let run = 1; run <= Math.min(most1, foot); run++) {
+      first += at(lastHorse, (foot - run) * width + horse);
+    }
+
+    for (let run = 1; run <= Math.min(most2, horse); run++) {
+      second += at(lastFoot, foot * width + horse - run);
+    }
+
+    put(lastFoot, foot * width + horse, first % kModulo);
+    put(lastHorse, foot * width + horse, second % kModulo);
+  }
+}
+
+const cell = footmen * width + horsemen;
+
+console.log((at(lastFoot, cell) + at(lastHorse, cell)) % kModulo);

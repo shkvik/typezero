@@ -1,0 +1,14 @@
+import { readTriple } from "../../../input.tz";
+
+const [rows, columns, cuts] = readTriple();
+
+function largest(first: int, second: int): int {
+  const along = Math.min(cuts, first - 1);
+  const rest = cuts - along;
+
+  return rest > second - 1 || rest < 0 || along < 0
+    ? -1
+    : (first / (along + 1)) * (second / (rest + 1));
+}
+
+console.log(Math.max(largest(rows, columns), largest(columns, rows)));

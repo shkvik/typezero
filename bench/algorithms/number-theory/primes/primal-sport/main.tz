@@ -1,0 +1,27 @@
+import { readInt } from "../../../input.tz";
+import { at, put, zeros } from "../../../lists.tz";
+
+const last = readInt();
+const largest = zeros(last + 1);
+
+for (let factor = 2; factor <= last; factor++) {
+  if (at(largest, factor) == 0) {
+    for (let multiple = 2 * factor; multiple <= last; multiple += factor) {
+      put(largest, multiple, factor);
+    }
+  }
+}
+
+function main(): void {
+  let best = last;
+
+  for (let middle = last - at(largest, last) + 1; middle <= last; middle++) {
+    if (at(largest, middle) > 0) {
+      best = Math.min(best, middle - at(largest, middle) + 1);
+    }
+  }
+
+  console.log(best);
+}
+
+main();

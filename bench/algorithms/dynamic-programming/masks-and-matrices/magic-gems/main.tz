@@ -1,0 +1,45 @@
+import { readPair } from "../../../input.tz";
+import { at, put, zeros } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+const [space, split] = readPair();
+
+function product(one: Read<int[]>, other: Read<int[]>): int[] {
+  const wide = zeros(2 * split);
+
+  for (const [i, a] of one.entries()) {
+    for (const [j, b] of other.entries()) {
+      put(wide, i + j, (at(wide, i + j) + a * b) % kModulo);
+    }
+  }
+
+  for (let degree = 2 * split - 1; degree >= split; degree--) {
+    const value = at(wide, degree);
+
+    put(wide, degree, 0);
+    put(wide, degree - 1, (at(wide, degree - 1) + value) % kModulo);
+    put(wide, degree - split, (at(wide, degree - split) + value) % kModulo);
+  }
+
+  return wide.slice(0, split);
+}
+
+function main(): void {
+  let square = zeros(split);
+  let result = zeros(split);
+
+  put(square, 1, 1);
+  put(result, 0, 1);
+
+  for (let left = space; left > 0; left /= 2) {
+    if (left % 2 == 1) {
+      result = product(result, square);
+    }
+
+    square = product(square, square);
+  }
+
+  console.log(result.reduce((sum, value) => (sum + value) % kModulo, 0));
+}
+
+main();

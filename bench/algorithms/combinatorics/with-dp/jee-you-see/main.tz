@@ -1,0 +1,51 @@
+import { readInts } from "../../../input.tz";
+import { add, at, Factorials, zeros } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+
+class Arrays {
+  private readonly most: int;
+  private readonly factorials: Factorials;
+
+  constructor(
+    private readonly count: int,
+    private readonly xor: int,
+  ) {
+    this.most = 2 * count + 2;
+    this.factorials = new Factorials(count, kModulo);
+  }
+
+  public upTo(limit: int): int {
+    let ways = zeros(this.most + 1);
+
+    add(ways, 0, 1);
+
+    for (let bit = 60; bit >= 0; bit--) {
+      const next = zeros(this.most + 1);
+
+      for (const [left, way] of ways.entries()) {
+        if (way % kModulo == 0) {
+          continue;
+        }
+
+        const room = Math.min(this.most, 2 * left + ((limit >> bit) & 1));
+        const most = Math.min(room, this.count);
+
+        for (let ones = (this.xor >> bit) & 1; ones <= most; ones += 2) {
+          const chosen = this.factorials.choose(this.count, ones);
+
+          add(next, room - ones, ((way % kModulo) * chosen) % kModulo);
+        }
+      }
+
+      ways = next;
+    }
+
+    return ways.reduce((sum, way) => (sum + way) % kModulo, 0);
+  }
+}
+
+const [length = 0, low = 0, high = 0, xor = 0] = readInts();
+const arrays = new Arrays(length, xor);
+
+console.log((arrays.upTo(high) - arrays.upTo(low - 1) + kModulo) % kModulo);

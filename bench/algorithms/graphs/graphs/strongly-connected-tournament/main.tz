@@ -1,0 +1,66 @@
+import { readInt, readPair } from "../../../input.tz";
+import { at, filled, power, put } from "../../../lists.tz";
+
+const kModulo = 998244353;
+const count = readInt();
+const [a, b] = readPair();
+const chance = (a * power(b, kModulo - 2, kModulo)) % kModulo;
+const rest = (kModulo + 1 - chance) % kModulo;
+const wins = [1];
+const losses = [1];
+
+for (let index = 1; index <= count; index++) {
+  wins.push((at(wins, index - 1) * chance) % kModulo);
+  losses.push((at(losses, index - 1) * rest) % kModulo);
+}
+
+function main(): void {
+  let above = filled(count + 1, 0);
+  const strong = [1];
+  const games = [0];
+
+  put(above, 0, 1);
+
+  for (let size = 1; size <= count; size++) {
+    const next = filled(count + 1, 0);
+
+    put(next, 0, 1);
+
+    for (let top = 1; top <= size; top++) {
+      const without = (at(above, top) * at(wins, top)) % kModulo;
+      const withNew = (at(above, top - 1) * at(losses, size - top)) % kModulo;
+
+      put(next, top, (without + withNew) % kModulo);
+    }
+
+    above = next;
+
+    let weak = 0;
+    let sum = 0;
+
+    for (let top = 1; top < size; top++) {
+      const share = (at(strong, top) * at(above, top)) % kModulo;
+      const played = top * (size - top) + (top * (top - 1)) / 2;
+      const later = at(games, top) + at(games, size - top);
+
+      weak = (weak + share) % kModulo;
+      sum = (sum + share * ((played + later) % kModulo)) % kModulo;
+    }
+
+    const whole = (kModulo + 1 - weak) % kModulo;
+
+    strong.push(whole);
+
+    if (size == 1) {
+      games.push(0);
+      continue;
+    }
+
+    sum = (sum + whole * (((size * (size - 1)) / 2) % kModulo)) % kModulo;
+    games.push((sum * power(weak, kModulo - 2, kModulo)) % kModulo);
+  }
+
+  console.log(at(games, count));
+}
+
+main();

@@ -1,0 +1,24 @@
+import { readTriple } from "../../../input.tz";
+
+const kModulo = 1000000007;
+const [size, low, high] = readTriple();
+const upTo = (limit: int, rest: int): int => (limit + 3 - rest) / 3;
+const counts = [0, 1, 2].map((rest) => upTo(high, rest) - upTo(low - 1, rest));
+
+function arrays(): int {
+  let ways = [1, 0, 0];
+
+  for (let place = 0; place < size; place++) {
+    ways = ways.map((_, sum) =>
+      counts.reduce(
+        (total, count, rest) =>
+          (total + count * (ways[(sum + 3 - rest) % 3] ?? 0)) % kModulo,
+        0,
+      ),
+    );
+  }
+
+  return ways[0] ?? 0;
+}
+
+console.log(arrays());

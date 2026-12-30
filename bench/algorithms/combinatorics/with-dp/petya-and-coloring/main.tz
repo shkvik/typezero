@@ -1,0 +1,57 @@
+import { readTriple } from "../../../input.tz";
+import { at, Factorials, power } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+const [rows, columns, colors] = readTriple();
+const factorials = new Factorials(Math.max(rows, colors), kModulo);
+
+function colorings(): int {
+  if (columns == 1) {
+    return power(colors, rows, kModulo);
+  }
+
+  const middles: int[] = [];
+  const most = Math.min(rows, colors);
+  let total = 0;
+
+  for (let count = 0; count <= most; count++) {
+    middles.push(power(count, rows * (columns - 2), kModulo));
+  }
+
+  for (let count = 1; count <= most; count++) {
+    let onto = 0;
+
+    for (let used = 0; used <= count; used++) {
+      const chosen = factorials.choose(count, used);
+      const part = (chosen * power(used, rows, kModulo)) % kModulo;
+
+      onto += (count - used) % 2 == 0 ? part : kModulo - part;
+    }
+
+    onto %= kModulo;
+
+    let pairs = 0;
+
+    for (let shared = 0; shared <= count; shared++) {
+      const own = count - shared;
+
+      if (count + own > colors) {
+        continue;
+      }
+
+      const first = factorials.choose(count, shared);
+      const second = factorials.choose(colors - count, own);
+      const ways = (first * second) % kModulo;
+
+      pairs = (pairs + ways * at(middles, shared)) % kModulo;
+    }
+
+    const sides = (((onto * onto) % kModulo) * pairs) % kModulo;
+
+    total = (total + sides * factorials.choose(colors, count)) % kModulo;
+  }
+
+  return total;
+}
+
+console.log(colorings());

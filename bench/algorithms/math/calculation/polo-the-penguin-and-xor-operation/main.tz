@@ -1,0 +1,25 @@
+import { readInt } from "../../../input.tz";
+import { at, filled, put } from "../../../lists.tz";
+
+const size = readInt();
+const numbers = filled(size + 1, -1);
+
+for (let number = size; number >= 0; number--) {
+  if (at(numbers, number) >= 0) {
+    continue;
+  }
+
+  let whole = 1;
+
+  while (whole <= number) {
+    whole *= 2;
+  }
+
+  const other = number ^ (whole - 1);
+
+  put(numbers, number, other);
+  put(numbers, other, number);
+}
+
+console.log(size * (size + 1));
+console.log(numbers.join(" "));

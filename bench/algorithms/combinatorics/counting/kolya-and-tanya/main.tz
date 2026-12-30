@@ -1,0 +1,9 @@
+import { readInt } from "../../../input.tz";
+import { power } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+const size = readInt();
+
+console.log(
+  (power(27, size, kModulo) - power(7, size, kModulo) + kModulo) % kModulo,
+);

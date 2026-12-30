@@ -1,0 +1,22 @@
+import { readInt } from "../../../input.tz";
+
+const number = readInt();
+function common(a: int, b: int): int {
+  return b == 0 ? a : common(b, a % b);
+}
+
+function main(): void {
+  let sum = 0;
+
+  for (let base = 2; base < number; base++) {
+    for (let rest = number; rest > 0; rest /= base) {
+      sum += rest % base;
+    }
+  }
+
+  const shared = Math.max(1, common(sum, number - 2));
+
+  console.log(`${sum / shared}/${(number - 2) / shared}`);
+}
+
+main();

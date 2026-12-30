@@ -1,0 +1,27 @@
+import { readInts, readPair } from "../../../input.tz";
+import { add, at, filled } from "../../../lists.tz";
+
+const [, colors] = readPair();
+const knights = readInts();
+const wanted = readInts();
+const size = wanted.reduce((sum, count) => sum + count, 0);
+
+function main(): void {
+  let isPossible = false;
+
+  for (let start = 0; start + size <= knights.length; start++) {
+    const counts = filled(colors, 0);
+
+    for (const color of knights.slice(start, start + size)) {
+      add(counts, color - 1, 1);
+    }
+
+    if (counts.every((count, index) => count == at(wanted, index))) {
+      isPossible = true;
+    }
+  }
+
+  console.log(isPossible ? "YES" : "NO");
+}
+
+main();

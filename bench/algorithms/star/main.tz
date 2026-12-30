@@ -1,5 +1,0 @@
-import { readInt } from "../input.tz";
-
-const number = readInt();
-
-console.log(6 * number * (number - 1) + 1);

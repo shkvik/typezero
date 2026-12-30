@@ -1,9 +1,0 @@
-import { readTriple } from "../input.tz";
-
-const [left, right, both] = readTriple();
-const small = Math.min(left, right);
-const large = Math.max(left, right);
-
-console.log(
-  2 * Math.min(small + both, (left + right + both) / 2, large + both),
-);

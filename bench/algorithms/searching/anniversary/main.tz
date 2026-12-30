@@ -1,0 +1,39 @@
+import { readInts } from "../../input.tz";
+
+const [modulo = 1, low = 1, high = 1, size = 2] = readInts();
+
+function largest(): int {
+  let best = 1;
+  const check = (divisor: int): void => {
+    if (divisor > best) {
+      if (high / divisor - (low - 1) / divisor >= size) {
+        best = divisor;
+      }
+    }
+  };
+
+  for (let part = 1; part * part <= high; part++) {
+    check(part);
+    check(high / part);
+  }
+
+  return best;
+}
+
+function fibonacci(index: int): [int, int] {
+  if (index == 0 || modulo <= 0) {
+    return [0, 1];
+  }
+
+  const [a, b] = fibonacci(index / 2);
+  const even = (a * ((2 * b - a + modulo) % modulo)) % modulo;
+  const odd = (a * a + b * b) % modulo;
+
+  return index % 2 == 0 ? [even, odd] : [odd, (even + odd) % modulo];
+}
+
+const [answer] = fibonacci(largest());
+
+if (modulo > 0) {
+  console.log(answer % modulo);
+}

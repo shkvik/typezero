@@ -1,0 +1,41 @@
+import { readTriple } from "../../input.tz";
+
+type Fighter = { health: int; attack: int; defence: int };
+
+function readFighter(): Fighter {
+  const [health, attack, defence] = readTriple();
+
+  return { health, attack, defence };
+}
+
+function cheapest(yang: Fighter, monster: Fighter, price: Fighter): int {
+  let best = 1000000000;
+
+  for (let attack = yang.attack; attack <= 200; attack++) {
+    const hit = attack - monster.defence;
+    if (hit <= 0) {
+      continue;
+    }
+
+    const seconds = (monster.health + hit - 1) / hit;
+
+    for (let defence = yang.defence; defence <= 100; defence++) {
+      const lost = Math.max(0, monster.attack - defence) * seconds;
+      const health = Math.max(0, lost + 1 - yang.health);
+      const cost =
+        health * price.health +
+        (attack - yang.attack) * price.attack +
+        (defence - yang.defence) * price.defence;
+
+      best = Math.min(best, cost);
+    }
+  }
+
+  return best;
+}
+
+const yang = readFighter();
+const monster = readFighter();
+const price = readFighter();
+
+console.log(cheapest(yang, monster, price));

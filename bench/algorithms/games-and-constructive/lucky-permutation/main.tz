@@ -1,0 +1,21 @@
+import { readInt } from "../../input.tz";
+import { filled, put } from "../../lists.tz";
+
+const size = readInt();
+
+if (size % 4 > 1) {
+  console.log(-1);
+} else {
+  const lucky = filled(size + 1, 0);
+
+  put(lucky, (size + 1) / 2, (size + 1) / 2);
+
+  for (let place = 1; place + 1 <= size / 2; place += 2) {
+    put(lucky, place, place + 1);
+    put(lucky, place + 1, size - place + 1);
+    put(lucky, size - place + 1, size - place);
+    put(lucky, size - place, place);
+  }
+
+  console.log(lucky.slice(1).join(" "));
+}

@@ -1,0 +1,9 @@
+import { readInt } from "../../../input.tz";
+
+const withoutZeros = (value: int): int =>
+  parseInt(String(value).replaceAll("0", "")).unwrapOr(0);
+const first = readInt();
+const second = readInt();
+const sum = withoutZeros(first) + withoutZeros(second);
+
+console.log(sum == withoutZeros(first + second) ? "YES" : "NO");

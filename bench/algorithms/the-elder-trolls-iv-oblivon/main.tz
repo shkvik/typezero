@@ -1,9 +1,0 @@
-import { readInts } from "../input.tz";
-
-const [x = 1, y = 1, z = 1, strokes = 0] = readInts();
-const [small = 0, middle = 0, large = 0] = [x, y, z].sort((a, b) => a - b);
-const first = Math.min(small - 1, strokes / 3);
-const second = Math.min(middle - 1, (strokes - first) / 2);
-const third = Math.min(large - 1, strokes - first - second);
-
-console.log((first + 1) * (second + 1) * (third + 1));

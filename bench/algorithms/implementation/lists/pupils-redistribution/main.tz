@@ -1,0 +1,26 @@
+import { readInt, readInts } from "../../../input.tz";
+
+readInt();
+
+const first = readInts();
+const second = readInts();
+
+function exchanges(): int {
+  let moves = 0;
+
+  for (let mark = 1; mark <= 5; mark++) {
+    const count = (group: Read<int[]>): int =>
+      group.filter((one) => one == mark).length;
+    const difference = Math.abs(count(first) - count(second));
+
+    if (difference % 2 == 1) {
+      return -1;
+    }
+
+    moves += difference / 2;
+  }
+
+  return moves / 2;
+}
+
+console.log(exchanges());

@@ -1,7 +1,0 @@
-import { readTriple } from "../input.tz";
-
-const [red, green, blue] = readTriple();
-const all = red + green + blue;
-const most = Math.max(red, green, blue);
-
-console.log(Math.min(all / 3, all - most));

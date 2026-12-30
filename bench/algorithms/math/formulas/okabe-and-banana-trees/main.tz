@@ -1,0 +1,18 @@
+import { readPair } from "../../../input.tz";
+
+const [slope, height] = readPair();
+
+function main(): void {
+  let best = 0;
+
+  for (let y = 0; y <= height; y++) {
+    const x = slope * (height - y);
+    const sum = ((x + 1) * (y + 1) * (x + y)) / 2;
+
+    best = Math.max(best, sum);
+  }
+
+  console.log(best);
+}
+
+main();

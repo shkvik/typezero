@@ -1,0 +1,18 @@
+import { readInts } from "../../../input.tz";
+
+const [n = 1, m = 1, x = 0, y = 0, a = 1, b = 1] = readInts();
+
+function common(one: int, other: int): int {
+  return other == 0 ? one : common(other, one % other);
+}
+
+const shared = Math.max(1, common(a, b));
+const wide = Math.max(1, a / shared);
+const high = Math.max(1, b / shared);
+const times = Math.min(n / wide, m / high);
+const width = times * wide;
+const height = times * high;
+const left = Math.min(Math.max(0, x - (width + 1) / 2), n - width);
+const low = Math.min(Math.max(0, y - (height + 1) / 2), m - height);
+
+console.log(`${left} ${low} ${left + width} ${low + height}`);

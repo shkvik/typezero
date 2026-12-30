@@ -1,0 +1,11 @@
+import { readInt, readText } from "../../../input.tz";
+
+readInt();
+
+const groups = readText()
+  .split("W")
+  .filter((group) => group != "")
+  .map((group) => group.length);
+
+console.log(groups.length);
+console.log(groups.join(" "));

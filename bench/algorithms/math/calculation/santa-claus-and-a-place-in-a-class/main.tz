@@ -1,0 +1,11 @@
+import { readTriple } from "../../../input.tz";
+
+const [, desks, number] = readTriple();
+
+if (desks > 0) {
+  const place = number - 1;
+  const lane = place / (2 * desks) + 1;
+  const desk = (place % (2 * desks)) / 2 + 1;
+
+  console.log(`${lane} ${desk} ${place % 2 == 0 ? "L" : "R"}`);
+}

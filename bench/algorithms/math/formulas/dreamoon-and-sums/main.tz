@@ -1,0 +1,8 @@
+import { readPair } from "../../../input.tz";
+
+const kModulo = 1_000_000_007;
+const [limit, divisor] = readPair();
+const rests = ((divisor * (divisor - 1)) / 2) % kModulo;
+const factors = ((limit * (limit + 1)) / 2) % kModulo;
+
+console.log((rests * ((factors * divisor + limit) % kModulo)) % kModulo);

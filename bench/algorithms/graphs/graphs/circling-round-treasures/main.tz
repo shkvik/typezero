@@ -1,0 +1,115 @@
+import { readInt, readPair, readText } from "../../../input.tz";
+import { at, filled, put } from "../../../lists.tz";
+
+type Thing = {
+  readonly row: int;
+  readonly column: int;
+  readonly kind: string;
+};
+
+const [rows, columns] = readPair();
+const cells: string[] = [];
+const things: Thing[] = [];
+const starts: int[] = [];
+
+for (let row = 0; row < rows; row++) {
+  for (const [column, letter] of [...readText()].entries()) {
+    if (letter == "B" || "12345678".includes(letter)) {
+      things.push({ row, column, kind: letter });
+    } else if (letter == "S") {
+      starts.push(row * columns + column);
+    }
+
+    cells.push(letter);
+  }
+}
+
+const count = things.filter(({ kind }) => kind != "B").length;
+const prices = new Map<string, int>();
+
+for (let index = 1; index <= count; index++) {
+  prices.set(String(index), readInt());
+}
+
+const masks = 1 << things.length;
+const steps = filled(rows * columns * masks, -1);
+const queue = [at(starts, 0) * masks];
+
+put(steps, at(queue, 0), 0);
+
+function crossed(row: int, column: int): int {
+  let mask = 0;
+
+  for (const [index, thing] of things.entries()) {
+    if (thing.row == row && thing.column < column) {
+      mask |= 1 << index;
+    }
+  }
+
+  return mask;
+}
+
+for (let head = 0; head < queue.length; head++) {
+  const state = at(queue, head);
+  const place = state / Math.max(1, masks);
+  const mask = state % Math.max(1, masks);
+  const row = place / Math.max(1, columns);
+  const column = place % Math.max(1, columns);
+
+  for (const [stepRow, stepColumn] of [
+    [0, 1],
+    [1, 0],
+    [0, -1],
+    [-1, 0],
+  ]) {
+    const nextRow = row + (stepRow ?? 0);
+    const nextColumn = column + (stepColumn ?? 0);
+
+    if (
+      nextRow < 0 ||
+      nextRow >= rows ||
+      nextColumn < 0 ||
+      nextColumn >= columns
+    ) {
+      continue;
+    }
+
+    const cell = cells[nextRow * columns + nextColumn] ?? "#";
+
+    if (cell != "." && cell != "S") {
+      continue;
+    }
+
+    const change = nextRow == row ? 0 : crossed(Math.min(row, nextRow), column);
+    const next = (nextRow * columns + nextColumn) * masks + (mask ^ change);
+
+    if (at(steps, next) == -1) {
+      put(steps, next, at(steps, state) + 1);
+      queue.push(next);
+    }
+  }
+}
+
+function main(): void {
+  let best = 0;
+
+  for (let mask = 0; mask < masks; mask++) {
+    const spent = at(steps, at(starts, 0) * masks + mask);
+    const inside = things.filter((_, index) => ((mask >> index) & 1) == 1);
+
+    if (spent < 0 || inside.some(({ kind }) => kind == "B")) {
+      continue;
+    }
+
+    const value = inside.reduce(
+      (sum, { kind }) => sum + (prices.get(kind) ?? 0),
+      0,
+    );
+
+    best = Math.max(best, value - spent);
+  }
+
+  console.log(best);
+}
+
+main();

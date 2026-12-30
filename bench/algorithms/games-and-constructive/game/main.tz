@@ -1,0 +1,5 @@
+import { readPair } from "../../input.tz";
+
+const [first, second] = readPair();
+
+console.log(first > second ? "First" : "Second");

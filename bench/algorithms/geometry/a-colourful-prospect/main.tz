@@ -1,0 +1,96 @@
+import { readInt, readTriple } from "../../input.tz";
+import { at, put } from "../../lists.tz";
+
+type Circle = { x: int; y: int; radius: int };
+type Point = { x: number; y: number };
+
+const circles: Circle[] = [];
+
+for (let left = readInt(); left > 0; left--) {
+  const [x, y, radius] = readTriple();
+
+  circles.push({ x, y, radius });
+}
+
+function meeting(one: Read<Circle>, other: Read<Circle>): Point[] {
+  const x = other.x - one.x;
+  const y = other.y - one.y;
+  const square = x * x + y * y;
+  const sum = one.radius + other.radius;
+  const difference = one.radius - other.radius;
+
+  if (square == 0 || square > sum * sum || square < difference * difference) {
+    return [];
+  }
+
+  const wide = x.toDouble();
+  const high = y.toDouble();
+  const own = one.radius * one.radius;
+  const along =
+    (square + own - other.radius * other.radius).toDouble() /
+    (2 * square).toDouble();
+  const middle: Point = {
+    x: one.x.toDouble() + along * wide,
+    y: one.y.toDouble() + along * high,
+  };
+
+  if (square == sum * sum || square == difference * difference) {
+    return [middle];
+  }
+
+  const aside = Math.sqrt(
+    Math.max(0, own.toDouble() / square.toDouble() - along * along),
+  );
+
+  return [
+    { x: middle.x - aside * high, y: middle.y + aside * wide },
+    { x: middle.x + aside * high, y: middle.y - aside * wide },
+  ];
+}
+
+function collect(points: Point[], more: Read<Point[]>): void {
+  for (const point of more) {
+    const known = points.some(
+      (other) =>
+        Math.abs(other.x - point.x) + Math.abs(other.y - point.y) < 1e-7,
+    );
+
+    if (!known) {
+      points.push({ x: point.x, y: point.y });
+    }
+  }
+}
+
+function regions(): int {
+  const all: Point[] = [];
+  const parts = circles.map((_, index) => index);
+  let arcs = 0;
+
+  for (const [index, circle] of circles.entries()) {
+    const own: Point[] = [];
+
+    for (const [other, neighbour] of circles.entries()) {
+      const points = other == index ? [] : meeting(circle, neighbour);
+
+      collect(own, points);
+
+      if (points.length > 0) {
+        const from = at(parts, index);
+        const to = at(parts, other);
+
+        for (let place = 0; place < parts.length; place++) {
+          if (at(parts, place) == from) {
+            put(parts, place, to);
+          }
+        }
+      }
+    }
+
+    arcs += own.length;
+    collect(all, own);
+  }
+
+  return arcs - all.length + new Set(parts).size + 1;
+}
+
+console.log(regions());

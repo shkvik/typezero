@@ -1,0 +1,12 @@
+import { readInt, readInts } from "../../../input.tz";
+import { at } from "../../../lists.tz";
+
+readInt();
+
+const days = readInts();
+const step = at(days, 1) - at(days, 0);
+const isEven = days.every(
+  (day, index) => index == 0 || day - at(days, index - 1) == step,
+);
+
+console.log(at(days, days.length - 1) + (isEven ? step : 0));

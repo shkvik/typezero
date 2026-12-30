@@ -1,5 +1,0 @@
-import { readPair } from "../input.tz";
-
-const [rows, columns] = readPair();
-
-console.log(columns == 1 ? rows - 1 : rows * (columns - 1));

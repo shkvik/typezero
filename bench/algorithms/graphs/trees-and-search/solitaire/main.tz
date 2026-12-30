@@ -1,0 +1,43 @@
+import { readInt, readWords } from "../../../input.tz";
+
+const count = readInt();
+const cards = readWords();
+const seen = new Set<string>();
+
+function fits(first: string, second: string): boolean {
+  return first[0] == second[0] || first[1] == second[1];
+}
+
+function isPossible(
+  piles: int,
+  last: string,
+  middle: string,
+  third: string,
+): boolean {
+  if (piles == 1) {
+    return true;
+  }
+
+  const key = [piles, last, middle, third].join(",");
+  if (seen.has(key)) {
+    return false;
+  }
+
+  seen.add(key);
+
+  const fourth = cards[piles - 4] ?? "";
+
+  if (fits(last, middle) && isPossible(piles - 1, last, third, fourth)) {
+    return true;
+  }
+
+  return (
+    piles > 3 &&
+    fits(last, fourth) &&
+    isPossible(piles - 1, middle, third, last)
+  );
+}
+
+const [last = "", middle = "", third = ""] = cards.toReversed();
+
+console.log(isPossible(count, last, middle, third) ? "YES" : "NO");

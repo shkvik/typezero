@@ -1,0 +1,9 @@
+import { readPair } from "../../../input.tz";
+
+function resistors(a: int, b: int): int {
+  return b == 0 ? 0 : a / b + resistors(b, a % b);
+}
+
+const [a, b] = readPair();
+
+console.log(resistors(a, b));

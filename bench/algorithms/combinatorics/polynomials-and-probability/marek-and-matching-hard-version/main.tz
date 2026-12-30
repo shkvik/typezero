@@ -1,0 +1,81 @@
+import { readInt, readInts } from "../../../input.tz";
+import { at, filled, power, put } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+const size = readInt();
+const share = power(100, kModulo - 2, kModulo);
+const masks = 1 << size;
+const places = filled(masks, 0);
+const groups: int[][] = [];
+
+for (let count = 0; count <= size; count++) {
+  groups.push([]);
+}
+
+for (let set = 0; set < masks; set++) {
+  let count = 0;
+
+  for (let rest = set; rest > 0; rest &= rest - 1) {
+    count++;
+  }
+
+  put(places, set, groups[count]?.length ?? 0);
+  groups[count]?.push(set);
+}
+
+function main(): void {
+  let states = new Map<int, int>([[1, 1]]);
+
+  for (let row = 0; row < size; row++) {
+    const chances = readInts();
+    const weights = [1];
+    const next = new Map<int, int>();
+    const group = groups[row] ?? [];
+
+    for (const percent of chances) {
+      const own = (percent * share) % kModulo;
+      const other = ((100 - percent) * share) % kModulo;
+      const before = weights.slice();
+
+      for (const [index, weight] of before.entries()) {
+        put(weights, index, (weight * other) % kModulo);
+      }
+
+      for (const weight of before) {
+        weights.push((weight * own) % kModulo);
+      }
+    }
+
+    for (const [state, chance] of states) {
+      const goals = [0];
+
+      for (let place = 0; place < size; place++) {
+        let moved = 0;
+
+        for (const [index, set] of group.entries()) {
+          if (((state >> index) & 1) == 1 && ((set >> place) & 1) == 0) {
+            moved |= 1 << at(places, set | (1 << place));
+          }
+        }
+
+        for (let index = 0; index < 1 << place; index++) {
+          goals.push(at(goals, index) | moved);
+        }
+      }
+
+      for (const [edges, goal] of goals.entries()) {
+        const own = (chance * at(weights, edges)) % kModulo;
+
+        if (own != 0 && goal != 0) {
+          next.set(goal, ((next.get(goal) ?? 0) + own) % kModulo);
+        }
+      }
+    }
+
+    states = next;
+  }
+
+  console.log(states.get(1) ?? 0);
+}
+
+main();

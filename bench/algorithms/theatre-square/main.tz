@@ -1,7 +1,0 @@
-import { readTriple } from "../input.tz";
-
-const [width, height, stone] = readTriple();
-const stonesFor = (side: int): int =>
-  stone == 0 ? 0 : (side + stone - 1) / stone;
-
-console.log(stonesFor(width) * stonesFor(height));

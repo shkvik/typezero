@@ -1,8 +1,0 @@
-import { readInt, readInts } from "../input.tz";
-
-const count = readInt();
-const piles = readInts();
-const smallest = piles.reduce((least, pile) => Math.min(least, pile), 100);
-const same = piles.filter((pile) => pile == smallest);
-
-console.log(same.length > count / 2 ? "Bob" : "Alice");

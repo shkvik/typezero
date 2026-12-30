@@ -1,6 +1,0 @@
-import { readInt, readText } from "../input.tz";
-
-const cards = readInt();
-const eights = [...readText()].filter((digit) => digit == "8").length;
-
-console.log(Math.min(cards / 11, eights));

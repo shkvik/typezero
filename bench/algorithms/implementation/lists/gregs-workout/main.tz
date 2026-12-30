@@ -1,0 +1,14 @@
+import { readInt, readInts } from "../../../input.tz";
+import { add } from "../../../lists.tz";
+
+readInt();
+
+const totals = [0, 0, 0];
+
+for (const [index, times] of readInts().entries()) {
+  add(totals, index % 3, times);
+}
+
+const most = Math.max(0, ...totals);
+
+console.log(["chest", "biceps", "back"][totals.indexOf(most)]);

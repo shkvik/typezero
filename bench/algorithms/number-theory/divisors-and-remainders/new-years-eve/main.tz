@@ -1,0 +1,19 @@
+import { readPair } from "../../../input.tz";
+
+function largestXor(candies: int, taken: int): int {
+  if (taken == 1) {
+    return candies;
+  }
+
+  let ones = 1;
+
+  while (ones < candies) {
+    ones = (ones << 1) | 1;
+  }
+
+  return ones;
+}
+
+const [candies, taken] = readPair();
+
+console.log(largestXor(candies, taken));

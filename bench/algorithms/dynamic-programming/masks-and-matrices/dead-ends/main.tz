@@ -1,0 +1,60 @@
+import { readPair, readTriple } from "../../../input.tz";
+import { add, at, filled, Table } from "../../../lists.tz";
+
+const [junctions, roads, ends] = readTriple();
+const links = filled(junctions, 0);
+const all = 1 << junctions;
+const ways = new Table(all, all, 0);
+
+for (let road = 0; road < roads; road++) {
+  const [first, second] = readPair();
+  const pair = (1 << (first - 1)) | (1 << (second - 1));
+
+  add(links, first - 1, 1 << (second - 1));
+  add(links, second - 1, 1 << (first - 1));
+  ways.set(pair, pair, 1);
+}
+
+function main(): void {
+  let total = 0;
+
+  for (let mask = 0; mask < all; mask++) {
+    for (let leaves = mask; leaves > 0; leaves = (leaves - 1) & mask) {
+      const count = ways.get(mask, leaves);
+
+      if (count == 0) {
+        continue;
+      }
+
+      if (mask == all - 1) {
+        let size = 0;
+
+        for (let rest = leaves; rest > 0; rest &= rest - 1) {
+          size++;
+        }
+
+        total += size == ends ? count : 0;
+        continue;
+      }
+
+      for (let from = 0; from < junctions; from++) {
+        if (((mask >> from) & 1) == 0) {
+          continue;
+        }
+
+        for (let to = 0; to < junctions; to++) {
+          const isNew = ((mask >> to) & 1) == 0;
+          const next = (leaves & ~(1 << from)) | (1 << to);
+
+          if (isNew && ((at(links, from) >> to) & 1) == 1 && next >> to == 1) {
+            ways.add(mask | (1 << to), next, count);
+          }
+        }
+      }
+    }
+  }
+
+  console.log(total);
+}
+
+main();

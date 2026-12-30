@@ -1,0 +1,19 @@
+import { readInt, readPair } from "../../../input.tz";
+
+const people = readInt();
+const limits = Array.from({ length: 3 }, () => readPair());
+
+function diplomas(): int[] {
+  const given = limits.map((limit) => limit[0]);
+  let left = people - given.reduce((sum, count) => sum + count, 0);
+
+  return given.map((count, degree) => {
+    const more = Math.min(left, (limits[degree]?.[1] ?? 0) - count);
+
+    left -= more;
+
+    return count + more;
+  });
+}
+
+console.log(diplomas().join(" "));

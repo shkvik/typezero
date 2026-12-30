@@ -1,0 +1,100 @@
+import { readInt } from "../../../input.tz";
+import { add, at, put, zeros } from "../../../lists.tz";
+
+const total = readInt();
+
+function straight(): int {
+  let paths = 0;
+
+  for (let nodes = 1; nodes < 60; nodes++) {
+    const least = (1 << nodes) - 1;
+
+    if (least > total) {
+      break;
+    }
+
+    let rest = total % Math.max(1, least);
+
+    for (let length = nodes - 1; length > 0; length--) {
+      const more = (1 << length) - 1;
+
+      if (rest >= more) {
+        rest -= more;
+      }
+    }
+
+    if (rest == 0) {
+      paths++;
+    }
+  }
+
+  return paths;
+}
+
+function choices(left: int, right: int, taken: int, target: int): int {
+  const bits = Math.max(left, right);
+
+  if (target % 2 != 0 || target >> Math.max(0, bits + 1) != 0) {
+    return 0;
+  }
+
+  let calm = zeros(taken + 1);
+  let carried = zeros(taken + 1);
+
+  put(calm, 0, 1);
+
+  for (let bit = 1; bit <= bits; bit++) {
+    const wanted = (target >> bit) & 1;
+    const most = (bit < left ? 1 : 0) + (bit < right ? 1 : 0);
+    const nextCalm = zeros(taken + 1);
+    const nextCarried = zeros(taken + 1);
+
+    for (let own = 0; own <= most; own++) {
+      const ways = own == 1 ? most : 1;
+
+      for (let count = 0; count + own <= taken; count++) {
+        const place = count + own;
+
+        if (own == 0 || (own == 1 && wanted == 1)) {
+          const source = own % 2 == wanted ? calm : carried;
+
+          add(nextCalm, place, ways * at(source, count));
+        } else {
+          const source = own % 2 == wanted ? calm : carried;
+
+          add(nextCarried, place, ways * at(source, count));
+        }
+      }
+    }
+
+    calm = nextCalm;
+    carried = nextCarried;
+  }
+
+  return at(calm, taken);
+}
+
+function bent(): int {
+  let paths = 0;
+
+  for (let right = 1; right < 52; right++) {
+    for (let left = 1; left < 52; left++) {
+      const free = total - (1 << right) + 1;
+      const share = (2 << left) + (2 << right) - 3;
+
+      if (free < share) {
+        break;
+      }
+
+      const rest = free % Math.max(1, share);
+
+      for (let taken = 0; taken <= left + right - 2; taken++) {
+        paths += choices(left, right, taken, rest + taken);
+      }
+    }
+  }
+
+  return paths;
+}
+
+console.log(straight() + bent());

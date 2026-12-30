@@ -1,0 +1,5 @@
+import { readInt } from "../../../input.tz";
+
+const state = readInt();
+
+console.log(Math.max(state, state / 10, (state / 100) * 10 + (state % 10)));

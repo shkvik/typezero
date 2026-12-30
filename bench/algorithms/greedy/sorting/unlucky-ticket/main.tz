@@ -1,0 +1,10 @@
+import { readInt, readText } from "../../../input.tz";
+
+const size = readInt();
+const digits = [...readText()];
+const first = digits.slice(0, size).sort();
+const second = digits.slice(size).sort();
+const isLess = first.every((digit, index) => digit < (second[index] ?? ""));
+const isMore = first.every((digit, index) => digit > (second[index] ?? ""));
+
+console.log(isLess || isMore ? "YES" : "NO");

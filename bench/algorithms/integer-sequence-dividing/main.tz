@@ -1,3 +1,0 @@
-import { readInt } from "../input.tz";
-
-console.log([1, 2].includes(readInt() % 4) ? 1 : 0);

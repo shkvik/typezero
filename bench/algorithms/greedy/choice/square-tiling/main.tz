@@ -1,0 +1,67 @@
+import { readPair } from "../../../input.tz";
+
+class Tiling {
+  private readonly cells: string[][];
+
+  constructor(
+    private readonly rows: int,
+    private readonly columns: int,
+  ) {
+    this.cells = [];
+
+    for (let row = 0; row < rows; row++) {
+      this.cells.push(new Array<string>(100).fill("").slice(0, columns));
+    }
+  }
+
+  public paint(): void {
+    for (let row = 0; row < this.rows; row++) {
+      for (let column = 0; column < this.columns; column++) {
+        if (this.colorAt(row, column) == "") {
+          this.paintSquare(row, column);
+        }
+      }
+    }
+  }
+
+  public text(): string {
+    return this.cells.map((line) => line.join("")).join("\n");
+  }
+
+  private paintSquare(row: int, column: int): void {
+    const letter = this.smallest(row, column, true);
+    let size = 1;
+
+    while (
+      this.colorAt(row + size, column) == "" &&
+      this.colorAt(row, column + size) == "" &&
+      this.smallest(row, column + size, false) == letter
+    ) {
+      size++;
+    }
+
+    for (let down = row; down < row + size; down++) {
+      this.cells[down]?.fill(letter, column, column + size);
+    }
+  }
+
+  private smallest(row: int, column: int, hasLeft: boolean): string {
+    const near = [
+      this.colorAt(row - 1, column),
+      this.colorAt(row, column + 1),
+      hasLeft ? this.colorAt(row, column - 1) : "none",
+    ];
+
+    return [..."ABCDEF"].find((letter) => !near.includes(letter)) ?? "";
+  }
+
+  private colorAt(row: int, column: int): string {
+    return this.cells[row]?.[column] ?? "none";
+  }
+}
+
+const [rows, columns] = readPair();
+const tiling = new Tiling(rows, columns);
+
+tiling.paint();
+console.log(tiling.text());

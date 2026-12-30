@@ -1,0 +1,52 @@
+import { readInts, readPair } from "../../../input.tz";
+import { add, at, put, zeros } from "../../../lists.tz";
+
+const kModulo = 1_000_000_007;
+const [count, parity] = readPair();
+const colors = readInts();
+
+function main(): void {
+  let states = zeros(8);
+  let arrows = 1;
+  let half = 0;
+
+  put(states, 0, 1);
+
+  for (let place = 0; place < count; place++) {
+    const next = zeros(8);
+    const painted = at(colors, place);
+
+    for (const [state, ways] of states.entries()) {
+      for (let color = 0; color < 2; color++) {
+        if (painted >= 0 && painted != color) {
+          continue;
+        }
+
+        const odd = (state ^ 1) | (2 << color);
+        const met = (state & (4 >> color)) != 0;
+
+        add(next, odd, (ways * (met ? half : arrows)) % kModulo);
+
+        if (met) {
+          add(next, state, (ways * half) % kModulo);
+        }
+      }
+    }
+
+    states = next.map((ways) => ways % kModulo);
+    half = arrows;
+    arrows = (arrows * 2) % kModulo;
+  }
+
+  let answer = 0;
+
+  for (const [state, ways] of states.entries()) {
+    if (state % 2 == parity) {
+      answer += ways;
+    }
+  }
+
+  console.log(answer % kModulo);
+}
+
+main();

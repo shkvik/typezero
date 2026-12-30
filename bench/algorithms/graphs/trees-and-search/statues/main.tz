@@ -1,0 +1,48 @@
+import { readText } from "../../../input.tz";
+
+const board = [
+  readText(),
+  readText(),
+  readText(),
+  readText(),
+  readText(),
+  readText(),
+  readText(),
+  readText(),
+];
+const hasStatue = (row: int, column: int): boolean =>
+  row >= 0 && board[row]?.at(column) == "S";
+
+function main(): void {
+  let places = new Set<int>([56]);
+
+  for (let turn = 0; turn < 8; turn++) {
+    const next = new Set<int>();
+
+    for (const place of places) {
+      for (let row = place / 8 - 1; row <= place / 8 + 1; row++) {
+        for (
+          let column = (place % 8) - 1;
+          column <= (place % 8) + 1;
+          column++
+        ) {
+          const isInside = row >= 0 && row < 8 && column >= 0 && column < 8;
+
+          if (
+            isInside &&
+            !hasStatue(row - turn, column) &&
+            !hasStatue(row - turn - 1, column)
+          ) {
+            next.add(row * 8 + column);
+          }
+        }
+      }
+    }
+
+    places = next;
+  }
+
+  console.log(places.size > 0 ? "WIN" : "LOSE");
+}
+
+main();

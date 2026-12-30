@@ -1,0 +1,19 @@
+import { readTriple } from "../../../input.tz";
+
+const [squares, most, percent] = readTriple();
+
+function main(): void {
+  let left = (squares * most * percent) / 100;
+  const bar: int[] = [];
+
+  for (let index = 0; index < squares; index++) {
+    const own = Math.min(most, left);
+
+    bar.push(own);
+    left -= own;
+  }
+
+  console.log(bar.join(" "));
+}
+
+main();

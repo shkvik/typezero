@@ -1,0 +1,17 @@
+import { readText } from "../../../input.tz";
+import { power } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+const bits = readText();
+
+function main(): void {
+  let value = 0;
+
+  for (const bit of bits) {
+    value = (value * 2 + (bit == "1" ? 1 : 0)) % kModulo;
+  }
+
+  console.log((value * power(2, bits.length - 1, kModulo)) % kModulo);
+}
+
+main();

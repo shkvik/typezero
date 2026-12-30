@@ -1,0 +1,19 @@
+import { readPair } from "../../input.tz";
+
+const [from, to] = readPair();
+
+function main(): void {
+  let found = -1;
+
+  for (let number = to; number >= from; number--) {
+    const digits = `${number}`;
+
+    if (new Set([...digits]).size == digits.length) {
+      found = number;
+    }
+  }
+
+  console.log(found);
+}
+
+main();

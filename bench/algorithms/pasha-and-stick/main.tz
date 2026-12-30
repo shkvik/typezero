@@ -1,5 +1,0 @@
-import { readInt } from "../input.tz";
-
-const length = readInt();
-
-console.log(length % 2 == 1 ? 0 : (length / 2 - 1) / 2);

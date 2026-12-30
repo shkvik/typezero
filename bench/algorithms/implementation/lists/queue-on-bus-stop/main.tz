@@ -1,0 +1,21 @@
+import { readInts, readPair } from "../../../input.tz";
+
+const [, seats] = readPair();
+
+function main(): void {
+  let buses = 1;
+  let taken = 0;
+
+  for (const group of readInts()) {
+    if (taken + group > seats) {
+      buses++;
+      taken = 0;
+    }
+
+    taken += group;
+  }
+
+  console.log(buses);
+}
+
+main();

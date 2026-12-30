@@ -1,8 +1,0 @@
-import { readInt, readPair } from "../input.tz";
-
-const size = readInt();
-const [x, y] = readPair();
-const white = Math.max(x, y) - 1;
-const black = size - Math.min(x, y);
-
-console.log(white <= black ? "White" : "Black");

@@ -1,0 +1,59 @@
+import { readInts } from "../../../input.tz";
+import { at, put, zeros } from "../../../lists.tz";
+
+const [size = 1, sx = 1, sy = 1, dx = 0, dy = 0, time = 0] = readInts();
+const kSteps = [
+  [2, 1, 1, 0, 1, 2],
+  [1, 2, 0, 1, 1, 2],
+  [1, 1, 1, 0, 1, 2],
+  [1, 1, 0, 1, 1, 2],
+  [0, 0, 0, 0, 1, 1],
+  [0, 0, 0, 0, 0, 1],
+];
+
+function product(one: Read<int[]>, other: Read<int[]>): int[] {
+  const result = zeros(36);
+
+  for (let row = 0; row < 6; row++) {
+    for (let column = 0; column < 6 && size > 0; column++) {
+      let sum = 0;
+
+      for (let middle = 0; middle < 6; middle++) {
+        const own = at(one, row * 6 + middle);
+
+        sum = (sum + own * at(other, middle * 6 + column)) % size;
+      }
+
+      put(result, row * 6 + column, sum);
+    }
+  }
+
+  return result;
+}
+
+if (size > 0) {
+  const near = (value: int): int => ((value % size) + size) % size;
+  let square = kSteps.flatMap((row) => row.map((own) => own));
+  let result = zeros(36);
+
+  for (let index = 0; index < 6; index++) {
+    put(result, index * 7, 1);
+  }
+
+  for (let left = time; left > 0; left /= 2) {
+    if (left % 2 == 1) {
+      result = product(result, square);
+    }
+
+    square = product(square, square);
+  }
+
+  const start = [near(sx - 1), near(sy - 1), near(dx), near(dy), 0, 1];
+  const coordinate = (row: int): int =>
+    start.reduce(
+      (sum, own, index) => (sum + own * at(result, row * 6 + index)) % size,
+      0,
+    ) + 1;
+
+  console.log(`${coordinate(0)} ${coordinate(1)}`);
+}

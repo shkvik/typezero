@@ -1,5 +1,0 @@
-import { readText } from "../input.tz";
-
-const length = readText().length;
-
-console.log(26 * (length + 1) - length);

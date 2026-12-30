@@ -1,0 +1,20 @@
+import { readInt } from "../../../input.tz";
+
+const games = readInt();
+const winners = Array.from({ length: games }, () => readInt());
+
+function isPossible(): boolean {
+  let watching = 3;
+
+  for (const winner of winners) {
+    if (winner == watching) {
+      return false;
+    }
+
+    watching = 6 - winner - watching;
+  }
+
+  return true;
+}
+
+console.log(isPossible() ? "YES" : "NO");

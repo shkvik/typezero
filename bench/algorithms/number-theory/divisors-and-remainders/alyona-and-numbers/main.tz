@@ -1,0 +1,15 @@
+import { readPair } from "../../../input.tz";
+
+const [first, second] = readPair();
+
+function main(): void {
+  let pairs = 0;
+
+  for (let x = 1; x <= first; x++) {
+    pairs += (second + (x % 5)) / 5;
+  }
+
+  console.log(pairs);
+}
+
+main();

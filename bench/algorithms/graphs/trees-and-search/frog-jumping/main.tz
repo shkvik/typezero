@@ -1,0 +1,52 @@
+import { readTriple } from "../../../input.tz";
+import { at, filled, put } from "../../../lists.tz";
+
+const [most, a, b] = readTriple();
+
+function common(one: int, other: int): int {
+  return other == 0 ? one : common(other, one % other);
+}
+
+const step = Math.max(1, common(a, b));
+const width = Math.min(most, a + b);
+const seen = filled(width + 1, 0);
+function sumTo(last: int): int {
+  const blocks = (last + 1) / step;
+  const rest = (last + 1) % step;
+
+  return (step * blocks * (blocks + 1)) / 2 + rest * (blocks + 1);
+}
+
+function main(): void {
+  let count = 1;
+  let total = 1;
+
+  put(seen, 0, 1);
+
+  for (let limit = 1; limit <= width; limit++) {
+    if (limit >= a && at(seen, limit - a) == 1 && at(seen, limit) == 0) {
+      const stack = [limit];
+
+      put(seen, limit, 1);
+
+      while (stack.length > 0) {
+        const place = stack.pop() ?? 0;
+
+        count++;
+
+        for (const next of [place - b, place + a]) {
+          if (next >= 0 && next <= limit && at(seen, next) == 0) {
+            put(seen, next, 1);
+            stack.push(next);
+          }
+        }
+      }
+    }
+
+    total += count;
+  }
+
+  console.log(total + sumTo(most) - sumTo(width));
+}
+
+main();

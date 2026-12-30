@@ -1,0 +1,13 @@
+import { readPair } from "../../../input.tz";
+
+const [girlLeft, girlRight] = readPair();
+const [boyLeft, boyRight] = readPair();
+
+function isComfortable(girl: int, boy: int): boolean {
+  return boy >= girl - 1 && boy <= 2 * (girl + 1);
+}
+
+const isGood =
+  isComfortable(girlLeft, boyRight) || isComfortable(girlRight, boyLeft);
+
+console.log(isGood ? "YES" : "NO");

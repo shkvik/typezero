@@ -1,0 +1,25 @@
+import { readInt } from "../../../input.tz";
+import { add, at, filled } from "../../../lists.tz";
+
+const size = readInt();
+const divisors = filled(size + 1, 0);
+
+function main(): void {
+  let count = 0;
+
+  for (let number = 2; number <= size; number++) {
+    if (at(divisors, number) == 0) {
+      for (let multiple = 2 * number; multiple <= size; multiple += number) {
+        add(divisors, multiple, 1);
+      }
+    }
+
+    if (at(divisors, number) == 2) {
+      count++;
+    }
+  }
+
+  console.log(count);
+}
+
+main();

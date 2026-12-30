@@ -1,0 +1,17 @@
+import { readInt } from "../../input.tz";
+
+const cards = readInt();
+
+function main(): void {
+  let heights = 0;
+
+  for (let floors = 1; (floors * (3 * floors + 1)) / 2 <= cards; floors++) {
+    if ((cards + floors) % 3 == 0) {
+      heights++;
+    }
+  }
+
+  console.log(heights);
+}
+
+main();

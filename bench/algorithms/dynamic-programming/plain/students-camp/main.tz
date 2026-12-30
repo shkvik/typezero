@@ -1,0 +1,53 @@
+import { readInt, readPair } from "../../../input.tz";
+import { at, Factorials, filled, power, put } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+const [rows, columns] = readPair();
+const [a, b] = readPair();
+const days = readInt();
+const chance = (a * power(b, kModulo - 2, kModulo)) % kModulo;
+const rest = (1 - chance + kModulo) % kModulo;
+const factorials = new Factorials(days, kModulo);
+const lost: int[] = [];
+
+for (let count = 0; count < columns; count++) {
+  const ways = factorials.choose(days, count);
+  const hit = (ways * power(chance, count, kModulo)) % kModulo;
+  const left = count <= days ? power(rest, days - count, kModulo) : 0;
+
+  lost.push((hit * left) % kModulo);
+}
+
+const sums = [0];
+
+for (const [index, value] of lost.entries()) {
+  sums.push((at(sums, index) + value) % kModulo);
+}
+
+function main(): void {
+  let before = filled(columns + 1, 0);
+
+  put(before, columns, 1);
+
+  for (let row = 0; row < rows; row++) {
+    const now = [0];
+    const total = at(before, columns);
+    let cut = 0;
+
+    for (let right = 1; right <= columns; right++) {
+      cut = (cut + at(lost, right - 1) * at(before, right - 1)) % kModulo;
+
+      const near = (total - at(before, columns - right) + kModulo) % kModulo;
+      const inside = (near * at(sums, right) - cut + kModulo) % kModulo;
+      const value = (at(lost, columns - right) * inside) % kModulo;
+
+      now.push((at(now, right - 1) + value) % kModulo);
+    }
+
+    before = now;
+  }
+
+  console.log(at(before, columns));
+}
+
+main();

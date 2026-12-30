@@ -1,0 +1,29 @@
+import { readInt, readInts } from "../../../input.tz";
+import { at } from "../../../lists.tz";
+
+readInt();
+
+const weights = readInts().sort((a, b) => a - b);
+
+function main(): void {
+  let best = 1000000;
+
+  for (let first = 0; first < weights.length; first++) {
+    for (let second = first + 1; second < weights.length; second++) {
+      const paired = weights.filter(
+        (_, index) => index != first && index != second,
+      );
+      let sum = 0;
+
+      for (let index = 0; index + 1 < paired.length; index += 2) {
+        sum += at(paired, index + 1) - at(paired, index);
+      }
+
+      best = Math.min(best, sum);
+    }
+  }
+
+  console.log(best);
+}
+
+main();

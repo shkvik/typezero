@@ -1,9 +1,0 @@
-import { readPair } from "../input.tz";
-
-function common(a: int, b: int): int {
-  return b == 0 ? a : common(b, a % b);
-}
-
-const [rows, columns] = readPair();
-
-console.log(common(rows - 1, columns - 1) + 1);

@@ -1,0 +1,13 @@
+import { readTriple } from "../../../input.tz";
+
+const [rows, columns, moves] = readTriple();
+
+if (moves < rows) {
+  console.log(`${moves + 1} 1`);
+} else if (columns > 1) {
+  const rest = moves - rows;
+  const line = rest / (columns - 1);
+  const place = rest % (columns - 1);
+
+  console.log(`${rows - line} ${line % 2 == 0 ? place + 2 : columns - place}`);
+}

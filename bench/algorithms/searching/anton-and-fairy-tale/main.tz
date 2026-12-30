@@ -1,0 +1,22 @@
+import { readPair } from "../../input.tz";
+
+const [size, grains] = readPair();
+
+if (size <= grains) {
+  console.log(size);
+} else {
+  let low = 0;
+  let high = 2000000000;
+
+  while (high - low > 1) {
+    const middle = (low + high) / 2;
+
+    if ((middle * (middle + 1)) / 2 >= size - grains) {
+      high = middle;
+    } else {
+      low = middle;
+    }
+  }
+
+  console.log(grains + high);
+}

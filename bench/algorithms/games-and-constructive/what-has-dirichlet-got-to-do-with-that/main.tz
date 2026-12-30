@@ -1,0 +1,66 @@
+import { readTriple } from "../../input.tz";
+
+const kLoses = 0;
+const kWins = 1;
+const kDraws = 2;
+const [boxes, items, limit] = readTriple();
+const known = new Map<int, int>();
+
+function isOver(a: int, b: int): boolean {
+  let ways = 1;
+
+  for (let index = 0; index < b; index++) {
+    ways *= a;
+
+    if (ways >= limit) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function outcome(a: int, b: int): int {
+  if (a == 1 && isOver(2, b)) {
+    return kDraws;
+  }
+
+  if (b == 1 && isOver(a, 2)) {
+    return (limit - a - 1) % 2 == 0 ? kLoses : kWins;
+  }
+
+  const code = a * 64 + b;
+  const ready = known.get(code);
+
+  if (ready != undefined) {
+    return ready;
+  }
+
+  const results: int[] = [];
+
+  if (!isOver(a + 1, b)) {
+    results.push(outcome(a + 1, b));
+  }
+
+  if (!isOver(a, b + 1)) {
+    results.push(outcome(a, b + 1));
+  }
+
+  const result = results.includes(kLoses)
+    ? kWins
+    : results.includes(kDraws)
+      ? kDraws
+      : kLoses;
+
+  known.set(code, result);
+
+  return result;
+}
+
+const result = outcome(boxes, items);
+
+if (result == kDraws) {
+  console.log("Missing");
+} else {
+  console.log(result == kWins ? "Masha" : "Stas");
+}

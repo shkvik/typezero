@@ -1,0 +1,10 @@
+import { readInt } from "../../input.tz";
+
+const mounds = readInt();
+const route: int[] = [];
+
+for (let step = 0; step < mounds; step++) {
+  route.push(step % 2 == 0 ? step / 2 + 1 : mounds - step / 2);
+}
+
+console.log(route.join(" "));

@@ -1,8 +1,0 @@
-import { readInts, readPair } from "../input.tz";
-import { at } from "../lists.tz";
-
-const [, place] = readPair();
-const scores = readInts();
-const least = Math.max(1, at(scores, place - 1));
-
-console.log(scores.filter((score) => score >= least).length);

@@ -1,0 +1,116 @@
+import { readInt, readInts } from "../../../input.tz";
+import { at, filled, put } from "../../../lists.tz";
+
+readInt();
+
+const numbers = readInts().filter((number) => number != 0);
+const size = numbers.length;
+const half = size / 2;
+const low = numbers.slice(0, half);
+const high = numbers.slice(half);
+
+function sumsOf(list: Read<int[]>): int[][] {
+  const all: int[][] = [[0]];
+
+  for (let mask = 1; mask < 1 << list.length; mask++) {
+    let last = 0;
+
+    while (((mask >> last) & 1) == 0) {
+      last++;
+    }
+
+    const own = at(list, last);
+    const before = all[mask & (mask - 1)] ?? [];
+    const merged: int[] = [];
+    let first = 0;
+    let second = 0;
+
+    while (first < before.length || second < before.length) {
+      const one = at(before, first);
+      const other = at(before, second) + own;
+      const isFirst =
+        second >= before.length || (first < before.length && one <= other);
+
+      if (isFirst) {
+        merged.push(one);
+        first++;
+      } else {
+        merged.push(other);
+        second++;
+      }
+    }
+
+    all.push(merged);
+  }
+
+  return all;
+}
+
+const lowSums = sumsOf(low);
+const highSums = sumsOf(high);
+
+function isGood(mask: int): boolean {
+  const first = lowSums[mask & ((1 << half) - 1)] ?? [];
+  const second = highSums[mask >> half] ?? [];
+  let sum = 0;
+  let count = 0;
+
+  for (const [index, number] of numbers.entries()) {
+    if (((mask >> index) & 1) == 1) {
+      sum += number;
+      count++;
+    }
+  }
+
+  if ((Math.abs(sum) + count) % 2 == 0) {
+    return false;
+  }
+
+  const needed = Math.abs(sum) < count ? 3 : 1;
+  let above = second.length;
+  let below = second.length;
+  let found = 0;
+
+  for (const one of first) {
+    while (above > 0 && 2 * (one + at(second, above - 1)) >= sum + count) {
+      above--;
+    }
+
+    while (below > 0 && 2 * (one + at(second, below - 1)) > sum - count) {
+      below--;
+    }
+
+    found += above - below;
+
+    if (found >= needed) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+const groups = filled(1 << size, 0);
+const all = (1 << size) - 1;
+
+for (let mask = 1; mask <= all; mask++) {
+  if (at(groups, mask) > 0 || !isGood(mask)) {
+    continue;
+  }
+
+  const rest = all ^ mask;
+
+  for (let part = rest; ; part = (part - 1) & rest) {
+    const count = at(groups, part) + 1;
+
+    if (count > at(groups, part | mask)) {
+      put(groups, part | mask, count);
+    }
+
+    if (part == 0) {
+      break;
+    }
+  }
+}
+
+console.log(size - at(groups, all));

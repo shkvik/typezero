@@ -1,0 +1,31 @@
+import { readInt } from "../../../input.tz";
+import { at, put, zeros } from "../../../lists.tz";
+
+const kModulo = 1_000_000_007;
+const pairs = readInt();
+
+function main(): void {
+  let ways = [1];
+  let answer = 0;
+
+  for (let length = 1; length <= 2 * pairs; length++) {
+    const next = zeros(pairs + 2);
+    const rest = 2 * pairs - length;
+
+    for (let balance = 0; balance <= Math.min(rest, pairs); balance++) {
+      const count = at(ways, balance - 1) + at(ways, balance + 1);
+
+      put(next, balance, count % kModulo);
+
+      if (length % 2 == 1) {
+        answer = (answer + count) % kModulo;
+      }
+    }
+
+    ways = next;
+  }
+
+  console.log(answer);
+}
+
+main();

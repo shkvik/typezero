@@ -1,0 +1,38 @@
+import { readInt } from "../../../input.tz";
+import { at, Factorials, filled } from "../../../lists.tz";
+
+const kModulo = 998244353;
+const height = readInt();
+const size = 1 << height;
+const factorials = new Factorials(size, kModulo);
+
+function main(): void {
+  let sums = filled(size + 1, 1);
+
+  for (let level = height; level >= 1; level--) {
+    const half = 1 << (level - 1);
+    const orders = (2 * factorials.of(half)) % kModulo;
+    const next = [0];
+
+    for (let player = 1; player <= size; player++) {
+      const free = size - player - half;
+      const others = free >= 0 ? factorials.choose(free, half - 1) : 0;
+      const own = (others * orders) % kModulo;
+      const sum = at(next, player - 1) + own * at(sums, player - 1);
+
+      next.push(sum % kModulo);
+    }
+
+    sums = next;
+  }
+
+  const answers: int[] = [];
+
+  for (let player = 1; player <= size; player++) {
+    answers.push(at(sums, player - 1));
+  }
+
+  console.log(answers.join("\n"));
+}
+
+main();

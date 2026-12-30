@@ -1,0 +1,15 @@
+import { readInt } from "../../input.tz";
+
+const people = readInt();
+
+function main(): void {
+  let safe = 1;
+
+  while (people % 2 == 0 && safe * 2 <= people) {
+    safe *= 2;
+  }
+
+  console.log((people - safe) / 2);
+}
+
+main();

@@ -1,0 +1,22 @@
+import { readPair } from "../../../input.tz";
+
+function divisorsOf(value: int): int[] {
+  const small: int[] = [];
+  const large: int[] = [];
+
+  for (let divisor = 1; divisor * divisor <= value; divisor++) {
+    if (value % divisor == 0) {
+      small.push(divisor);
+
+      if (divisor * divisor != value) {
+        large.push(value / divisor);
+      }
+    }
+  }
+
+  return [...small, ...large.reverse()];
+}
+
+const [value, place] = readPair();
+
+console.log(divisorsOf(value).at(place - 1) ?? -1);

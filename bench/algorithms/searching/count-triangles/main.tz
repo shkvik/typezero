@@ -1,0 +1,28 @@
+import { readInts } from "../../input.tz";
+import { add, at, zeros } from "../../lists.tz";
+
+const sides = readInts();
+const a = at(sides, 0);
+const b = at(sides, 1);
+const c = at(sides, 2);
+const d = at(sides, 3);
+const changes = zeros(b + c + 2);
+
+for (let first = a; first <= b; first++) {
+  add(changes, first + b, 1);
+  add(changes, first + c + 1, -1);
+}
+
+function main(): void {
+  let ways = 0;
+  let triangles = 0;
+
+  for (const [sum, change] of changes.entries()) {
+    ways += change;
+    triangles += ways * Math.max(0, Math.min(d, sum - 1) - c + 1);
+  }
+
+  console.log(triangles);
+}
+
+main();

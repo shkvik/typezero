@@ -1,0 +1,36 @@
+import { readInt, readInts } from "../../../input.tz";
+import { filled, put } from "../../../lists.tz";
+
+readInt();
+
+const files = readInts();
+const total = files.reduce((sum, file) => sum + file, 0);
+const seen = filled(101, 0);
+
+function main(): void {
+  let copied = 0;
+
+  put(seen, 0, 1);
+
+  for (const file of files) {
+    for (let own = 1; own <= file; own++) {
+      copied++;
+
+      if (file > 0 && total > 0) {
+        const first = (100 * own) / file;
+
+        if (first == (100 * copied) / total) {
+          put(seen, first, 1);
+        }
+      }
+    }
+  }
+
+  for (const [percent, mark] of seen.entries()) {
+    if (mark == 1) {
+      console.log(percent);
+    }
+  }
+}
+
+main();

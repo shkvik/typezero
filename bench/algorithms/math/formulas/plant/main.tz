@@ -1,0 +1,13 @@
+import { readInt } from "../../../input.tz";
+import { power } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+const years = readInt();
+
+if (years == 0) {
+  console.log(1);
+} else {
+  const half = power(2, years - 1, kModulo);
+
+  console.log((half * ((2 * half + 1) % kModulo)) % kModulo);
+}

@@ -1,7 +1,0 @@
-import { readInt, readInts } from "../input.tz";
-import { at } from "../lists.tz";
-
-const count = readInt();
-const years = readInts().sort((a, b) => a - b);
-
-console.log(at(years, count / 2));

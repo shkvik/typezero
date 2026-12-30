@@ -1,0 +1,7 @@
+import { readPair } from "../../../input.tz";
+
+const [points, area] = readPair();
+
+if (points > 0) {
+  console.log((area + points - 1) / points);
+}

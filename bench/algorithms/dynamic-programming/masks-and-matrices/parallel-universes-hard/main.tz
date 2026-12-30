@@ -1,0 +1,137 @@
+import { readTriple } from "../../../input.tz";
+import { at, power, put, zeros } from "../../../lists.tz";
+
+const kModulo = 1000000007;
+const [length, place, most] = readTriple();
+const size = Math.max(0, most - 1);
+const width = size + 1;
+
+function inverse(value: int): int {
+  return power(((value % kModulo) + kModulo) % kModulo, kModulo - 2, kModulo);
+}
+
+const shares: int[] = [0];
+
+for (let index = 1; index <= most + 1; index++) {
+  shares.push(inverse(index));
+}
+
+function known(value: int): int[] {
+  const row = zeros(width);
+
+  put(row, 0, value);
+
+  return row;
+}
+
+function solve(rows: int[][]): int[] {
+  const values = known(1);
+
+  for (let column = 1; column < width; column++) {
+    const pivot = rows.findIndex(
+      (row, index) => index >= column - 1 && at(row, column) != 0,
+    );
+    const [line = []] = pivot >= 0 ? rows.splice(pivot, 1) : [];
+    const share = inverse(at(line, column));
+    const own = line.map((value) => (value * share) % kModulo);
+
+    for (const row of rows) {
+      const factor = at(row, column);
+
+      if (factor != 0) {
+        for (const [index, value] of own.entries()) {
+          put(
+            row,
+            index,
+            (at(row, index) + (kModulo - factor) * value) % kModulo,
+          );
+        }
+      }
+    }
+
+    rows.splice(column - 1, 0, own);
+  }
+
+  for (let column = 1; column < width; column++) {
+    put(values, column, (kModulo - at(rows[column - 1] ?? [], 0)) % kModulo);
+  }
+
+  return values;
+}
+
+function expected(): int {
+  if (place == 1 || place == length) {
+    return length;
+  }
+
+  const cells = new Map<int, int[]>();
+  const cellOf = (left: int, right: int): int => left * 300 + right;
+  const above = new Map<int, int[]>();
+  const rows: int[][] = [];
+
+  for (let left = 0; left < most; left++) {
+    above.set(left, known(left + 1));
+  }
+
+  for (let left = 1; left + 1 < most; left++) {
+    const row = zeros(width);
+
+    put(row, left, 1);
+    cells.set(cellOf(left, 1), row);
+  }
+
+  for (let right = 1; right + 1 < most; right++) {
+    let before = known(right + 1);
+
+    for (let left = 1; left + right < most; left++) {
+      const own = cells.get(cellOf(left, right)) ?? [];
+      const over = above.get(left) ?? [];
+      const whole = left + right + 1;
+      const broken = (whole * at(shares, whole - 1)) % kModulo;
+      const next = zeros(width);
+
+      for (let index = 0; index < width; index++) {
+        const cuts = (at(before, index) + at(over, index)) % kModulo;
+        const rest = most * at(own, index) + (kModulo - broken) * cuts;
+
+        put(next, index, rest % kModulo);
+      }
+
+      before = before.map((value, index) => (value + at(own, index)) % kModulo);
+
+      const under = over.map(
+        (value, index) => (value + at(own, index)) % kModulo,
+      );
+
+      above.set(left, under);
+
+      if (whole == most) {
+        rows.push(next);
+        continue;
+      }
+
+      const grown = cells.get(cellOf(left + 1, right)) ?? [];
+      const born = ((most - whole) * at(shares, whole + 1)) % kModulo;
+      const first = (born * (left + 1)) % kModulo;
+      const second = inverse(born * (right + 1));
+
+      for (let index = 0; index < width; index++) {
+        const rest = at(next, index) + (kModulo - first) * at(grown, index);
+
+        put(next, index, ((rest % kModulo) * second) % kModulo);
+      }
+
+      cells.set(cellOf(left, right + 1), next);
+    }
+  }
+
+  const values = solve(rows);
+  const goal = cells.get(cellOf(place - 1, length - place)) ?? [];
+
+  return goal.reduce(
+    (sum, value, index) => (sum + value * at(values, index)) % kModulo,
+    0,
+  );
+}
+
+console.log(expected());

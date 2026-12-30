@@ -1,0 +1,12 @@
+import { readTriple } from "../../../input.tz";
+
+const [sasha, masha, price] = readTriple();
+
+if (price > 0) {
+  const first = sasha % price;
+  const second = masha % price;
+  const isMore = first + second >= price;
+  const gift = isMore ? price - Math.max(first, second) : 0;
+
+  console.log(`${(sasha + masha) / price} ${gift}`);
+}

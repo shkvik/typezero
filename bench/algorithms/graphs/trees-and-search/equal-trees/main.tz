@@ -1,0 +1,91 @@
+import { readInt, readInts } from "../../../input.tz";
+import { at, zeros } from "../../../lists.tz";
+
+function ancestors(parents: Read<int[]>, count: int): int[] {
+  const masks: int[] = [];
+
+  for (let vertex = 0; vertex < count; vertex++) {
+    let mask = 0;
+    let place = vertex;
+
+    while (place != 0) {
+      place = at(parents, place - 1) - 1;
+      mask |= 1 << place;
+    }
+
+    masks.push(mask);
+  }
+
+  return masks;
+}
+
+function bitCount(mask: int): int {
+  let left = mask;
+  let total = 0;
+
+  while (left != 0) {
+    left &= left - 1;
+    total++;
+  }
+
+  return total;
+}
+
+class Conflicts {
+  private readonly masks: int[];
+
+  constructor(first: Read<int[]>, second: Read<int[]>) {
+    this.masks = zeros(first.length);
+
+    first.forEach((mask, vertex) => {
+      const different = mask ^ at(second, vertex);
+
+      for (let other = 0; other < this.masks.length; other++) {
+        if (((different >> other) & 1) == 1) {
+          this.masks[other] |= 1 << vertex;
+
+          if (vertex >= 0 && vertex < this.masks.length) {
+            this.masks[vertex] |= 1 << other;
+          }
+        }
+      }
+    });
+  }
+
+  public largest(allowed: int): int {
+    if (allowed == 0) {
+      return 0;
+    }
+
+    let worst = 0;
+    let worstDegree = -1;
+
+    for (const [vertex, mask] of this.masks.entries()) {
+      if (((allowed >> vertex) & 1) == 0) {
+        continue;
+      }
+
+      const degree = bitCount(mask & allowed);
+
+      if (degree <= 1) {
+        return 1 + this.largest(allowed & ~(mask | (1 << vertex)));
+      }
+      if (degree > worstDegree) {
+        worst = vertex;
+        worstDegree = degree;
+      }
+    }
+
+    const without = allowed & ~(1 << worst);
+    const taken = without & ~at(this.masks, worst);
+
+    return Math.max(this.largest(without), 1 + this.largest(taken));
+  }
+}
+
+const count = readInt();
+const first = ancestors(readInts(), count);
+const second = ancestors(readInts(), count);
+const conflicts = new Conflicts(first, second);
+
+console.log(2 * (count - conflicts.largest((1 << count) - 1)));

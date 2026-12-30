@@ -1,0 +1,124 @@
+import { readInt, readInts, readText } from "../../../input.tz";
+import { add, at, filled, put } from "../../../lists.tz";
+
+const kFar = 1000000000;
+
+type Edge = { readonly to: int; room: int; readonly cost: int };
+
+class Network {
+  private readonly edges: Edge[];
+  private readonly near: int[][];
+
+  constructor(size: int) {
+    this.edges = [];
+    this.near = [];
+
+    for (let vertex = 0; vertex < size; vertex++) {
+      this.near.push([]);
+    }
+  }
+
+  public connect(from: int, to: int, room: int, cost: int): void {
+    this.near[from]?.push(this.edges.length);
+    this.edges.push({ to, room, cost });
+    this.near[to]?.push(this.edges.length);
+    this.edges.push({ to: from, room: 0, cost: -cost });
+  }
+
+  public cheapest(source: int, sink: int): int {
+    let total = 0;
+
+    while (true) {
+      const costs = filled(this.near.length, kFar);
+      const through = filled(this.near.length, -1);
+      const queue = [source];
+
+      put(costs, source, 0);
+
+      for (let head = 0; head < queue.length; head++) {
+        const vertex = at(queue, head);
+
+        const near = this.near[vertex]?.slice() ?? [];
+
+        for (const index of near) {
+          const edge = this.edges[index];
+
+          if (edge == undefined || edge.room == 0) {
+            continue;
+          }
+
+          const cost = at(costs, vertex) + edge.cost;
+
+          if (cost < at(costs, edge.to)) {
+            put(costs, edge.to, cost);
+            put(through, edge.to, index);
+            queue.push(edge.to);
+          }
+        }
+      }
+
+      if (at(costs, sink) == kFar) {
+        return total;
+      }
+
+      total += at(costs, sink);
+      this.push(source, sink, through);
+    }
+  }
+
+  private changeRoom(index: int, change: int): void {
+    const edge = this.edges[index];
+
+    if (edge != undefined) {
+      edge.room += change;
+    }
+  }
+
+  private push(source: int, sink: int, through: Read<int[]>): void {
+    let vertex = sink;
+
+    while (vertex != source) {
+      const index = at(through, vertex);
+
+      this.changeRoom(index, -1);
+      this.changeRoom(index ^ 1, 1);
+      vertex = this.edges[index ^ 1]?.to ?? source;
+    }
+  }
+}
+
+function solve(text: string, beauty: Read<int[]>): int {
+  const letters = [...text].map((letter) =>
+    "abcdefghijklmnopqrstuvwxyz".indexOf(letter),
+  );
+  const half = text.length / 2;
+  const network = new Network(half + 28);
+  const counts = filled(26, 0);
+
+  letters.forEach((letter) => add(counts, letter, 1));
+
+  for (const [letter, count] of counts.entries()) {
+    network.connect(half + 26, letter, count, 0);
+
+    for (let pair = 0; pair < half; pair++) {
+      const other = text.length - 1 - pair;
+      const gains = [pair, other]
+        .filter((place) => at(letters, place) == letter)
+        .map((place) => at(beauty, place));
+
+      network.connect(letter, 26 + pair, 1, -Math.max(0, ...gains));
+    }
+  }
+
+  for (let pair = 0; pair < half; pair++) {
+    network.connect(26 + pair, half + 27, 2, 0);
+  }
+
+  return -network.cheapest(half + 26, half + 27);
+}
+
+readInt();
+
+const text = readText();
+
+console.log(solve(text, readInts()));
