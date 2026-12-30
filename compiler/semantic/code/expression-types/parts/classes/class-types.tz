@@ -432,15 +432,50 @@ export class ClassTypes {
     return true;
   }
 
+  private genericStaticCall(
+    expr: CallExpr,
+    member: MemberExpr,
+    owner: StaticOwner,
+    method: FunctionDecl,
+    wanted: Type | undefined,
+    module: int,
+  ): Type {
+    this.staticMember(member, owner, module);
+
+    const instance = this.expressionTypes.instanceTypes.declaredClassType(
+      owner.module,
+      owner.decl,
+    );
+    if (instance.kind != TypeKind.Instance) {
+      return this.expressionTypes.types.store.plain(TypeKind.Error);
+    }
+
+    return this.expressionTypes.genericClassTypes.genericMethodCall(
+      expr,
+      member,
+      { owner: owner.decl, instance, methods: [method], isStatic: true },
+      method,
+      wanted,
+      module,
+    );
+  }
+
   public staticCall(
     expr: CallExpr,
     member: MemberExpr,
     owner: StaticOwner,
+    wanted: Type | undefined,
     module: int,
   ): Type {
     const tree = this.expressionTypes.types.program.tree;
 
     const variants = this.staticVariants(owner, member.name);
+    const only = variants[0];
+    const isGeneric =
+      only != undefined && tree.countOf(only.typeParamsList) > 0;
+    if (variants.length == 1 && only != undefined && isGeneric) {
+      return this.genericStaticCall(expr, member, owner, only, wanted, module);
+    }
     if (variants.length > 1) {
       return this.staticVariantCall(expr, member, owner, variants, module);
     }
@@ -574,7 +609,10 @@ export class ClassTypes {
 
       return undefined;
     }
-    if (isMissing && tree.typeRefAt(decl.baseId) == undefined) {
+    if (
+      isMissing &&
+      this.expressionTypes.staticOwnerTypes.isNowhere(owner, name)
+    ) {
       const word = name;
       const first = decl.name ?? "";
 

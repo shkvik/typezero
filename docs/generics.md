@@ -189,7 +189,7 @@ takes T`. Аннотаций вариантности (`out T`) нет: комп
 lists.map(first)                                    // ок — T из того, куда передаём
 const f1: (xs: string[]) => string | undefined = first // ок
 const f2 = first<int>                               // ок (так можно и в TS с 4.7)
-const f3 = first                                    // ок — просто другое имя для first (пока TZ2439)
+const f3 = first                                    // ок — просто другое имя для first
 function applyBoth(f: <X>(x: X) => X) { ... }       // ошибка: «любая обобщённая функция»
 ```
 

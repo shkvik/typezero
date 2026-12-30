@@ -204,6 +204,27 @@ export class HashMap<K, V> {
 
   @Unsafe({
     uses: [UnsafeUse.Memory],
+    reason: "each live entry moves out once; then nothing is live and every slot is empty",
+  })
+  public joined(other: HashMap<K, V>): void {
+    for (let entry = 0; entry < this.entries; entry++) {
+      if (peekAt(this.alive, entry) == 1) {
+        const key = takeAt(this.keys, entry);
+        const value = takeAt(this.values, entry);
+
+        putAt(this.alive, entry, 0);
+        other.set(key, value);
+      }
+    }
+
+    this.entries = 0;
+    this.count = 0;
+    this.used = 0;
+    this.emptiedSlots();
+  }
+
+  @Unsafe({
+    uses: [UnsafeUse.Memory],
     reason: "entries are read only below the count of written entries",
   })
   public readonly next(position: int): int {
@@ -542,6 +563,10 @@ export function mapSpread<K, V>(
     map.set(key, value);
     entry = other.next(entry + 1);
   }
+}
+
+export function mapJoined<K, V>(map: HashMap<K, V>, other: Own<HashMap<K, V>>): void {
+  other.joined(map);
 }
 
 export function mapKeyCopies<K, V>(map: Read<HashMap<K, V>>): K[] {

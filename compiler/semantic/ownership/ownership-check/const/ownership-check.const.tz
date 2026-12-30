@@ -146,6 +146,10 @@ export const kCallbackMethods = [
   "retain",
 ];
 
+export const kGivingMethods = ["map", "flatMap", "forEach"];
+
+export const kWholeCount = 3;
+
 export const kStoringMethods = ["add", "fill", "push", "set", "unshift"];
 
 export const kElementMethods = ["at", "find", "findLast", "get"];

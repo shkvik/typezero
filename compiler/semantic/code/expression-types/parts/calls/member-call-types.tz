@@ -253,11 +253,15 @@ export class MemberCallTypes {
       return made;
     }
 
-    const owner = this.expressionTypes.classTypes.staticOwner(
+    const named = this.expressionTypes.classTypes.staticOwner(
       tree.exprOf(member.objectId),
       module,
     );
-    if (owner != undefined) {
+    if (named != undefined) {
+      const owner = this.expressionTypes.staticOwnerTypes.methodOwner(
+        named,
+        member.name,
+      );
       const fromStream =
         this.expressionTypes.streamFunctionTypes.streamFromCall(
           expr,
@@ -276,7 +280,13 @@ export class MemberCallTypes {
       return (
         fromStream ??
         fromEvents ??
-        this.expressionTypes.classTypes.staticCall(expr, member, owner, module)
+        this.expressionTypes.classTypes.staticCall(
+          expr,
+          member,
+          owner,
+          wanted,
+          module,
+        )
       );
     }
 

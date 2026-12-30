@@ -1,6 +1,7 @@
 import { ForeignKin } from "./parts/foreign-kin.tz";
 import { ForeignCalls } from "./parts/foreign-calls.tz";
 import { ForeignCells } from "./parts/foreign-cells.tz";
+import { ForeignFaces } from "./parts/foreign-faces.tz";
 import { ForeignJoins } from "./parts/foreign-joins.tz";
 import { ForeignLooks } from "./parts/foreign-looks.tz";
 import { ForeignSeats } from "./parts/foreign-seats.tz";
@@ -32,6 +33,7 @@ export class ForeignFields {
   readonly foreignKin: ForeignKin;
   readonly foreignCalls: ForeignCalls;
   readonly foreignCells: ForeignCells;
+  readonly foreignFaces: ForeignFaces;
   readonly foreignJoins: ForeignJoins;
   readonly foreignLooks: ForeignLooks;
   readonly foreignSeats: ForeignSeats;
@@ -56,6 +58,7 @@ export class ForeignFields {
     this.foreignKin = new ForeignKin(this);
     this.foreignCalls = new ForeignCalls(this);
     this.foreignCells = new ForeignCells(this);
+    this.foreignFaces = new ForeignFaces(this);
     this.foreignJoins = new ForeignJoins(this);
     this.foreignLooks = new ForeignLooks(this);
     this.foreignSeats = new ForeignSeats(this);

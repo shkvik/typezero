@@ -1,0 +1,28 @@
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+
+function saved(path: string): void {
+  writeFileSync(path, "a");
+  rmSync(path);
+  readFileSync(path, "utf8");
+  URL.parse(path);
+}
+
+function chained(path: string): void {
+  readFileSync(path, "utf8").map((text) => text.length);
+}
+
+function kept(path: string): void {
+  const made = mkdirSync(path);
+  if (made.isErr()) {
+    console.log(made.error.code);
+  }
+
+  readFileSync(path, "utf8").match(
+    (text) => console.log(text),
+    (error) => console.log(error.code),
+  );
+}
+
+saved("a");
+chained("a");
+kept("a");

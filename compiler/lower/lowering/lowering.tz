@@ -49,6 +49,7 @@ import { DecimalLowering } from "./parts/decimal-lowering.tz";
 import { FailureLowering } from "./parts/failure-lowering.tz";
 import { ForeignLowering } from "./parts/foreign-lowering.tz";
 import { GenericLowering } from "./parts/generic-lowering.tz";
+import { OpenParameterLowering } from "./parts/open-parameter-lowering.tz";
 import { ProcessLowering } from "./parts/process-lowering.tz";
 import { ProgramLowering } from "./parts/program-lowering.tz";
 import { Type } from "../../program/type/types/type.types.tz";
@@ -93,6 +94,7 @@ import { ArrayEditLowering } from "./parts/array-edit-lowering.tz";
 import { ArrayFromLowering } from "./parts/array-from-lowering.tz";
 import { ArrayLoopLowering } from "./parts/array-loop-lowering.tz";
 import { ClassTestLowering } from "./parts/class-test-lowering.tz";
+import { BytesTestLowering } from "./parts/bytes-test-lowering.tz";
 import { FieldInitLowering } from "./parts/field-init-lowering.tz";
 import { FieldListLowering } from "./parts/field-list-lowering.tz";
 import { GrownListLowering } from "./parts/grown-list-lowering.tz";
@@ -233,6 +235,7 @@ export class Lowering {
   readonly failureLowering: FailureLowering;
   readonly foreignLowering: ForeignLowering;
   readonly genericLowering: GenericLowering;
+  readonly openParameterLowering: OpenParameterLowering;
   readonly keyHashLowering: KeyHashLowering;
   readonly keyTestLowering: KeyTestLowering;
   readonly mapLoopLowering: MapLoopLowering;
@@ -268,6 +271,7 @@ export class Lowering {
   readonly arrayFromLowering: ArrayFromLowering;
   readonly arrayLoopLowering: ArrayLoopLowering;
   readonly classTestLowering: ClassTestLowering;
+  readonly bytesTestLowering: BytesTestLowering;
   readonly fieldInitLowering: FieldInitLowering;
   readonly fieldListLowering: FieldListLowering;
   readonly generatorLowering: GeneratorLowering;
@@ -398,6 +402,7 @@ export class Lowering {
     this.failureLowering = new FailureLowering(this);
     this.foreignLowering = new ForeignLowering(this);
     this.genericLowering = new GenericLowering(this);
+    this.openParameterLowering = new OpenParameterLowering(this);
     this.keyHashLowering = new KeyHashLowering(this);
     this.keyTestLowering = new KeyTestLowering(this);
     this.mapLoopLowering = new MapLoopLowering(this);
@@ -433,6 +438,7 @@ export class Lowering {
     this.arrayFromLowering = new ArrayFromLowering(this);
     this.arrayLoopLowering = new ArrayLoopLowering(this);
     this.classTestLowering = new ClassTestLowering(this);
+    this.bytesTestLowering = new BytesTestLowering(this);
     this.fieldInitLowering = new FieldInitLowering(this);
     this.fieldListLowering = new FieldListLowering(this);
     this.generatorLowering = new GeneratorLowering(this);

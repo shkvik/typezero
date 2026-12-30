@@ -1,0 +1,29 @@
+type Doc = { title: string; tags: string[] };
+
+const kept: Doc[] = [];
+
+function changed(docs: Read<Iterable<Doc>>): void {
+  for (const doc of docs) {
+    doc.title = "z";
+  }
+}
+
+function saved(docs: Read<Iterable<Doc>>): void {
+  for (const doc of docs) {
+    kept.push(doc);
+  }
+}
+
+function renamed(docs: Iterable<Doc>): void {
+  for (const doc of docs) {
+    doc.title = "z";
+  }
+}
+
+function given(docs: Read<Doc[]>): void {
+  renamed(docs);
+}
+
+given([{ title: "a", tags: [] }]);
+changed([{ title: "a", tags: [] }]);
+saved(new Set<Doc>([{ title: "a", tags: [] }]));

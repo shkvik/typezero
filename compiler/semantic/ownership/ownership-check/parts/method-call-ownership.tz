@@ -41,6 +41,7 @@ export class MethodCallOwnership {
     const receiver = this.ownershipCheck.expressionOwnership.evaluate(object);
     const info = this.ownershipCheck.calleeOwnership.memberCallee(callee, expr);
 
+    this.ownershipCheck.itemGiftOwnership.noteGift(receiver, expr, callee);
     this.ownershipCheck.textOwnership.noteTextRead(object);
 
     this.ownershipCheck.ownershipCheckContext.callFloor = mark;

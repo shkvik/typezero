@@ -1,0 +1,201 @@
+import {
+  BinaryExpr,
+  CallExpr,
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  IrIntPredicate,
+  IrOpcode,
+} from "../../ir-function/types/ir-function.types.tz";
+import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import {
+  kBooleanType,
+  kBoxPartName,
+  kBufferName,
+  kBytesClassBase,
+  kBytesLayoutNames,
+  kClassIdIndex,
+  kFlagType,
+  kLayoutHead,
+  kPointerType,
+  kUint8ArrayName,
+} from "../const/lowering.const.tz";
+import { BoxTest, Frame, IrValue } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class BytesTestLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public readonly isBytesName(frame: Read<Frame>, expr: Expr): boolean {
+    return (
+      expr.kind == ExprKind.Name &&
+      kBytesLayoutNames.includes(expr.name) &&
+      this.lowering.values.classTypes.classOfName(expr, frame.module) ==
+        undefined
+    );
+  }
+
+  public bytesTest(frame: Frame, expr: BinaryExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const wanted = tree.exprOf(expr.rhsId);
+    if (wanted.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    return this.tested(frame, tree.exprOf(expr.lhsId), wanted.name, expr.loc);
+  }
+
+  public bufferTest(frame: Frame, call: CallExpr): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const first = tree.argumentsOf(call.argsList)[0];
+    if (first == undefined) {
+      return undefined;
+    }
+
+    return this.tested(frame, tree.exprOf(first.exprId), kBufferName, call.loc);
+  }
+
+  private tested(
+    frame: Frame,
+    expr: Expr,
+    name: string,
+    loc: int,
+  ): IrValue | undefined {
+    const value = this.lowering.optionalLowering.rawValue(frame, expr);
+    if (value == undefined) {
+      return undefined;
+    }
+
+    const answer = this.bytesFound(frame, value, name);
+    if (answer == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        loc,
+        "a test of these bytes",
+      );
+
+      return undefined;
+    }
+
+    const tz = this.lowering.values.types.store.plain(TypeKind.Boolean);
+
+    this.lowering.memoryLowering.dropping(frame, value);
+
+    return { type: kBooleanType, value: answer, tz };
+  }
+
+  private bytesFound(
+    frame: Frame,
+    value: IrValue,
+    name: string,
+  ): LLVMValue | undefined {
+    if (this.lowering.boxLowering.isBoxed(value.tz)) {
+      const tests = this.boxBytesTests(value, name);
+
+      return this.lowering.boxTestLowering.boxTested(frame, value, tests);
+    }
+
+    const parts = this.lowering.values.types.typeQuestions.definedParts(
+      value.tz,
+    );
+    if (
+      !parts.some((part) => this.lowering.foreignLowering.isBytesType(part))
+    ) {
+      return this.lowering.ir.zero(kBooleanType);
+    }
+
+    const isPlain =
+      value.type == kPointerType &&
+      parts.every((part) => part.kind == TypeKind.Instance);
+    if (!isPlain) {
+      return undefined;
+    }
+
+    return this.isOfBytes(frame, value, name);
+  }
+
+  public isOfBytes(frame: Frame, value: IrValue, name: string): LLVMValue {
+    if (this.lowering.optionalLowering.optionalInner(value.tz) == undefined) {
+      return this.kindTest(frame, value.value, name);
+    }
+
+    const made = frame.made;
+    const has = this.lowering.optionalLowering.hasValue(frame, value);
+    const before = made.currentBlock();
+    const test = made.block("bytes.test");
+    const done = made.block("bytes.done");
+
+    made.conditionalBranch(has, test, done);
+    made.open(test);
+
+    const answer = this.kindTest(frame, value.value, name);
+    const after = made.currentBlock();
+
+    made.branch(done);
+    made.open(done);
+
+    const none = this.lowering.ir.zero(kBooleanType);
+
+    return made.phi(kBooleanType, [none, answer], [before, after]);
+  }
+
+  private kindTest(
+    frame: Read<Frame>,
+    object: LLVMValue,
+    name: string,
+  ): LLVMValue {
+    const made = frame.made;
+    const descriptor = this.lowering.ledgerLowering.descriptorOf(made, object);
+    const place = made.field(kLayoutHead, descriptor, kClassIdIndex);
+    const id = made.load(kFlagType, place);
+    const same = made.integerCompare(
+      IrIntPredicate.Equal,
+      id,
+      this.classIdOf(name),
+    );
+    if (name != kUint8ArrayName) {
+      return same;
+    }
+
+    const isBuffer = made.integerCompare(
+      IrIntPredicate.Equal,
+      id,
+      this.classIdOf(kBufferName),
+    );
+
+    return made.binary(IrOpcode.Or, same, isBuffer);
+  }
+
+  private classIdOf(name: string): LLVMValue {
+    const id = kBytesClassBase + kBytesLayoutNames.indexOf(name) + 1;
+
+    return this.lowering.ir.integer(kFlagType, `${id}`);
+  }
+
+  private boxBytesTests(box: Read<IrValue>, name: string): BoxTest[] {
+    const tests: BoxTest[] = [];
+    const types = this.lowering.boxLowering.familyTypes(
+      this.lowering.boxLowering.isManyBox(box.tz),
+    );
+
+    for (let index = 0; index < types.length; index++) {
+      const type: Type | undefined = types[index];
+      if (
+        type != undefined &&
+        this.lowering.foreignLowering.isBytesType(type)
+      ) {
+        tests.push({
+          name: `${kBoxPartName}${index + 1}`,
+          module: 0,
+          bytes: name,
+        });
+      }
+    }
+
+    return tests;
+  }
+}

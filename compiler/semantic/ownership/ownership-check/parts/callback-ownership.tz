@@ -125,6 +125,11 @@ export class CallbackOwnership {
 
     this.checkOwnItems(object, callee.name, args);
 
+    if (this.isItemMethod(object, callee.name)) {
+      const first = this.firstItem(callee.name, args.length);
+
+      this.ownershipCheck.itemGiftOwnership.checkValue(object, expr, first);
+    }
     if (!this.changesItems(object, callee.name, args)) {
       return false;
     }
@@ -275,7 +280,10 @@ export class CallbackOwnership {
   ): void {
     const tree = this.ownershipCheck.values.types.program.tree;
     const fn = this.callbackOf(object, name, args);
-    if (fn == undefined) {
+    if (
+      fn == undefined ||
+      this.ownershipCheck.ownershipCheckContext.takingCode.has(fn.id)
+    ) {
       return;
     }
 

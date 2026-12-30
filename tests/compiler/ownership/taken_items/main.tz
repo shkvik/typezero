@@ -1,0 +1,49 @@
+type Doc = { title: string };
+
+function kept(docs: Read<Doc[]>): int {
+  return docs.map((doc) => ({ doc })).length;
+}
+
+function own(docs: Doc[]): int {
+  return docs.map((doc) => ({ doc })).length;
+}
+
+function twice(): void {
+  const list: Doc[] = [];
+  [{ title: "a" }].map((doc: Own<Doc>) => {
+    list.push(doc);
+    list.push(doc);
+
+    return 1;
+  });
+}
+
+function written(docs: Doc[]): int {
+  return docs.map((doc: Own<Doc>) => ({ doc })).length;
+}
+
+console.log(kept([]), own([]), written([]));
+twice();
+
+function boxed(doc: Own<Doc>): { doc: Doc } {
+  return { doc };
+}
+
+function whole(doc: Own<Doc>, at: int, all: Read<Doc[]>): int {
+  return all.length;
+}
+
+function always(doc: Own<Doc>): boolean {
+  return true;
+}
+
+function made(): Doc[] {
+  return [{ title: "a" }];
+}
+
+function named(docs: Doc[]): int {
+  return docs.map(boxed).length;
+}
+
+console.log(named([]), made().map(whole), made().filter(always).length);
+console.log(made().map((doc, at, all) => ({ doc, first: all[0]?.title })));

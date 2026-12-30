@@ -334,6 +334,7 @@ export const kSliceName = "slice";
 export const kAppendName = "append";
 export const kAppendTakenName = "appendTaken";
 export const kToSortedName = "toSorted";
+export const kWithName = "with";
 export const kSameArrayMethods = [
   "drain",
   "slice",
@@ -341,6 +342,8 @@ export const kSameArrayMethods = [
   "concat",
   "toSorted",
   "toReversed",
+  "with",
+  "toSpliced",
 ];
 export const kFreshArrayMethods = ["drain", "map", "concat"];
 export const kKeysLoop = "keys";
@@ -361,6 +364,7 @@ export const kFieldsHeldName = "fieldsHeld";
 export const kFieldHeldName = "fieldHeld";
 export const kFromEntriesName = "fromEntries";
 export const kTableSpreadName = "mapSpread";
+export const kTableJoinedName = "mapJoined";
 export const kKeyCopiesName = "mapKeyCopies";
 export const kValueCopiesName = "mapValueCopies";
 export const kSetAddName = "setAdd";
@@ -580,6 +584,8 @@ export const kBytesLayoutShift = 16777216;
 export const kBytesClassBase = 1073741568;
 export const kBytesDropped = "bytesDropped";
 export const kPlainBytesDropped = "plainBytesDropped";
+export const kNoTypeId = -1;
+export const kUint8ArrayName = "Uint8Array";
 export const kBytesLayoutNames = [
   "Uint8Array",
   "Int8Array",

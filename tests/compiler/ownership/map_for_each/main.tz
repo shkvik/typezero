@@ -1,0 +1,48 @@
+function read(map: Read<Map<string, int[]>>): void {
+  map.forEach((list) => {
+    list.push(1);
+  });
+}
+
+function changing(map: Map<string, int[]>): void {
+  map.forEach((list, key) => {
+    map.delete(key);
+    console.log(list.length);
+  });
+}
+
+function through(map: Map<string, int[]>): void {
+  map.forEach((list, key, all) => {
+    all.delete(key);
+    console.log(list.length);
+  });
+}
+
+function kept(map: Read<Map<string, int[]>>): int[][] {
+  const lists: int[][] = [];
+  map.forEach((list) => {
+    lists.push(list);
+  });
+
+  return lists;
+}
+
+function fine(map: Map<string, int[]>): void {
+  map.forEach((list) => {
+    list.push(1);
+  });
+}
+
+function setChanged(set: Set<int>): void {
+  set.forEach((value) => {
+    set.delete(value);
+  });
+}
+
+const map = new Map<string, int[]>([["a", [1]]]);
+read(map);
+changing(map);
+through(map);
+kept(map);
+fine(map);
+setChanged(new Set<int>([1]));

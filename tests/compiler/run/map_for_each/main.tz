@@ -1,0 +1,31 @@
+const map = new Map<string, int[]>([
+  ["b", [1]],
+  ["a", [2, 3]],
+]);
+map.forEach((list, key) => {
+  list.push(9);
+  console.log(key, list);
+});
+map.forEach((list, key, all) => {
+  console.log(key, list.length, all.size);
+});
+map.forEach((list) => {
+  if (list.length > 2) {
+    return;
+  }
+  console.log("short", list.length);
+});
+const totals: string[] = [];
+new Set<string>(["x", "y"]).forEach((value, same, all) => {
+  totals.push(value + same + `${all.size}`);
+});
+console.log(totals.join());
+function shown(value: int, key: string): void {
+  console.log(key, value);
+}
+new Map<string, int>([["k", 5]]).forEach(shown);
+function made(): Map<string, string> {
+  return new Map<string, string>([["a".repeat(3), "b".repeat(3)]]);
+}
+made().forEach((value, key) => console.log(value, key));
+new Map<string, int>().forEach((value) => console.log(value));

@@ -172,6 +172,8 @@ export type ValueTarget = {
   readonly loc: int;
 };
 
+export type NamedAlias = { readonly key: string; readonly target: ValueTarget };
+
 export type GlobalValue = {
   readonly target: ValueTarget;
   readonly isOverloaded: boolean;

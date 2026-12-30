@@ -33,6 +33,14 @@ export class ClassTestLowering {
     if (this.lowering.dateLowering.isDateName(frame, tree.exprOf(expr.rhsId))) {
       return this.lowering.dateLowering.dateTest(frame, expr);
     }
+    if (
+      this.lowering.bytesTestLowering.isBytesName(
+        frame,
+        tree.exprOf(expr.rhsId),
+      )
+    ) {
+      return this.lowering.bytesTestLowering.bytesTest(frame, expr);
+    }
 
     const wanted = this.lowering.values.classTypes.classOfName(
       tree.exprOf(expr.rhsId),

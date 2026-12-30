@@ -1,0 +1,75 @@
+type Doc = { title: string; tags: string[] };
+
+class Row {
+  public readonly doc: Doc;
+
+  constructor(doc: Own<Doc>) {
+    this.doc = doc;
+  }
+}
+
+function made(count: int): Doc[] {
+  const docs: Doc[] = [];
+  for (let at = 0; at < count; at++) {
+    docs.push({ title: "t" + `${at}`, tags: ["x".repeat(3)] });
+  }
+
+  return docs;
+}
+
+function kept(doc: Own<Doc>): Row {
+  return new Row(doc);
+}
+
+const rows = made(3).map((doc) => ({ doc }));
+console.log(rows.length, rows[1]?.doc.title);
+const objects = made(2).map((doc) => new Row(doc));
+console.log(objects.length, objects[0]?.doc.tags);
+console.log(made(2).map((doc, at) => (at == 0 ? undefined : doc)).length);
+const list: Doc[] = [];
+made(2).forEach((doc) => {
+  if (doc.title != "t0") {
+    list.push(doc);
+  }
+});
+console.log(list);
+console.log(made(2).map((doc: Own<Doc>) => ({ first: doc.tags })).length);
+console.log(
+  made(2).flatMap((doc) => [doc]).length,
+  made(0).map((doc) => ({ doc })).length,
+);
+console.log(
+  made(2)
+    .map((doc) => kept(doc))
+    .map((row) => row.doc.title),
+);
+console.log(made(2).map((doc) => doc.title));
+const named = [1, 2].map((at) => ({ at }));
+console.log(named);
+
+function boxed(doc: Own<Doc>): { doc: Doc } {
+  return { doc };
+}
+
+function same<T>(value: Own<T>): T {
+  return value;
+}
+
+const saved: Doc[] = [];
+
+function save(doc: Own<Doc>): void {
+  saved.push(doc);
+}
+
+console.log(made(2).map(boxed), made(1).map(same), [1, 2].map(same));
+made(2).forEach(save);
+console.log(saved.length, saved[1]?.title);
+console.log(made(2).map((doc) => doc.tags));
+console.log(made(2).map((doc) => ({ tags: doc.tags, title: doc.title })));
+console.log(made(3).map((doc, at) => (at == 1 ? ["none"] : doc.tags)));
+const parts = made(2).map((doc) => {
+  const tags = doc.tags;
+
+  return { tags, title: doc.title };
+});
+console.log(parts[1]?.tags, parts[1]?.title);

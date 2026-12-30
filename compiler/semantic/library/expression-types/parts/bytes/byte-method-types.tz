@@ -66,11 +66,7 @@ export class ByteMethodTypes {
     this.bufferPositionsCheck(expr, member, module);
   }
 
-  private withIndexCheck(
-    expr: CallExpr,
-    member: MemberExpr,
-    module: int,
-  ): void {
+  public withIndexCheck(expr: CallExpr, member: MemberExpr, module: int): void {
     const tree = this.expressionTypes.types.program.tree;
 
     const index = tree.argumentsOf(expr.argsList)[0];

@@ -1,0 +1,9 @@
+main.tz:6:3: error TZ4021: 'docs[...]' is only lent for reading here, so it cannot be changed
+  for (const doc of docs) {
+  ^
+main.tz:13:15: error TZ4009: 'doc' only looks at a value it does not own, and a borrow cannot be kept; keep the value itself or a copy
+    kept.push(doc);
+              ^
+main.tz:24:11: error TZ4021: 'docs' is only lent for reading here, so it cannot be changed
+  renamed(docs);
+          ^

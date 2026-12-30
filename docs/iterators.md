@@ -94,7 +94,8 @@ const set = new Set(r)
   `new Set(x)`, `new Map(x)`, `Promise.all(x)`, `yield* x`.
 - **Типы:** `Iterable<T>`, `Iterator<T>`, `IterableIterator<T>`, `Generator<T, R, N>`. Функция с
   параметром `Iterable<int>` получает свою копию под каждый конкретный тип
-  ([generics.md](generics.md)), без вызовов через таблицу.
+  ([generics.md](generics.md)), без вызовов через таблицу. Принимается массив, строка, `Map`,
+  `Set` и объект со своим `[Symbol.iterator]()`; генератор как значение пока нельзя.
 
 ## 3. Встроенные коллекции
 

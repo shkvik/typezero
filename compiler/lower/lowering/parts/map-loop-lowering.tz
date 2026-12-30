@@ -1,7 +1,9 @@
 import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
 import {
+  CallExpr,
   Expr,
   ExprKind,
+  MemberExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
 import { VarDeclarator } from "../../../program/ast/types/ast.types.patterns.tz";
 import {
@@ -20,13 +22,16 @@ import {
 } from "../../ir-function/types/ir-function.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import {
+  kBooleanType,
   kEntriesLoop,
   kIntType,
   kKeysLoop,
   kPointerType,
   kValuesLoop,
+  kVoidType,
 } from "../const/lowering.const.tz";
 import {
+  EntryWalk,
   Frame,
   IrValue,
   MapLoop,
@@ -187,26 +192,9 @@ export class MapLoopLowering {
   }
 
   public mapLoop(frame: Frame, statement: ForOfStmt, loop: MapLoop): void {
-    const instance = this.lowering.mapLowering.mapInstance(loop.type);
-    const decl = this.lowering.mapLowering.mapClass();
-    if (instance == undefined || decl == undefined) {
-      return this.lowering.unloweredNotes.notLowered(
-        frame.module,
-        statement.loc,
-        "this loop",
-      );
-    }
-
-    const next = this.mapMember(instance, decl, "next");
-    const keyAt = this.mapMember(instance, decl, "keyAt");
-    const valueAt = this.mapMember(instance, decl, "valueAt");
+    const walk = this.entryWalk(loop.type);
     const map = this.lowering.expressionLowering.value(frame, loop.map);
-    if (
-      next == undefined ||
-      keyAt == undefined ||
-      valueAt == undefined ||
-      map == undefined
-    ) {
+    if (walk == undefined || map == undefined) {
       return this.lowering.unloweredNotes.notLowered(
         frame.module,
         statement.loc,
@@ -226,12 +214,7 @@ export class MapLoopLowering {
     frame.made.store(this.lowering.ir.zero(kIntType), position);
     frame.made.open(cond);
 
-    const at = frame.made.load(kIntType, position);
-    const nextCallee = this.lowering.ir.declare(next.name, kIntType, [
-      kPointerType,
-      kIntType,
-    ]);
-    const entry = frame.made.call(nextCallee, [map.value, at]);
+    const entry = this.nextEntry(frame, walk.next, map.value, position);
     const zero = this.lowering.ir.zero(kIntType);
     const isDone = frame.made.integerCompare(
       IrIntPredicate.SignedLess,
@@ -242,11 +225,7 @@ export class MapLoopLowering {
     frame.made.conditionalBranch(isDone, end, body);
     frame.made.open(body);
     this.lowering.memoryLowering.openScope(frame);
-
-    const one = this.lowering.ir.integer(kIntType, "1");
-    const following = frame.made.binary(IrOpcode.Add, entry, one);
-
-    frame.made.store(following, position);
+    this.positionMoved(frame, entry, position);
 
     const rest = this.mapLoopBound(
       frame,
@@ -254,8 +233,8 @@ export class MapLoopLowering {
       loop,
       map.value,
       entry,
-      keyAt,
-      valueAt,
+      walk.keyAt,
+      walk.valueAt,
     );
 
     frame.loops.push(target);
@@ -266,6 +245,153 @@ export class MapLoopLowering {
     frame.made.open(end);
     this.lowering.memoryLowering.closeScope(frame);
     this.lowering.memoryLowering.dropping(frame, map);
+  }
+
+  public eachEntry(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    const action = tree.exprAt(tree.argumentsOf(call.argsList)[0]?.exprId);
+    const isCalled =
+      action != undefined &&
+      this.lowering.namedCallbackLowering.isCallable(action);
+    if (action == undefined || !isCalled) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a callback that is not inline",
+      );
+
+      return undefined;
+    }
+
+    const map = this.lowering.expressionLowering.value(
+      frame,
+      tree.exprOf(member.objectId),
+    );
+    const walk = this.entryWalk(object);
+    if (walk == undefined || map == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "this loop",
+      );
+
+      return undefined;
+    }
+
+    const cond = frame.made.block("map.each.cond");
+    const body = frame.made.block("map.each.body");
+    const end = frame.made.block("map.each.end");
+    const position = frame.made.slot(kIntType, "map.each.position");
+
+    this.lowering.memoryLowering.openScope(frame);
+    frame.made.store(this.lowering.ir.zero(kIntType), position);
+    frame.made.open(cond);
+
+    const entry = this.nextEntry(frame, walk.next, map.value, position);
+    const isDone = frame.made.integerCompare(
+      IrIntPredicate.SignedLess,
+      entry,
+      this.lowering.ir.zero(kIntType),
+    );
+
+    frame.made.conditionalBranch(isDone, end, body);
+    frame.made.open(body);
+    this.lowering.memoryLowering.openScope(frame);
+    this.positionMoved(frame, entry, position);
+
+    const isSet = object.kind == TypeKind.Dict && object.dict == DictKind.Set;
+    const key = this.mapCell(
+      frame,
+      map.value,
+      entry,
+      true,
+      walk.keyAt,
+      walk.valueAt,
+    );
+    let value = key;
+
+    if (!isSet) {
+      value = this.mapCell(
+        frame,
+        map.value,
+        entry,
+        false,
+        walk.keyAt,
+        walk.valueAt,
+      );
+    }
+
+    const all: IrValue = { type: map.type, value: map.value, tz: map.tz };
+    const returned = this.lowering.callbackLowering.inlineCall(frame, action, [
+      value,
+      key,
+      all,
+    ]);
+    if (returned == undefined) {
+      return undefined;
+    }
+
+    this.lowering.memoryLowering.dropping(frame, returned);
+    this.lowering.memoryLowering.closeScope(frame);
+    this.lowering.statementLowering.jumpTo(frame, cond);
+    frame.made.open(end);
+    this.lowering.memoryLowering.closeScope(frame);
+    this.lowering.memoryLowering.dropping(frame, map);
+
+    return {
+      type: kVoidType,
+      value: this.lowering.ir.zero(kBooleanType),
+      tz: this.lowering.values.types.store.plain(TypeKind.Void),
+    };
+  }
+
+  private entryWalk(type: Type): EntryWalk | undefined {
+    const instance = this.lowering.mapLowering.mapInstance(type);
+    const decl = this.lowering.mapLowering.mapClass();
+    if (instance == undefined || decl == undefined) {
+      return undefined;
+    }
+
+    const next = this.mapMember(instance, decl, "next");
+    const keyAt = this.mapMember(instance, decl, "keyAt");
+    const valueAt = this.mapMember(instance, decl, "valueAt");
+    if (next == undefined || keyAt == undefined || valueAt == undefined) {
+      return undefined;
+    }
+
+    return { next, keyAt, valueAt };
+  }
+
+  private nextEntry(
+    frame: Read<Frame>,
+    next: Read<MethodTarget>,
+    map: LLVMValue,
+    position: LLVMValue,
+  ): LLVMValue {
+    const at = frame.made.load(kIntType, position);
+    const callee = this.lowering.ir.declare(next.name, kIntType, [
+      kPointerType,
+      kIntType,
+    ]);
+
+    return frame.made.call(callee, [map, at]);
+  }
+
+  private positionMoved(
+    frame: Read<Frame>,
+    entry: LLVMValue,
+    position: LLVMValue,
+  ): void {
+    const one = this.lowering.ir.integer(kIntType, "1");
+    const following = frame.made.binary(IrOpcode.Add, entry, one);
+
+    frame.made.store(following, position);
   }
 
   private mapLoopBound(

@@ -209,6 +209,13 @@ export class LibraryTypes {
       );
     }
 
+    this.expressionTypes.listEditTypes.editedCheck(
+      expr,
+      member,
+      object,
+      module,
+    );
+
     return this.lentResult(member, object, called);
   }
 

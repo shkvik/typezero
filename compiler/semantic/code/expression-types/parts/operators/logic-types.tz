@@ -242,10 +242,12 @@ export class LogicTypes {
 
   public conditionalTyped(
     expr: ConditionalExpr,
-    wanted: Type | undefined,
+    place: Type | undefined,
     module: int,
   ): Type {
     const tree = this.expressionTypes.types.program.tree;
+
+    const wanted = this.branchWanted(place);
 
     const cond = tree.exprOf(expr.condId);
 
@@ -298,6 +300,14 @@ export class LogicTypes {
     );
 
     return this.joinedBranches(expr, thenSeen, elseSeen, start, module);
+  }
+
+  private readonly branchWanted(place: Type | undefined): Type | undefined {
+    if (place?.kind == TypeKind.Unknown) {
+      return undefined;
+    }
+
+    return place;
   }
 
   public branchTyped(

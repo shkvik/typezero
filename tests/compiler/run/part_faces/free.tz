@@ -1,0 +1,42 @@
+interface Told {
+  readonly told(): string;
+}
+
+class Part implements Told {
+  constructor(private readonly owner: Owner) {}
+
+  public told(): string {
+    return "part";
+  }
+}
+
+class Plain implements Told {
+  public told(): string {
+    return "plain";
+  }
+}
+
+class Owner {
+  public count: int;
+  public readonly part: Part;
+
+  constructor() {
+    this.count = 1;
+    this.part = new Part(this);
+  }
+
+  public direct(): string {
+    return this.part.told();
+  }
+}
+
+function show(one: Read<Told>): void {
+  console.log(one.told());
+}
+
+export function free(): void {
+  const owner = new Owner();
+  show(owner.part);
+  show(new Plain());
+  console.log(owner.direct());
+}

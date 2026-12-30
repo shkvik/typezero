@@ -1,0 +1,47 @@
+function joined(
+  a: Own<Record<string, int[]>>,
+  b: Own<Record<string, int[]>>,
+): Record<string, int[]> {
+  return { ...a, x: [9], ...b };
+}
+
+const groups: Record<string, int[]> = { a: [1], b: [2, 3] };
+const copy = { ...groups };
+copy["a"]?.push(5);
+console.log(copy);
+console.log(joined({ a: [1], x: [2] }, { x: [7], a: [8, 8] }));
+const base: Record<string, string[]> = { k: ["v".repeat(3)] };
+const wide: Record<string, string[]> = { ...structuredClone(base), z: [] };
+console.log(wide, base);
+const m = new Map<string, int>([
+  ["b", 1],
+  ["a", 2],
+]);
+console.log(Array.from(m.entries()).map(([key, value]) => `${key}${value}`));
+console.log([...m.entries()].length, new Map<string, int>(m.entries()).size);
+const sorted = [...m.entries()].sort((x, y) => x[1] - y[1]);
+console.log(sorted);
+class Maker {
+  private static readonly made: int[] = [];
+
+  public static sized<T>(items: Read<T[]>): int {
+    return items.length;
+  }
+
+  public static pair<A, B>(first: Own<A>, second: Own<B>): [A, B] {
+    Maker.made.push(1);
+
+    return [first, second];
+  }
+
+  public static count(): int {
+    return Maker.made.length;
+  }
+}
+console.log(
+  Maker.sized([1, 2]),
+  Maker.sized(["a"]),
+  Maker.pair("a", [1]),
+  Maker.pair<int, string>(1, "b"),
+  Maker.count(),
+);

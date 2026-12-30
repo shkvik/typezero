@@ -1,0 +1,5 @@
+main.tz
+  1:6 type Doc = { title: string }
+  2:7 docs: Doc[]
+  3:7 list: int[]
+  5:10 edited: (int) => void

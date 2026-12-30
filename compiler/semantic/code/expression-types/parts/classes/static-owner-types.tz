@@ -1,0 +1,87 @@
+import {
+  ClassDecl,
+  FieldKind,
+} from "../../../../../program/ast/types/ast.types.classes.tz";
+import { TypeKind } from "../../../../../program/type/types/type.types.tz";
+import { StaticOwner } from "../../types/expression-types.types.tz";
+import { kMaxParents } from "../../const/expression-types.const.tz";
+import { ExpressionTypes } from "../../expression-types.tz";
+
+export class StaticOwnerTypes {
+  constructor(private readonly expressionTypes: ExpressionTypes) {}
+
+  public methodOwner(owner: StaticOwner, name: string): StaticOwner {
+    let current = owner;
+
+    for (let depth = 0; depth < kMaxParents; depth++) {
+      const methods = this.expressionTypes.classTypes.staticVariants(
+        current,
+        name,
+      );
+      if (methods.length > 0) {
+        return current;
+      }
+
+      const parent = this.parentOf(current);
+      if (parent == undefined || this.hasStaticField(current.decl, name)) {
+        return owner;
+      }
+
+      current = parent;
+    }
+
+    return owner;
+  }
+
+  public isNowhere(owner: StaticOwner, name: string): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    let current = owner;
+
+    for (let depth = 0; depth < kMaxParents; depth++) {
+      const methods = this.expressionTypes.classTypes.staticVariants(
+        current,
+        name,
+      );
+      if (methods.length > 0 || this.hasStaticField(current.decl, name)) {
+        return false;
+      }
+
+      const parent = this.parentOf(current);
+      if (parent == undefined) {
+        return tree.typeRefAt(current.decl.baseId) == undefined;
+      }
+
+      current = parent;
+    }
+
+    return false;
+  }
+
+  private parentOf(owner: StaticOwner): StaticOwner | undefined {
+    const instance = this.expressionTypes.instanceTypes.declaredClassType(
+      owner.module,
+      owner.decl,
+    );
+    const parent =
+      this.expressionTypes.types.typeQuestions.baseClassOf(instance);
+    if (parent == undefined || parent.kind != TypeKind.Instance) {
+      return undefined;
+    }
+
+    const decl = this.expressionTypes.instanceTypes.classDeclOf(parent);
+    if (decl == undefined) {
+      return undefined;
+    }
+
+    return { decl, module: parent.module };
+  }
+
+  private readonly hasStaticField(decl: ClassDecl, name: string): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    return tree
+      .fieldsOf(decl.fieldsList)
+      .some((one) => one.name == name && one.form == FieldKind.Static);
+  }
+}

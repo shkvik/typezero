@@ -4528,6 +4528,9 @@ export const kMessages: Record<Code, Message> = {
   [Code.OwnComparedChanges]: {
     text: "'{word}' is called by tz itself ('==', 'includes', 'Map', 'structuredClone') on a value that is only read, so it cannot change 'this'{place}",
   },
+  [Code.ListCopyPuts]: {
+    text: "'{word}' cannot put a value of type '{other}' into the new array: that array only looks at the items of this one, which have an owner; change this array in place, or give copies (structuredClone)",
+  },
   [Code.OwnConstantLent]: {
     text: "the result is lent from the module constant '{other}', which is changed elsewhere while the caller may still look at it; return a copy (structuredClone)",
   },

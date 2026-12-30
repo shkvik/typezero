@@ -1,0 +1,3 @@
+main.tz
+  28:7 text: string
+  29:7 list: string[]

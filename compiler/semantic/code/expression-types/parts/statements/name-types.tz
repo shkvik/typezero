@@ -1,11 +1,13 @@
 import {
   GlobalValue,
+  NamedAlias,
   ValueTarget,
 } from "../../types/expression-types.types.tz";
 import { kObjectExamples } from "../../const/expression-types.const.tz";
 import { Code } from "../../../../../diagnostic/code.tz";
 import { kNoDetails } from "../../../../../diagnostic/const/message.const.tz";
 import {
+  Expr,
   ExprKind,
   NameExpr,
   NewExpr,
@@ -24,9 +26,11 @@ import { DoorState } from "../../../../types/type-resolver/types/type-resolver.t
 import { ExpressionTypes } from "../../expression-types.tz";
 
 export class NameTypes {
+  private readonly aliases: Map<string, ValueTarget>;
   private readonly globalValues: Map<string, GlobalValue>;
 
   constructor(private readonly expressionTypes: ExpressionTypes) {
+    this.aliases = new Map<string, ValueTarget>();
     this.globalValues = new Map<string, GlobalValue>();
   }
 
@@ -308,7 +312,7 @@ export class NameTypes {
       return undefined;
     }
     if (symbol.kind != SymbolKind.Import) {
-      return { module, kind: symbol.kind, loc: symbol.loc };
+      return this.unaliased({ module, kind: symbol.kind, loc: symbol.loc });
     }
 
     const target = symbol.target;
@@ -316,7 +320,101 @@ export class NameTypes {
       return undefined;
     }
 
-    return this.exportedValue(target.module, target.name);
+    const exported = this.exportedValue(target.module, target.name);
+    if (exported == undefined) {
+      return undefined;
+    }
+
+    return this.unaliased(exported);
+  }
+
+  private readonly unaliased(target: ValueTarget): ValueTarget {
+    if (target.kind != SymbolKind.Variable || this.aliases.size == 0) {
+      return target;
+    }
+
+    return this.aliases.get(`${target.module} ${target.loc}`) ?? target;
+  }
+
+  public readonly aliasOf(module: int, loc: int): ValueTarget | undefined {
+    return this.aliases.get(`${module} ${loc}`);
+  }
+
+  public indexAliases(): void {
+    let isMoving = true;
+
+    while (isMoving) {
+      isMoving = false;
+
+      for (const module of this.expressionTypes.types.program.modules) {
+        if (this.indexAliasesIn(module.id)) {
+          isMoving = true;
+        }
+      }
+    }
+  }
+
+  private indexAliasesIn(module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const variables =
+      this.expressionTypes.variableTypes.record(module)?.variables;
+    if (variables == undefined) {
+      return false;
+    }
+
+    const found: NamedAlias[] = [];
+
+    for (const [loc, variable] of variables) {
+      const key = `${module} ${loc}`;
+      const decl = variable.decl;
+      const init = tree.exprAt(decl.initId);
+      const isNamed =
+        variable.isConst &&
+        decl.typeAnnId == undefined &&
+        init != undefined &&
+        init.kind == ExprKind.Name &&
+        tree.countOf(init.typeArgsList) == 0;
+      if (!isNamed || init == undefined || this.aliases.has(key)) {
+        continue;
+      }
+
+      const target = this.genericNamed(init, module);
+      if (target != undefined) {
+        found.push({ key, target });
+      }
+    }
+
+    for (const alias of found) {
+      this.aliases.set(alias.key, alias.target);
+    }
+
+    return found.length > 0;
+  }
+
+  private readonly genericNamed(
+    init: Expr,
+    module: int,
+  ): ValueTarget | undefined {
+    const tree = this.expressionTypes.types.program.tree;
+
+    if (init.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const target = this.targetOfName(init, module);
+    if (target == undefined || target.kind != SymbolKind.Function) {
+      return undefined;
+    }
+
+    const fn = this.expressionTypes.variableTypes
+      .record(target.module)
+      ?.functions.get(target.loc);
+    if (fn == undefined || tree.countOf(fn.typeParamsList) == 0) {
+      return undefined;
+    }
+
+    return target;
   }
 
   public readonly globalValue(name: string): ValueTarget | undefined {

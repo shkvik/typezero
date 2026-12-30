@@ -1,0 +1,50 @@
+interface Shown {
+  readonly text(): string;
+}
+
+class Part implements Shown {
+  constructor(private readonly owner: Owner) {}
+
+  public text(): string {
+    return `part ${this.owner.count}`;
+  }
+}
+
+class Counted implements Shown {
+  private asked: int;
+
+  constructor(private readonly owner: Owner) {
+    this.asked = 5;
+  }
+
+  public text(): string {
+    return `counted ${this.asked} ${this.owner.count} ${this.owner.part.text()}`;
+  }
+}
+
+class Owner {
+  public count: int;
+  public readonly part: Part;
+  public readonly counted: Counted;
+
+  constructor() {
+    this.count = 1;
+    this.part = new Part(this);
+    this.counted = new Counted(this);
+  }
+
+  public direct(): string {
+    return this.part.text();
+  }
+}
+
+function show(one: Read<Shown>): void {
+  console.log(one.text());
+}
+
+export function needed(): void {
+  const owner = new Owner();
+  show(owner.part);
+  show(owner.counted);
+  console.log(owner.direct());
+}

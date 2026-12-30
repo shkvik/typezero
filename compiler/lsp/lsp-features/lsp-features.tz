@@ -33,6 +33,10 @@ export class LspFeatures {
     return this.lspFeaturesComposition.uris.fromPath(path);
   }
 
+  public readonly hasFile(path: string): boolean {
+    return this.lspFeaturesComposition.index.moduleAt(path) != kNone;
+  }
+
   public readonly textOf(module: int): string {
     const path =
       this.lspFeaturesComposition.index.known.modules[module]?.path ?? "";

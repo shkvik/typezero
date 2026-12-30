@@ -17,7 +17,11 @@ function main(): void {
   const shorter = readFileSync(name, "utf8");
 
   console.log(`again ${again.isOk()} ${shorter.unwrapOr("?")}`);
-  rmSync(name);
+
+  const removed = rmSync(name);
+  if (removed.isErr()) {
+    console.log("not removed", removed.error.code);
+  }
 
   const missing = writeFileSync("no-such-dir/x.txt", "x");
 

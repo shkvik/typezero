@@ -15,6 +15,7 @@ import { kActsOption } from "../../../acts/const/acts.const.tz";
 import { ActsGuard } from "../../../acts/acts-guard/acts-guard.tz";
 import { ActsInliner } from "../../../acts/acts-inliner/acts-inliner.tz";
 import { ActsReader } from "../../../acts/acts-reader/acts-reader.tz";
+import { LoopAdvice } from "../loop-advice/loop-advice.tz";
 import { ActsReport } from "../../../acts/acts-report/acts-report.tz";
 import { ActsShapes } from "../../../acts/acts-shapes/acts-shapes.tz";
 import { ActsSources } from "../../../acts/acts-sources/acts-sources.tz";
@@ -167,6 +168,7 @@ export class BuildCommand {
       replaced: new Set<string>(notes.replaced),
       kept: new Set<int>(notes.kept),
       held: new Set<int>(notes.held),
+      taken: new Set<int>(notes.taken),
     });
 
     if (options.isAuditing) {
@@ -246,8 +248,8 @@ export class BuildCommand {
       const text = writer.text(judged, needs, known, knots, misses);
       const checked = writer.checked(verdicts);
 
-      writeFileSync(path, text);
-      writeFileSync(`${path}.checked`, checked.join("\n") + "\n");
+      this.textWritten(path, text);
+      this.textWritten(`${path}.checked`, checked.join("\n") + "\n");
     }
 
     const report = new ActsReport();
@@ -263,6 +265,18 @@ export class BuildCommand {
     this.doubts = lines;
   }
 
+  private loopNotes(lowering: Lowering): string[] {
+    const advice = new LoopAdvice(lowering.values);
+    const notes = advice.notes();
+    const program = lowering.sourceProgram();
+
+    return notes.map((note) => {
+      const where = this.placeIn(program, note.module, note.loc) ?? "";
+
+      return `${where}: note: ${note.text}`;
+    });
+  }
+
   private isMemorySafe(
     lowering: Lowering,
     options: Read<BuildOptions>,
@@ -270,6 +284,12 @@ export class BuildCommand {
     const made = lowering.takeLedger();
 
     this.modelJudged(made, lowering, options);
+
+    if (this.doubts.length > 0) {
+      const notes = this.loopNotes(lowering);
+
+      this.doubts.push(...notes);
+    }
 
     return this.isProved();
   }
@@ -284,6 +304,13 @@ export class BuildCommand {
     }
 
     return this.doubts.length == 0;
+  }
+
+  private textWritten(path: string, text: string): void {
+    const written = writeFileSync(path, text);
+    if (written.isErr()) {
+      this.report.failure(`${kProgramName}: cannot write '${path}'`);
+    }
   }
 
   private nativeFailed(errors: Read<string[]>): void {

@@ -1,0 +1,143 @@
+class Steps {
+  private readonly top: int;
+
+  constructor(top: int) {
+    this.top = top;
+  }
+
+  public *[Symbol.iterator](): Iterator<int> {
+    for (let at = 0; at < this.top; at++) {
+      yield at;
+    }
+  }
+}
+
+class Sums {
+  public total: int;
+
+  constructor() {
+    this.total = 0;
+  }
+
+  public add(items: Read<Iterable<int>>): void {
+    for (const item of items) {
+      this.total += item;
+    }
+  }
+
+  public static of(items: Read<Iterable<int>>): int {
+    return sum(items);
+  }
+}
+
+function sum(items: Read<Iterable<int>>): int {
+  let total = 0;
+  for (const item of items) {
+    total += item;
+  }
+
+  return total;
+}
+
+function listed<T>(items: Read<Iterable<T>>, name: string): string {
+  let text = name;
+  for (const item of items) {
+    text += ` ${item}`;
+  }
+
+  return text;
+}
+
+function longest(
+  words: Read<Iterable<string>>,
+  others: Read<Iterable<string>>,
+): int {
+  let best = 0;
+  for (const word of words) {
+    best = Math.max(best, word.length);
+  }
+  for (const word of others) {
+    best = Math.max(best, word.length);
+  }
+
+  return best;
+}
+
+console.log(sum([1, 2]), sum(new Set<int>([3])), sum(new Steps(4)));
+const list = [5, 6];
+console.log(
+  sum(list),
+  listed(list, "list"),
+  listed(new Set<string>(["a", "b"]), "set"),
+);
+console.log(longest(["a", "bb"], ["ccc"]));
+const sums = new Sums();
+sums.add(list);
+sums.add(new Set<int>([1]));
+console.log(sums.total, Sums.of([9]), Sums.of(new Steps(3)));
+
+type Doc = { title: string; tags: string[] };
+
+function titles(docs: Read<Iterable<Doc>>): string {
+  let text = "";
+  for (const doc of docs) {
+    text += `${doc.title}:${doc.tags.length} `;
+  }
+
+  return text;
+}
+
+function renamed(docs: Iterable<Doc>): void {
+  for (const doc of docs) {
+    doc.title += "!";
+  }
+}
+
+function counted(docs: Read<Iterable<Doc>>): int {
+  return Array.from(docs).length;
+}
+
+function spread(items: Read<Iterable<int>>): int {
+  return [0, ...items].length;
+}
+
+function weight(pairs: Read<Iterable<[string, int]>>): int {
+  let total = 0;
+  for (const [key, value] of pairs) {
+    total += key.length * value;
+  }
+
+  return total;
+}
+
+function maybe(items?: Read<Iterable<int>>): int {
+  if (items == undefined) {
+    return -1;
+  }
+
+  return sum(items);
+}
+
+function passed(items?: Read<Set<int>>): int {
+  return maybe(items);
+}
+
+const docs: Doc[] = [
+  { title: "a", tags: ["x"] },
+  { title: "b", tags: [] },
+];
+renamed(docs);
+console.log(titles(docs), counted(docs), titles([]));
+const shelf = new Set<Doc>([{ title: "c", tags: [] }]);
+renamed(shelf);
+console.log(titles(shelf), counted(shelf));
+console.log(spread([1, 2]), spread(new Set<int>([5])));
+console.log(weight([["ab", 2]]), weight(new Map<string, int>([["k", 5]])));
+console.log(
+  maybe(),
+  maybe(undefined),
+  maybe([4]),
+  passed(),
+  passed(new Set<int>([7])),
+);
+console.log(longest("word", "ab"));

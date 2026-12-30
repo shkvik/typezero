@@ -1,0 +1,5 @@
+import { needed } from "./needed.tz";
+import { free } from "./free.tz";
+
+needed();
+free();

@@ -337,6 +337,8 @@ export class ArrayTypes {
       case TypeKind.Dict:
       case TypeKind.Iterator:
         return this.expressionTypes.iterableTypes.iteratedItem(type);
+      case TypeKind.Object:
+        return this.expressionTypes.types.indexRules.iterableItem(type);
       case TypeKind.Instance:
         if (
           this.expressionTypes.newCallTypes.isDeclaredLibrary(

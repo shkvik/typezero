@@ -1,0 +1,19 @@
+type Doc = { title: string; tags: string[] };
+
+function used(docs: Read<Iterable<Doc>>): int {
+  for (const doc of docs) {
+    const text: string = doc;
+    console.log(doc.name);
+  }
+
+  const all: string = [...docs];
+  const listed: string = Array.from(docs);
+  docs.go();
+  console.log(docs[0]);
+
+  return docs.length;
+}
+
+console.log(used([{ title: "a" }]));
+console.log(used([{ title: "a", tags: ["b"] }, 5]));
+console.log(used(new Set<int>([1])));

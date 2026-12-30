@@ -49,6 +49,7 @@ export class OwnershipCheckContext {
   textLooks: Map<int, Hold>;
   readonly clashed: Set<int>;
   readonly ownCode: Set<int>;
+  readonly takingCode: Set<int>;
   readonly steps: CodeStep[];
   readonly keptCode: Set<int>;
   readonly arrowCode: Set<int>;
@@ -113,6 +114,7 @@ export class OwnershipCheckContext {
     this.textLooks = new Map<int, Hold>();
     this.clashed = new Set<int>();
     this.ownCode = new Set<int>();
+    this.takingCode = new Set<int>();
     this.steps = [];
     this.keptCode = new Set<int>();
     this.arrowCode = new Set<int>();

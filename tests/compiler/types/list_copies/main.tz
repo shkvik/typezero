@@ -1,0 +1,11 @@
+type Doc = { title: string };
+const docs: Doc[] = [{ title: "x" }];
+const list = [1, 2];
+
+function edited(at: int): void {
+  console.log(list.with(at, 1));
+  console.log(docs.with(0, { title: "z" }).length);
+  console.log(docs.toSpliced(0, 1, { title: "z" }).length);
+}
+
+edited(5);

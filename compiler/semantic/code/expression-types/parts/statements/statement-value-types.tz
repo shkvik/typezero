@@ -72,6 +72,14 @@ export class StatementValueTypes {
   ): void {
     const defined = this.expressionTypes.types.typeQuestions.definedType(type);
     const loc = this.expressionTypes.types.statementRules.calleeLoc(expr);
+    if (defined.kind == TypeKind.Result) {
+      return this.expressionTypes.errors.write(
+        module,
+        expr.loc,
+        Code.ResultUnused,
+        kNoDetails,
+      );
+    }
     if (!this.isValueMethodCall(expr, module)) {
       return;
     }

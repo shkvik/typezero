@@ -162,7 +162,11 @@ export class CallLowering {
     }
     if (
       foreign != undefined &&
-      tree.typeParamsOf(foreign.typeParamsList).length > 0
+      (tree.typeParamsOf(foreign.typeParamsList).length > 0 ||
+        this.lowering.openParameterLowering.isOpenFunction(
+          target.module,
+          target.loc,
+        ))
     ) {
       return this.lowering.genericLowering.genericCall(
         frame,

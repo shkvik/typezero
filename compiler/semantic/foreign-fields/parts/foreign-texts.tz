@@ -273,41 +273,11 @@ export class ForeignTexts {
         hidden.push(owner);
       }
     } else if (where.method != "") {
-      const looks =
-        this.foreignFields.foreignFieldsContext.lookKeys.get(fn.id)?.slice() ??
-        [];
-      const rootId =
-        this.foreignFields.foreignFieldsContext.familyRoots.get(where.method) ??
-        where.classId;
-
-      for (const key of this.foreignFields.foreignCalls.needsOf(
-        this.foreignFields.foreignFieldsContext.methodNeeds,
-        where.method,
-      )) {
-        const slot =
-          this.foreignFields.foreignSlots.slotNamed(where.classId, key) ??
-          this.foreignFields.foreignSlots.slotNamed(rootId, key);
-        if (slot == undefined) {
-          continue;
-        }
-
-        const isLent = looks.includes(key);
-        const isFixed = this.foreignFields.foreignKin.isFixedSlot(
-          where.classId,
-          slot,
-        );
-        const isKept = this.foreignFields.foreignKin.isReadFamily(
-          where.classId,
-          fn,
-        );
-        const isRead = isFixed || isKept;
-        const mode = this.modeText(isLent, isRead);
-        const name = this.slotName(kThisWord, key);
-        const type = this.slotType(slot, where);
-
-        hidden.push(`${name}: ${mode}<${type}>`);
-      }
+      hidden.push(...this.foreignFields.foreignFaces.neededTexts(fn, where));
     }
+
+    const isSeated = seat != undefined && hidden.length > 0;
+    const first = hidden.length;
 
     const params = tree.paramsOf(fn.paramsList);
 
@@ -348,6 +318,14 @@ export class ForeignTexts {
     if (hidden.length > 0) {
       this.insertedAfterParen(where.module, fn.loc, hidden);
     }
+    if (seat != undefined && isSeated) {
+      this.foreignFields.foreignFaces.faceWritten(
+        fn,
+        seat,
+        hidden.slice(first),
+        where,
+      );
+    }
   }
 
   private parameterPart(fn: FunctionDecl, module: int, index: int): int {
@@ -375,7 +353,7 @@ export class ForeignTexts {
     return "Mut";
   }
 
-  private slotType(slot: PartSlot, where: Where): string {
+  public slotType(slot: PartSlot, where: Where): string {
     const entry = this.foreignFields.foreignClasses.entryOf(slot.home);
     const isOwn = slot.home == where.classId && slot.rest == "";
     if (entry == undefined || !isOwn || entry.module != where.module) {

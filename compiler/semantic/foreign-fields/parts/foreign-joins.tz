@@ -67,6 +67,7 @@ export class ForeignJoins {
     const isPlain = methods.every((one) => this.isPlainMethod(one, entry));
     const hasHeader =
       tree.countOf(decl.interfacesList) > 0 ||
+      this.foreignFields.foreignFaces.isKin(id) ||
       tree.countOf(decl.decoratorsList) > 0;
     if (first == undefined || !isPlain || hasHeader) {
       return false;

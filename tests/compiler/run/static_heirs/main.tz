@@ -1,0 +1,95 @@
+type Cat = { kind: "cat"; name: string };
+type Dog = { kind: "dog" };
+
+class Base {
+  public static isCat(one: Read<Cat | Dog>): one is Cat {
+    return one.kind == "cat";
+  }
+
+  public static twice(value: int): int {
+    return value * 2;
+  }
+
+  public static twice(value: string): string {
+    return value + value;
+  }
+
+  public static plus(value: int): int {
+    return value + 1;
+  }
+
+  public static listed<T>(value: Own<T>): T[] {
+    return [value];
+  }
+
+  public static pushed(list: Mut<int[]>): void {
+    list.push(1);
+  }
+
+  protected static inner(): int {
+    return 1;
+  }
+}
+
+class Middle extends Base {
+  public static deep(): int {
+    return Middle.inner() + Base.inner();
+  }
+}
+
+class Last extends Middle {
+  public static override deep(): int {
+    return 9;
+  }
+}
+
+class Box<T> {
+  readonly value: T;
+
+  constructor(value: Own<T>) {
+    this.value = value;
+  }
+
+  public static of<U>(value: Own<U>): Box<U> {
+    return new Box<U>(value);
+  }
+
+  public static ofInts(value: Own<int[]>): Box<int[]> {
+    return new Box<int[]>(value);
+  }
+}
+
+class Named extends Box<string> {
+  constructor() {
+    super("named");
+  }
+}
+
+const cat: Cat | Dog = { kind: "cat", name: "tom" };
+if (Last.isCat(cat)) {
+  console.log(cat.name);
+}
+
+const list = [5];
+Last.pushed(list);
+console.log(list, Middle.deep(), Last.deep());
+console.log(
+  Last.twice(2),
+  Last.twice("a"),
+  Last.listed({ a: 1 }),
+  Last.listed("b"),
+);
+
+const plus = Last.plus;
+console.log(
+  plus(3),
+  [1, 2].map(Last.plus),
+  [1, 2].map((one) => Middle.plus(one)),
+);
+const lists = Box.of([1, 2]);
+console.log(
+  lists.value,
+  Box.of("a").value,
+  Box.ofInts([3]).value,
+  Named.of(4).value,
+);

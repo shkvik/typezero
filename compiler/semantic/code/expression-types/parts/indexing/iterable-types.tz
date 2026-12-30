@@ -16,10 +16,6 @@ import {
   TypeContext,
   TypePlace,
 } from "../../../../types/type-resolver/types/type-resolver.types.tz";
-import {
-  ArgumentSlot,
-  CallTarget,
-} from "../../types/expression-types.types.tz";
 import { kIteratorKey } from "../../../../types/type-questions/const/type-questions.const.tz";
 import { kIterableName } from "../../../index-rules/const/index-rules.const.tz";
 import { kConcurrentMapName } from "../../../../library/fetch-rules/const/fetch-rules.const.tz";
@@ -151,43 +147,53 @@ export class IterableTypes {
     }
   }
 
+  public listWanted(wanted: Type): Type | undefined {
+    const item = this.expressionTypes.types.indexRules.iterableItem(
+      this.expressionTypes.types.typeQuestions.definedType(wanted),
+    );
+    if (item == undefined) {
+      return undefined;
+    }
+
+    return this.expressionTypes.types.store.arrayOf(item);
+  }
+
   public iterableArgumentCheck(
-    slot: ArgumentSlot,
+    expr: Expr,
     to: Type,
-    target: Read<CallTarget>,
+    loc: int,
+    second: string,
     module: int,
   ): boolean {
-    const wanted = this.expressionTypes.types.indexRules.iterableItem(to);
+    const defined = this.expressionTypes.types.typeQuestions.definedType(to);
+    const wanted = this.expressionTypes.types.indexRules.iterableItem(defined);
     if (wanted == undefined) {
       return false;
     }
 
-    const given = this.expressionTypes.expressionTyping.typed(
-      slot.expr,
+    let given = this.expressionTypes.expressionTyping.typed(
+      expr,
       undefined,
       module,
     );
+    if (defined.id != to.id) {
+      given = this.expressionTypes.types.typeQuestions.definedType(given);
+    }
     if (given.kind == TypeKind.Error) {
       return true;
     }
 
-    this.noteWalked(slot.expr, given);
+    this.noteWalked(expr, given);
 
     const item = this.iteratedItem(given);
-    const second = target.checks?.method ?? "";
     const word = this.expressionTypes.types.typeText.typeText(given);
     const other = this.expressionTypes.types.typeText.typeText(wanted);
     if (item == undefined) {
-      this.expressionTypes.errors.write(
-        module,
-        target.loc,
-        Code.IterableNotIterable,
-        {
-          word,
-          other,
-          second,
-        },
-      );
+      this.expressionTypes.errors.write(module, loc, Code.IterableNotIterable, {
+        word,
+        other,
+        second,
+      });
 
       return true;
     }
@@ -198,17 +204,12 @@ export class IterableTypes {
       return true;
     }
 
-    this.expressionTypes.errors.write(
-      module,
-      target.loc,
-      Code.IterableElements,
-      {
-        word,
-        first: this.expressionTypes.types.typeText.typeText(item),
-        other,
-        second,
-      },
-    );
+    this.expressionTypes.errors.write(module, loc, Code.IterableElements, {
+      word,
+      first: this.expressionTypes.types.typeText.typeText(item),
+      other,
+      second,
+    });
 
     return true;
   }
@@ -233,7 +234,10 @@ export class IterableTypes {
       case TypeKind.Instance:
         return this.instanceItem(base);
       case TypeKind.Object:
-        return this.expressionTypes.matchTypes.matchItem(base);
+        return (
+          this.expressionTypes.matchTypes.matchItem(base) ??
+          this.expressionTypes.types.indexRules.iterableItem(base)
+        );
       case TypeKind.Error:
         return base;
       default:

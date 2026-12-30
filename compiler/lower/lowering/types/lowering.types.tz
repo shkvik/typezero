@@ -1,3 +1,4 @@
+import { AstList } from "../../../program/ast/types/ast.types.span.tz";
 import { ClassDecl } from "../../../program/ast/types/ast.types.classes.tz";
 import {
   Expr,
@@ -381,6 +382,12 @@ export type OwnedMethod = {
 export type MethodCallSite = {
   readonly module: int;
   readonly loc: int;
+  readonly argsList: AstList;
+};
+
+export type OpenArguments = {
+  readonly params: readonly Type[];
+  readonly args: readonly Type[];
 };
 
 export type MethodTarget = {
@@ -415,6 +422,12 @@ export type ItemPlace = {
 export type ListLoop = {
   readonly array: Expr;
   readonly kind: string;
+};
+
+export type EntryWalk = {
+  readonly next: MethodTarget;
+  readonly keyAt: MethodTarget;
+  readonly valueAt: MethodTarget;
 };
 
 export type MapLoop = {
@@ -462,6 +475,7 @@ export type BoxTest = {
   readonly name: string;
   readonly module: int;
   readonly decl?: ClassDecl;
+  readonly bytes?: string;
 };
 
 export type ActPart = {

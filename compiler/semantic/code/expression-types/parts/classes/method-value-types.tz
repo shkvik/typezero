@@ -25,8 +25,12 @@ export class MethodValueTypes {
     }
 
     const name = expr.name;
-    const owner = this.expressionTypes.classTypes.classOfName(object, module);
-    if (owner != undefined) {
+    const named = this.expressionTypes.classTypes.classOfName(object, module);
+    if (named != undefined) {
+      const owner = this.expressionTypes.staticOwnerTypes.methodOwner(
+        named,
+        name,
+      );
       const isOwn = tree
         .functionsOf(owner.decl.methodsList)
         .some((method) => method.name == name);

@@ -3,7 +3,11 @@ import {
   ExprKind,
   MemberExpr,
 } from "../../../program/ast/types/ast.types.expressions.tz";
-import { Type, TypeKind } from "../../../program/type/types/type.types.tz";
+import {
+  DictKind,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
 import {
   kArrayName,
   kArraySlice,
@@ -46,9 +50,10 @@ export class ArrayFromLowering {
       return undefined;
     }
 
-    const expr = tree.exprOf(source.exprId);
+    const expr = this.lowering.dictSourceLowering.pairsOwner(
+      tree.exprOf(source.exprId),
+    );
     const type = this.lowering.chainLowering.typeIn(frame, expr);
-    const exprExpr = tree.exprOf(source.exprId);
     const generated = this.lowering.generatorLowering.generatorItems(
       frame,
       expr,
@@ -57,7 +62,7 @@ export class ArrayFromLowering {
       return generated;
     }
 
-    const listed = this.lowering.dictSourceLowering.listedDict(exprExpr);
+    const listed = this.lowering.dictSourceLowering.listedDict(expr);
     if (listed != undefined) {
       return this.lowering.dictSourceLowering.dictItems(
         frame,
@@ -76,14 +81,12 @@ export class ArrayFromLowering {
         type,
       );
     }
-    if (type != undefined && type.kind == TypeKind.Dict) {
-      const sourceExpr = tree.exprOf(source.exprId);
-
-      return this.lowering.dictSourceLowering.dictItems(
-        frame,
-        sourceExpr,
-        true,
-      );
+    if (
+      type != undefined &&
+      type.kind == TypeKind.Dict &&
+      type.dict == DictKind.Set
+    ) {
+      return this.lowering.dictSourceLowering.dictItems(frame, expr, true);
     }
     if (type != undefined && this.lowering.typeLowering.isString(type)) {
       const string = this.lowering.values.types.store.plain(TypeKind.String);

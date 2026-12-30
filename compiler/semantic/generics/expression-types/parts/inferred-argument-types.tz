@@ -78,8 +78,8 @@ export class InferredArgumentTypes {
 
         return this.expressionTypes.candidateTypes.inferArgument(
           draft.inference,
-          pattern,
-          shape,
+          this.itemPattern(pattern),
+          this.itemGiven(pattern, shape),
           strength,
           isWhole,
         );
@@ -114,15 +114,55 @@ export class InferredArgumentTypes {
 
         draft.given.set(index, { type: given, isSettled: false });
 
+        if (this.isStrange(pattern, given)) {
+          this.expressionTypes.iterableTypes.iterableArgumentCheck(
+            expr,
+            this.expressionTypes.types.typeQuestions.definedType(pattern),
+            draft.target.loc,
+            draft.target.name,
+            module,
+          );
+          draft.isInferred = false;
+
+          return;
+        }
+
         return this.expressionTypes.candidateTypes.inferArgument(
           draft.inference,
-          pattern,
-          inferred,
+          this.itemPattern(pattern),
+          this.itemGiven(pattern, inferred),
           strength,
           isWhole,
         );
       }
     }
+  }
+
+  private isStrange(pattern: Type, given: Type): boolean {
+    return (
+      given.kind != TypeKind.Error &&
+      this.iterableItem(pattern) != undefined &&
+      this.expressionTypes.iterableTypes.iteratedItem(given) == undefined
+    );
+  }
+
+  private itemPattern(pattern: Type): Type {
+    return this.iterableItem(pattern) ?? pattern;
+  }
+
+  private itemGiven(pattern: Type, given: Type): Type {
+    if (this.iterableItem(pattern) == undefined) {
+      return given;
+    }
+
+    return this.expressionTypes.iterableTypes.iteratedItem(given) ?? given;
+  }
+
+  private iterableItem(pattern: Type): Type | undefined {
+    const defined =
+      this.expressionTypes.types.typeQuestions.definedType(pattern);
+
+    return this.expressionTypes.types.indexRules.iterableItem(defined);
   }
 
   private optionalGiven(

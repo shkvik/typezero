@@ -1579,4 +1579,5 @@ export enum Code {
   ForOfMaybeUndefined = "TZ4126",
   ArrayTextDates = "TZ4127",
   OwnComparedChanges = "TZ4128",
+  ListCopyPuts = "TZ4129",
 }

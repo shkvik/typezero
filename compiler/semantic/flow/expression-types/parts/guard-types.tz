@@ -16,10 +16,12 @@ import {
 import {
   kArrayName,
   kIsArrayName,
+  kIsBufferName,
   kIsJsonName,
   kJsonName,
 } from "../../../code/expression-types/const/expression-types.const.tz";
 import { ValueTarget } from "../../../code/expression-types/types/expression-types.types.tz";
+import { kBufferName } from "../../../library/bytes-rules/const/bytes-rules.const.tz";
 import { ExpressionTypes } from "../../../code/expression-types/expression-types.tz";
 
 export class GuardTypes {
@@ -50,6 +52,9 @@ export class GuardTypes {
       case ExprKind.Member:
         if (this.isJsonCheck(callee, module)) {
           return this.jsonFacts(call, isTrue, module);
+        }
+        if (this.isBufferCheck(callee, module)) {
+          return this.bufferFacts(call, callee, isTrue, module);
         }
         if (callee.name == "isOk" || callee.name == "isErr") {
           return this.expressionTypes.resultMethodTypes.resultFacts(
@@ -153,6 +158,40 @@ export class GuardTypes {
       object.kind == ExprKind.Name &&
       object.name == kJsonName &&
       this.expressionTypes.nameTypes.isLibraryName(object, module)
+    );
+  }
+
+  private readonly isBufferCheck(callee: MemberExpr, module: int): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const object = tree.exprOf(callee.objectId);
+
+    return (
+      callee.name == kIsBufferName &&
+      object.kind == ExprKind.Name &&
+      object.name == kBufferName &&
+      this.expressionTypes.nameTypes.isLibraryName(object, module)
+    );
+  }
+
+  private bufferFacts(
+    call: CallExpr,
+    callee: MemberExpr,
+    isTrue: boolean,
+    module: int,
+  ): Map<string, Type> {
+    const tree = this.expressionTypes.types.program.tree;
+
+    const arg = tree.argumentsOf(call.argsList)[0];
+    if (arg == undefined) {
+      return new Map<string, Type>();
+    }
+
+    return this.expressionTypes.instanceNarrowingTypes.instanceFacts(
+      tree.exprOf(arg.exprId),
+      tree.exprOf(callee.objectId),
+      isTrue,
+      module,
     );
   }
 

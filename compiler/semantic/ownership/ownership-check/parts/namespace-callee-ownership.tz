@@ -33,7 +33,7 @@ import { OwnershipCheck } from "../ownership-check.tz";
 export class NamespaceCalleeOwnership {
   constructor(private readonly ownershipCheck: OwnershipCheck) {}
 
-  public readonly namespaceSignatures(object: Expr, name: string): Signature[] {
+  public namespaceSignatures(object: Expr, name: string): Signature[] {
     if (object.kind == ExprKind.Member) {
       return this.innerSignatures(object, name);
     }
@@ -52,11 +52,17 @@ export class NamespaceCalleeOwnership {
     if (target == undefined && inside != undefined) {
       return this.moduleSignatures(inside, name);
     }
+    if (target == undefined) {
+      return [];
+    }
     if (
-      target == undefined ||
       !this.ownershipCheck.libraryCalleeOwnership.isLibraryModule(target.module)
     ) {
-      return [];
+      return this.ownershipCheck.staticCallOwnership.genericStatics(
+        object,
+        target.kind,
+        name,
+      );
     }
 
     switch (target.kind) {

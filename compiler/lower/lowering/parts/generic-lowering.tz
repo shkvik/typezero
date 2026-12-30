@@ -37,10 +37,32 @@ export class GenericLowering {
       return type;
     }
 
-    return this.lowering.values.types.typeSubstitution.substitute(
+    const made = this.lowering.values.types.typeSubstitution.substitute(
       type,
       this.lowering.loweringContext.instance.binding,
     );
+    const id = this.lowering.openParameterLowering.openId(made);
+    const actual = this.lowering.loweringContext.instance.binding.get(id);
+    if (actual == undefined) {
+      return made;
+    }
+
+    return this.lowering.openParameterLowering.openedWith(made, actual);
+  }
+
+  private withBinding(type: Type, binding: Read<Map<int, Type>>): Type {
+    const made = this.lowering.values.types.typeSubstitution.substitute(
+      type,
+      binding,
+    );
+
+    const id = this.lowering.openParameterLowering.openId(made);
+    const actual = binding.get(id);
+    if (actual == undefined) {
+      return made;
+    }
+
+    return this.lowering.openParameterLowering.openedWith(made, actual);
   }
 
   public boundOrNone(type: Type | undefined): Type | undefined {
@@ -58,10 +80,7 @@ export class GenericLowering {
     const params: FunctionParameter[] = [];
 
     for (const param of shape.params) {
-      const type = this.lowering.values.types.typeSubstitution.substitute(
-        param.type,
-        binding,
-      );
+      const type = this.withBinding(param.type, binding);
       const bound = this.lowering.values.types.store.retyped(param, type);
 
       params.push(bound);
@@ -122,9 +141,11 @@ export class GenericLowering {
   ): IrValue | undefined {
     const tree = this.lowering.values.types.program.tree;
 
-    const written = this.lowering.values.typeArgumentTypes
+    const isTyped = tree.countOf(fn.typeParamsList) > 0;
+    const known = this.lowering.values.typeArgumentTypes
       .typeArgumentsOf(frame.module, callee.loc)
       ?.slice();
+    const written = isTyped ? known : [];
     const declared = this.lowering.values.functionTypes.functionOf(
       home,
       fn.loc,
@@ -139,16 +160,30 @@ export class GenericLowering {
       return undefined;
     }
 
-    const params = this.lowering.values.types.typeSubstitution.parameterTypes(
+    const typed = this.lowering.values.types.typeSubstitution.parameterTypes(
       home,
       tree.typeParamsOf(fn.typeParamsList),
     );
-    const args = written.map((type) => this.bound(type));
-    const binding = this.bindingOf(params, args);
-    const shape = this.shapeWith(
-      this.lowering.values.types.store.functionShapeOf(declared),
-      binding,
+    const own = written.map((type) => this.bound(type));
+    const plain = this.lowering.values.types.store.functionShapeOf(declared);
+    const open = this.lowering.openParameterLowering.argumentsOf(
+      this.shapeWith(plain, this.bindingOf(typed, own)),
+      tree.argumentsOf(call.argsList),
     );
+    if (open == undefined) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "this value where an Iterable is wanted",
+      );
+
+      return undefined;
+    }
+
+    const params = typed.concat(open.params);
+    const args = own.concat(open.args);
+    const binding = this.bindingOf(params, args);
+    const shape = this.shapeWith(plain, binding);
     const name = this.instanceName(home, fn, args);
 
     this.instanceWanted({ module: home, fn, name, params, args });

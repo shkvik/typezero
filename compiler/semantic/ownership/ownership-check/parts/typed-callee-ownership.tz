@@ -173,6 +173,13 @@ export class TypedCalleeOwnership {
   ): ParamMode {
     const tree = this.ownershipCheck.values.types.program.tree;
 
+    if (
+      index == 0 &&
+      this.ownershipCheck.ownershipCheckContext.takingCode.has(fn.id)
+    ) {
+      return ParamMode.Own;
+    }
+
     const passed = shape?.params[index];
     const isWritten = tree.typeRefAt(param.typeId) != undefined;
     if (isWritten || passed == undefined || !this.isExpressionFunction(fn)) {

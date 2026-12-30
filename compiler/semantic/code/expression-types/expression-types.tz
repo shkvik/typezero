@@ -75,6 +75,7 @@ import { CallArgumentTypes } from "./parts/calls/call-argument-types.tz";
 import { KeyedObjectTypes } from "./parts/objects/keyed-object-types.tz";
 import { ListArgumentTypes } from "./parts/calls/list-argument-types.tz";
 import { MethodValueTypes } from "./parts/classes/method-value-types.tz";
+import { StaticOwnerTypes } from "./parts/classes/static-owner-types.tz";
 import { KeyOperatorTypes } from "./parts/indexing/key-operator-types.tz";
 import { DeclaredFunctionTypes } from "./parts/declared-function-types.tz";
 import { DictionaryTypes } from "./parts/dictionaries/dictionary-types.tz";
@@ -110,6 +111,7 @@ import { IntlTypes } from "../../library/expression-types/parts/intl/intl-types.
 import { UnknownVariableTypes } from "./parts/statements/unknown-variable-types.tz";
 import { AssignmentCheckTypes } from "./parts/assignments/assignment-check-types.tz";
 import { LibraryTypes } from "../../library/expression-types/parts/library-types.tz";
+import { ListEditTypes } from "../../library/expression-types/parts/list-edit-types.tz";
 import { MismatchTypes } from "../../types/expression-types/parts/mismatch-types.tz";
 import { PromiseTypes } from "../../library/expression-types/parts/promise-types.tz";
 import { BindingTypes } from "../../generics/expression-types/parts/binding-types.tz";
@@ -271,6 +273,7 @@ export class ExpressionTypes {
   readonly jsonUseTypes: JsonUseTypes;
   readonly keyLoopTypes: KeyLoopTypes;
   readonly libraryTypes: LibraryTypes;
+  readonly listEditTypes: ListEditTypes;
   readonly literalTypes: LiteralTypes;
   readonly newCallTypes: NewCallTypes;
   readonly patternTypes: PatternTypes;
@@ -370,6 +373,7 @@ export class ExpressionTypes {
   readonly keyOperatorTypes: KeyOperatorTypes;
   readonly keyedObjectTypes: KeyedObjectTypes;
   readonly methodValueTypes: MethodValueTypes;
+  readonly staticOwnerTypes: StaticOwnerTypes;
   readonly promiseListTypes: PromiseListTypes;
   readonly reflectCallTypes: ReflectCallTypes;
   readonly reflectFillTypes: ReflectFillTypes;
@@ -486,6 +490,7 @@ export class ExpressionTypes {
     this.jsonUseTypes = new JsonUseTypes(this);
     this.keyLoopTypes = new KeyLoopTypes(this);
     this.libraryTypes = new LibraryTypes(this);
+    this.listEditTypes = new ListEditTypes(this);
     this.literalTypes = new LiteralTypes(this);
     this.newCallTypes = new NewCallTypes(this);
     this.patternTypes = new PatternTypes(this);
@@ -585,6 +590,7 @@ export class ExpressionTypes {
     this.keyOperatorTypes = new KeyOperatorTypes(this);
     this.keyedObjectTypes = new KeyedObjectTypes(this);
     this.methodValueTypes = new MethodValueTypes(this);
+    this.staticOwnerTypes = new StaticOwnerTypes(this);
     this.promiseListTypes = new PromiseListTypes(this);
     this.reflectCallTypes = new ReflectCallTypes(this);
     this.reflectFillTypes = new ReflectFillTypes(this);

@@ -33,7 +33,11 @@ export class UnionCallLowering {
     object: Type,
   ): IrValue | undefined {
     const tree = this.lowering.values.types.program.tree;
-    const site: MethodCallSite = { module: frame.module, loc: member.loc };
+    const site: MethodCallSite = {
+      module: frame.module,
+      loc: member.loc,
+      argsList: call.argsList,
+    };
     const targets = this.unionTargets(object, member.name, site);
     const first = targets[0];
     if (first == undefined || !this.isOneForm(targets)) {

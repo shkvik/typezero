@@ -20,6 +20,7 @@ import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import {
   kMapModule,
   kPointerType,
+  kTableJoinedName,
   kTableSpreadName,
   kVoidType,
 } from "../const/lowering.const.tz";
@@ -470,7 +471,10 @@ export class RecordTableLowering {
     const valueExpr = tree.exprOf(property.valueId);
     const form = property.form;
     if (form.kind == PropertyKind.Spread) {
-      const isSpread = this.tableSpread(frame, map, valueExpr);
+      const isWhole =
+        tree.countOf(form.omitList) == 0 &&
+        tree.countOf(form.omitKeysList) == 0;
+      const isSpread = this.tableSpread(frame, map, valueExpr, isWhole);
 
       return isSpread && this.takenKeysDeleted(frame, map, form);
     }
@@ -550,20 +554,29 @@ export class RecordTableLowering {
     return true;
   }
 
-  public tableSpread(frame: Frame, map: IrValue, source: Expr): boolean {
+  public tableSpread(
+    frame: Frame,
+    map: IrValue,
+    source: Expr,
+    isWhole: boolean,
+  ): boolean {
     const given = this.lowering.expressionLowering.value(frame, source);
     if (given == undefined) {
       return false;
     }
 
     const item = this.tableValueType(map.tz);
-    const from = this.lowering.values.types.typeQuestions.definedType(given.tz);
+    const written = this.lowering.chainLowering.typeOf(source) ?? given.tz;
+    const from = this.lowering.values.types.typeQuestions.definedType(written);
     const isDict = from.kind == TypeKind.Dict && from.dict != DictKind.Set;
-    if (!isDict || !this.lowering.values.traitTypes.isCopy(item)) {
+    const isCopy = this.lowering.values.traitTypes.isCopy(item);
+    if (!isDict || (!isCopy && !isWhole)) {
+      const kind = this.lowering.typeLowering.kindName(given.tz);
+
       this.lowering.unloweredNotes.notLowered(
         frame.module,
         source.loc,
-        "a spread of this value",
+        `a spread of a ${kind}`,
       );
 
       return false;
@@ -575,6 +588,19 @@ export class RecordTableLowering {
     };
     const looked: IrValue = { type: map.type, value: map.value, tz: map.tz };
     const text = this.lowering.values.types.store.plain(TypeKind.String);
+    if (!isCopy) {
+      const own = this.lowering.memoryLowering.owning(frame, given);
+
+      this.lowering.genericLowering.runtimeFunctionCall(
+        frame,
+        { module: kMapModule, name: kTableJoinedName },
+        [text, item],
+        [looked, own],
+        source.loc,
+      );
+
+      return true;
+    }
 
     this.lowering.genericLowering.runtimeFunctionCall(
       frame,

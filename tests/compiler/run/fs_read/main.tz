@@ -101,7 +101,11 @@ function main(): void {
 
     console.log(back.isOk() && back.value.length > 0);
     shown("temp folder", folder.replaceAll(folder, "."));
-    rmSync(folder, { recursive: true });
+
+    const removed = rmSync(folder, { recursive: true });
+    if (removed.isErr()) {
+      console.log("not removed", removed.error.code);
+    }
   }
 }
 

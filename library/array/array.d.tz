@@ -43,6 +43,17 @@ export interface Array<T> {
   /** A new array of the same items from the last to the first. */
   readonly toReversed(): Read<T[]>;
   /**
+   * A new array of the same items with `value` at the index; this one stays
+   * as it is. A negative index counts from the end.
+   * @example [1, 2, 3].with(0, 9) // [9, 2, 3]
+   */
+  readonly with(index: int, value: Own<T>): Read<T[]>;
+  /**
+   * A new array as `splice` would leave this one, which stays as it is.
+   * @example [1, 2, 3].toSpliced(0, 1) // [2, 3]
+   */
+  readonly toSpliced(start: int, count?: int, ...items: Own<T>[]): Read<T[]>;
+  /**
    * A new array of the items of the arrays in this one, one level deep.
    * @example [[1, 2], [3]].flat() // [1, 2, 3]
    */

@@ -1,0 +1,172 @@
+tz:url/draft
+  1:13 enum UrlKind = int
+  11:14 kNoPort: int
+  75:17 kindOfScheme: (string) => int
+  94:17 portOfKind: (int) => int
+tz:url/sets
+  1:13 enum UrlSet = int
+  14:14 kNoUnit: int
+  15:14 kPercentUnit: int
+  17:7 kUpperToLower: int
+  19:17 unitAt: (string, int) => int
+  27:17 isDigitUnit: (int) => boolean
+  31:17 isLetterUnit: (int) => boolean
+  37:17 isUpperUnit: (int) => boolean
+  41:17 hexOfUnit: (int) => int
+  54:10 setsOfUnit: (int) => int
+  101:17 isEscaped: (int, int) => boolean
+tz:url/addresses
+  3:7 kColonUnit: int
+  4:7 kDotUnit: int
+  5:7 kPieces: int
+  6:7 kNoPiece: int
+  7:7 kNoNumber: int
+  8:7 kTooBig: int
+  9:7 kWholeAddress: int
+  10:7 kLowerHex: string
+  168:10 hexText: (int) => string
+  186:10 zerosFrom: (Read<int[]>, int) => int
+  196:10 longestZeros: (Read<int[]>) => int
+  211:10 longAddressText: (Read<int[]>) => string
+  233:17 longAddress: (string) => string | undefined
+  243:10 digitsRead: (string, int, int) => int
+  258:10 shortNumber: (string) => int
+  272:10 dotParts: (string) => string[]
+  281:17 isNumberDomain: (string) => boolean
+  301:17 shortAddress: (string) => string | undefined
+tz:url/escapes
+  11:14 kSpaceUnit: int
+  13:7 kPlusUnit: int
+  14:7 kBadPoint: int
+  15:7 kEscapes: string
+  27:7 kFirstLead: int
+  28:7 kFirstTrail: int
+  29:7 kLastTrail: int
+  30:14 kPairBase: int
+  31:7 kLastPoint: int
+  33:17 pointAt: (string, int) => int
+  49:17 isPairAt: (string, int) => boolean
+  53:10 byteEscaped: (int) => string
+  59:17 bytesOfPoint: (int) => int
+  80:10 escapedFrom: (string, int, int, int) => int
+  95:17 escapedPart: (string, int, int, int) => string
+  138:17 escapedText: (string, int) => string
+  142:17 escapedByteAt: (string, int, int) => int
+  268:10 decodedFrom: (string, int, int, boolean) => int
+  292:17 decodedPart: (string, int, int, boolean) => string
+tz:url/hosts
+  10:7 kPunyMark: string
+  11:7 kLocalHost: string
+  12:7 kDashUnit: int
+  14:10 isForbidden: (int) => boolean
+  39:10 isForbiddenInDomain: (int) => boolean
+  43:10 isPlainDomain: (string) => boolean
+  59:10 isAsciiDomain: (string) => boolean
+  69:10 hasForbidden: (string) => boolean
+  79:10 hasForbiddenInDomain: (string) => boolean
+  89:10 hostOfDomain: (string) => string | undefined
+  100:10 hostKept: (UrlDraft, string | undefined) => boolean
+  118:17 hostPlaced: (UrlDraft, string) => boolean
+  149:17 domainPlaced: (UrlDraft, string | undefined) => boolean
+  162:17 isDomainPossible: (string) => boolean
+tz:url/paths
+  5:7 kSlashUnit: int
+  6:7 kColonUnit: int
+  7:7 kBarUnit: int
+  8:7 kDotUnit: int
+  9:7 kPercentUnit: int
+  10:7 kLongestDots: int
+  12:6 enum Dots = int
+  18:17 isDriveAt: (string, int) => boolean
+  25:17 startsWithDrive: (string, int) => boolean
+  36:17 isDrivePath: (string) => boolean
+  41:17 pathShorten: (UrlDraft) => void
+  51:10 dotsIn: (string, int, int) => int
+  84:10 partAdded: (UrlDraft, string, int, int) => void
+  106:17 pathAdded: (UrlDraft, string, int, int) => void
+  135:17 pathStarted: (UrlDraft, string, int, int) => void
+tz:url/reader
+  17:14 kMostPort: int
+  19:7 kSlashUnit: int
+  20:7 kHashUnit: int
+  21:7 kQueryUnit: int
+  22:7 kColonUnit: int
+  24:17 portRead: (string, int, int) => int
+  42:17 urlCleaned: (string) => string
+  64:17 urlJoined: (string) => string
+  68:17 schemeEnd: (string) => int
+  90:17 hostEndIn: (string, int, int) => int
+  426:17 queryEscaped: (Read<UrlDraft>, string, int, int) => string
+tz:url/changes
+  17:17 hasServer: (Read<UrlDraft>) => boolean
+  23:17 schemeChanged: (UrlDraft, string) => boolean
+  49:10 portChangedFrom: (UrlDraft, string, int) => boolean
+  71:17 portChanged: (UrlDraft, string) => boolean
+  84:17 hostChanged: (UrlDraft, string, boolean) => boolean
+  134:17 pathChanged: (UrlDraft, string) => void
+tz:url/domains
+  10:7 kDomainRules: int
+  11:7 kSkippedErrors: int
+  12:7 kInfoSize: int
+  13:7 kMostUnits: int
+  19:17 domainAscii: (string) => string | undefined
+tz:url/fast
+  12:7 kPlusUnit: int
+  13:7 kBadPoint: int
+  14:7 kFirstLead: int
+  15:7 kFirstTrail: int
+  16:7 kLastTrail: int
+  18:10 hexUnit: (int) => int
+  30:10 pointIn: (Raw<C>, int, int) => int
+  47:10 widthOf: (int, int) => int
+  66:10 escapedSize: (Raw<C>, int, int) => int
+  85:10 bytesPut: (Raw<uint8>, int, int) => int
+  108:10 cellsEscaped: (Raw<C>, int, int) => string
+  137:10 hasEscaped: (Raw<uint8>, int, int) => boolean
+  151:17 quickEscaped: (string, int) => string
+tz:url/head
+  4:7 kSlashUnit: int
+  92:17 headMade: (Read<UrlDraft>) => UrlHead
+tz:url/queries
+  5:7 kAndUnit: int
+  6:7 kEqualUnit: int
+  7:7 kPlusUnit: int
+  102:17 pairWritten: (string, string) => string
+  112:17 queryJoined: (string, string) => string
+  123:17 queryWritten: (string) => string
+tz:url/quick
+  13:7 kSlashUnit: int
+  14:7 kDotUnit: int
+  15:7 kDashUnit: int
+  16:7 kColonUnit: int
+  17:7 kAtUnit: int
+  18:7 kQueryUnit: int
+  19:7 kHashUnit: int
+  20:7 kPercentUnit: int
+  21:7 kMostPort: int
+tz:url
+  25:7 kNoOrigin: string
+  26:7 kInvalidText: string
+  27:7 kProtocolText: string
+  28:7 kHostText: string
+  29:7 kNoHostText: string
+  30:7 kPortText: string
+  31:7 kNoPortText: string
+  33:13 type URLSearchParamsInit = string | [string, string][] | Record<string, string> | URLSearchParams
+  276:10 nameCompared: (string, string) => int
+  287:10 withoutMark: (string, string) => string
+  311:10 isSettled: (UrlDraft) => boolean
+  322:10 readerMade: (string, Read<UrlDraft | undefined>) => UrlReader | undefined
+  334:10 hasWideUnit: (string) => boolean
+  344:10 partsRead: (string, Read<UrlDraft | undefined>) => UrlParts | undefined
+  370:10 inputText: (Read<string | URL>) => string
+  378:17 addressText: (Read<URL>) => string
+  382:17 paramsText: (Read<URLSearchParams>) => string
+  386:10 refused: (string, string) => Result<void, UrlError>
+  711:17 percentDecode: (string) => Uint8Array
+  730:10 decodedByteAt: (Read<Uint8Array>, int) => int
+main.tz
+  3:10 saved: (string) => void
+  10:10 chained: (string) => void
+  14:10 kept: (string) => void
+  15:9 made: Result<string | undefined, MakeDirectoryError>

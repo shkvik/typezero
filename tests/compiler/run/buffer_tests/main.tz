@@ -1,0 +1,67 @@
+function show(data: string | Buffer): void {
+  if (data instanceof Buffer) {
+    console.log("buffer", data.length);
+  } else {
+    console.log(data.toUpperCase());
+  }
+}
+
+function plain(data: unknown): void {
+  console.log(data instanceof Buffer);
+}
+
+function bytes(data: Uint8Array): void {
+  console.log(data instanceof Buffer);
+}
+
+show("a");
+show(Buffer.from("abc"));
+plain(Buffer.from("a"));
+plain(1);
+bytes(Buffer.from("a"));
+console.log(Buffer.isBuffer("a"), Buffer.isBuffer(Buffer.from("a")));
+
+class Room {
+  public name: string = "r";
+}
+
+function kinds(data: string | Buffer | int[] | undefined): string {
+  if (Buffer.isBuffer(data)) {
+    return `buffer ${data.length}`;
+  }
+  if (data == undefined) {
+    return "none";
+  }
+  if (Array.isArray(data)) {
+    return `list ${data.length}`;
+  }
+
+  return data.toUpperCase();
+}
+
+function objects(data: Room | Buffer): string {
+  if (Buffer.isBuffer(data)) {
+    return `buffer ${data.length}`;
+  }
+
+  return data.name;
+}
+
+function any(data: unknown): string {
+  return Buffer.isBuffer(data) ? `buffer ${data.length}` : "other";
+}
+
+console.log(
+  kinds("a"),
+  kinds(Buffer.from("abcd")),
+  kinds([1]),
+  kinds(undefined),
+);
+console.log(objects(new Room()), objects(Buffer.from("xy")));
+console.log(
+  any(1),
+  any("a"),
+  any(Buffer.from("abc")),
+  any(new Room()),
+  any(undefined),
+);

@@ -74,7 +74,11 @@ export class ForeignSeats {
   }
 
   public readonly seatHere(where: Where): PartSeat | undefined {
-    if (where.isConstructor || where.method == "") {
+    const isFree =
+      where.isConstructor ||
+      where.method == "" ||
+      this.foreignFields.foreignFaces.isFree(where.classId, where.method);
+    if (isFree) {
       return undefined;
     }
 
@@ -176,6 +180,11 @@ export class ForeignSeats {
     const id = this.foreignFields.foreignSlots.classOf(object);
     const seat = this.seatOf(id);
     if (seat == undefined) {
+      return false;
+    }
+
+    const family = this.foreignFields.foreignCalls.familyOf(id, callee.name);
+    if (this.foreignFields.foreignFaces.isFree(id, family)) {
       return false;
     }
 

@@ -168,10 +168,7 @@ export class ClassStaticLowering {
     const tree = this.lowering.values.types.program.tree;
 
     const object = tree.exprOf(callee.objectId);
-    const owner = this.lowering.values.classTypes.classOfName(
-      object,
-      frame.module,
-    );
+    const owner = this.methodOwnerOf(frame, object, callee.name);
     if (owner == undefined) {
       return undefined;
     }
@@ -185,6 +182,22 @@ export class ClassStaticLowering {
     return methods.find((one) =>
       this.lowering.values.types.classRules.isStaticMethod(one),
     );
+  }
+
+  private methodOwnerOf(
+    frame: Read<Frame>,
+    object: Expr,
+    name: string,
+  ): StaticOwner | undefined {
+    const owner = this.lowering.values.classTypes.classOfName(
+      object,
+      frame.module,
+    );
+    if (owner == undefined) {
+      return undefined;
+    }
+
+    return this.lowering.values.staticOwnerTypes.methodOwner(owner, name);
   }
 
   public isStaticFunction(frame: Read<Frame>, callee: MemberExpr): boolean {
@@ -236,12 +249,8 @@ export class ClassStaticLowering {
     const tree = this.lowering.values.types.program.tree;
 
     const object = tree.exprOf(callee.objectId);
-    const owner = this.lowering.values.classTypes.classOfName(
-      object,
-      frame.module,
-    );
-    const isGeneric = tree.typeParamsOf(fn.typeParamsList).length > 0;
-    if (owner == undefined || isGeneric) {
+    const owner = this.methodOwnerOf(frame, object, callee.name);
+    if (owner == undefined) {
       this.lowering.unloweredNotes.notLowered(
         frame.module,
         call.loc,
@@ -267,8 +276,21 @@ export class ClassStaticLowering {
   ): IrValue | undefined {
     const tree = this.lowering.values.types.program.tree;
 
-    const shape = this.lowering.classLowering.methodShape(owner.module, fn);
-    if (shape == undefined) {
+    const self = this.lowering.values.instanceTypes.declaredClassType(
+      owner.module,
+      owner.decl,
+    );
+    const target = this.lowering.classLowering.methodTarget(
+      self,
+      owner.decl,
+      fn,
+      {
+        module: frame.module,
+        loc: tree.exprOf(call.calleeId).loc,
+        argsList: call.argsList,
+      },
+    );
+    if (target == undefined) {
       this.lowering.unloweredNotes.notLowered(
         frame.module,
         call.loc,
@@ -278,6 +300,7 @@ export class ClassStaticLowering {
       return undefined;
     }
 
+    const shape = target.shape;
     const kept: IrValue[] = [];
     const args = this.lowering.callLowering.callArguments(
       frame,
@@ -293,20 +316,9 @@ export class ClassStaticLowering {
       return undefined;
     }
 
-    const name = this.lowering.classLowering.methodName(
-      owner.module,
-      owner.decl,
-      fn,
-    );
     const all = [kPointerType].concat(params);
-    const declared = this.lowering.ir.declare(name, result, all);
+    const declared = this.lowering.ir.declare(target.name, result, all);
     const none = this.lowering.ir.zero(kPointerType);
-    const self = this.lowering.values.instanceTypes.declaredClassType(
-      owner.module,
-      owner.decl,
-    );
-
-    this.lowering.classLowering.runtimeMethodWanted(self, owner.decl, fn, name);
 
     const value = frame.made.call(declared, [none].concat(args));
     const answer: IrValue = { type: result, value, tz: shape.result };

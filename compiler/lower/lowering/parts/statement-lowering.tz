@@ -161,6 +161,10 @@ export class StatementLowering {
     decl: VarDeclarator,
     isConst: boolean,
   ): void {
+    if (this.lowering.values.nameTypes.aliasOf(module, decl.loc) != undefined) {
+      return;
+    }
+
     const tz = this.lowering.values.variableTypes.variableOf(module, decl.loc);
     const type = this.typeOfVariable(module, decl, tz);
     if (tz == undefined || type == undefined) {

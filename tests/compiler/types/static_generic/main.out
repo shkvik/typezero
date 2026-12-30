@@ -1,0 +1,6 @@
+main.tz
+  15:10 listed: (Read<Iterable<T>>) => T | undefined
+  16:14 item: T
+  23:7 text: string
+  25:7 word: string | undefined
+  28:7 wrong: string | undefined

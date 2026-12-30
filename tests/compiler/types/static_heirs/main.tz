@@ -1,0 +1,31 @@
+class Base {
+  public static limit: int = 4;
+
+  private static hidden(): int {
+    return 1;
+  }
+
+  protected static inner(): int {
+    return 1;
+  }
+
+  public static of(value: int): int {
+    return value;
+  }
+
+  public static listed<T>(value: Own<T>): T[] {
+    return [value];
+  }
+
+  public go(): int {
+    return 1;
+  }
+}
+
+class Heir extends Base {}
+
+console.log(Heir.hidden(), Heir.inner(), Heir.go(), Heir.nothing());
+const text: string = Heir.of(1);
+const list: string[] = Heir.listed(1);
+Heir.of("a");
+Heir.of();

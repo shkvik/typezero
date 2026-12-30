@@ -84,10 +84,27 @@ export class ChoiceOwnership {
 
     const type = this.ownershipCheck.wideningOwnership.literalType(expr);
 
+    if (this.ownershipCheck.lookArrayOwnership.holdsLooks(type)) {
+      return false;
+    }
+
     return (
-      !this.ownershipCheck.lookArrayOwnership.holdsLooks(type) &&
-      this.isOwnChoice(first) &&
-      this.isOwnChoice(second)
+      (this.isOwnChoice(first) && this.isOwnChoice(second)) ||
+      (this.isOwnPart(first) && this.isMade(second)) ||
+      (this.isMade(first) && this.isOwnPart(second))
+    );
+  }
+
+  private isOwnPart(operand: Read<Operand>): boolean {
+    const place = this.ownershipCheck.flowOwnership.placeIn(operand);
+
+    return place != undefined && place.depth > 0 && this.isOwnChoice(operand);
+  }
+
+  private readonly isMade(operand: Read<Operand>): boolean {
+    return (
+      operand.kind == OperandKind.Copy ||
+      (operand.kind == OperandKind.Fresh && operand.loans.length == 0)
     );
   }
 

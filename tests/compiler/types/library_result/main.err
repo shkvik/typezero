@@ -1,0 +1,15 @@
+main.tz:4:3: error TZ2685: the Result is not used, so an error in it would go unchecked; handle it, e.g. with '.match(...)', or keep it in a variable and check it
+  writeFileSync(path, "a");
+  ^
+main.tz:5:3: error TZ2685: the Result is not used, so an error in it would go unchecked; handle it, e.g. with '.match(...)', or keep it in a variable and check it
+  rmSync(path);
+  ^
+main.tz:6:3: error TZ2685: the Result is not used, so an error in it would go unchecked; handle it, e.g. with '.match(...)', or keep it in a variable and check it
+  readFileSync(path, "utf8");
+  ^
+main.tz:7:7: error TZ2685: the Result is not used, so an error in it would go unchecked; handle it, e.g. with '.match(...)', or keep it in a variable and check it
+  URL.parse(path);
+      ^
+main.tz:11:30: error TZ2685: the Result is not used, so an error in it would go unchecked; handle it, e.g. with '.match(...)', or keep it in a variable and check it
+  readFileSync(path, "utf8").map((text) => text.length);
+                             ^

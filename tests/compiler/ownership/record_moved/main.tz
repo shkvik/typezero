@@ -1,0 +1,12 @@
+function lent(a: Read<Record<string, int[]>>): Record<string, int[]> {
+  return { ...a };
+}
+
+function twice(): void {
+  const a: Record<string, int[]> = { a: [1] };
+  const b = { ...a };
+  console.log(b, a);
+}
+
+lent({ a: [1] });
+twice();

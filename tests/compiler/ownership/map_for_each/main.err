@@ -1,0 +1,15 @@
+main.tz:2:3: error TZ4021: 'map[...]' is only lent for reading here, so it cannot be changed
+  map.forEach((list) => {
+  ^
+main.tz:9:5: error TZ4011: 'map' is passed to be changed and, in the same call, once more
+    map.delete(key);
+    ^
+main.tz:15:27: error TZ4011: 'all' is passed to be changed and, in the same call, once more
+  map.forEach((list, key, all) => {
+                          ^
+main.tz:24:16: error TZ4010: parameter 'list' is only lent to the function; to keep it, write 'Own<T>' as its type
+    lists.push(list);
+               ^
+main.tz:38:5: error TZ4011: 'set' is passed to be changed and, in the same call, once more
+    set.delete(value);
+    ^

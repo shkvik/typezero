@@ -1,3 +1,4 @@
 main.tz
   10:10 total: (Iterable<int>) => int
   11:7 sum: int
+  13:14 x: int

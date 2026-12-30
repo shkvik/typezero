@@ -19,12 +19,14 @@ import {
 
 export class ProgramWalk {
   readonly exprs: int[];
+  readonly loops: int[];
   readonly classes: int[];
   readonly functions: int[];
   private readonly partIds: Set<int>;
 
   constructor() {
     this.exprs = [];
+    this.loops = [];
     this.classes = [];
     this.functions = [];
     this.partIds = new Set<int>();
@@ -42,6 +44,7 @@ export class ProgramWalk {
 
   public module(tree: Read<AstTree>, module: Read<Module>): void {
     this.exprs.length = 0;
+    this.loops.length = 0;
     this.classes.length = 0;
     this.functions.length = 0;
     this.statements(tree, module.file.itemsList);
@@ -157,6 +160,7 @@ export class ProgramWalk {
 
         return this.statement(tree, tree.stmtAt(stmt.bodyId));
       case StmtKind.ForOf:
+        this.loops.push(stmt.id);
         this.expr(tree, tree.exprOf(stmt.iterableId));
 
         return this.statement(tree, tree.stmtOf(stmt.bodyId));

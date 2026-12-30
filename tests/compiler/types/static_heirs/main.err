@@ -1,0 +1,24 @@
+main.tz:27:18: error TZ2652: 'hidden' is private in class 'Base'
+console.log(Heir.hidden(), Heir.inner(), Heir.go(), Heir.nothing());
+                 ^
+main.tz:27:33: error TZ2653: 'inner' is protected in class 'Base'; only 'Base' and the classes that extend it can use it
+console.log(Heir.hidden(), Heir.inner(), Heir.go(), Heir.nothing());
+                                ^
+main.tz:27:47: error TZ2693: class 'Heir' has no static member 'go'
+console.log(Heir.hidden(), Heir.inner(), Heir.go(), Heir.nothing());
+                                              ^
+main.tz:27:58: error TZ2693: class 'Heir' has no static member 'nothing'
+console.log(Heir.hidden(), Heir.inner(), Heir.go(), Heir.nothing());
+                                                         ^
+main.tz:28:27: error TZ2501: type 'int' is not assignable to type 'string'
+const text: string = Heir.of(1);
+                          ^
+main.tz:29:36: error TZ2501: type 'int' is not assignable to type 'string'
+const list: string[] = Heir.listed(1);
+                                   ^
+main.tz:30:9: error TZ2501: type 'string' is not assignable to type 'int'
+Heir.of("a");
+        ^
+main.tz:31:6: error TZ2655: expected 1 argument, but got 0
+Heir.of();
+     ^

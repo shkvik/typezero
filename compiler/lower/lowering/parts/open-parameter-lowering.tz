@@ -1,0 +1,133 @@
+import {
+  CallArgument,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  FunctionShape,
+  Type,
+  TypeKind,
+} from "../../../program/type/types/type.types.tz";
+import { kNoTypeId } from "../const/lowering.const.tz";
+import { OpenArguments } from "../types/lowering.types.tz";
+import { Lowering } from "../lowering.tz";
+
+export class OpenParameterLowering {
+  constructor(private readonly lowering: Lowering) {}
+
+  public hasOpen(shape: Read<FunctionShape>): boolean {
+    return shape.params.some((param) => this.itemOf(param.type) != undefined);
+  }
+
+  public isOpenFunction(module: int, loc: int): boolean {
+    const shape = this.writtenShape(module, loc);
+
+    return shape != undefined && this.hasOpen(shape);
+  }
+
+  public writtenShape(module: int, loc: int): FunctionShape | undefined {
+    const type = this.lowering.values.functionTypes.functionOf(module, loc);
+    if (type.kind != TypeKind.Function) {
+      return undefined;
+    }
+
+    return this.lowering.values.types.store.functionShapeOf(type);
+  }
+
+  private itemOf(type: Type): Type | undefined {
+    const defined = this.lowering.values.types.typeQuestions.definedType(type);
+
+    return this.lowering.values.types.indexRules.iterableItem(defined);
+  }
+
+  public openId(type: Type): int {
+    switch (type.kind) {
+      case TypeKind.Object:
+        return type.id;
+      case TypeKind.Union: {
+        const defined =
+          this.lowering.values.types.typeQuestions.definedType(type);
+        if (defined.kind != TypeKind.Object) {
+          return kNoTypeId;
+        }
+
+        return defined.id;
+      }
+      default:
+        return kNoTypeId;
+    }
+  }
+
+  public openedWith(type: Type, actual: Type): Type {
+    if (type.kind != TypeKind.Union) {
+      return actual;
+    }
+
+    return this.lowering.values.types.typeQuestions.optional(actual);
+  }
+
+  public argumentsOf(
+    shape: Read<FunctionShape>,
+    args: Read<CallArgument[]>,
+  ): OpenArguments | undefined {
+    const params: Type[] = [];
+    const given: Type[] = [];
+
+    for (let index = 0; index < shape.params.length; index++) {
+      const type = shape.params[index]?.type;
+      const item = type == undefined ? undefined : this.itemOf(type);
+      if (type == undefined || item == undefined) {
+        continue;
+      }
+
+      const open = this.lowering.values.types.typeQuestions.definedType(type);
+      const actual = this.actualType(args[index], item);
+      const before = given[params.findIndex((one) => one.id == open.id)];
+      if (actual == undefined) {
+        return undefined;
+      }
+      if (before != undefined && before.id != actual.id) {
+        return undefined;
+      }
+      if (before == undefined) {
+        params.push(open);
+        given.push(actual);
+      }
+    }
+
+    return { params, args: given };
+  }
+
+  private actualType(
+    arg: CallArgument | undefined,
+    item: Type,
+  ): Type | undefined {
+    if (arg == undefined) {
+      return this.lowering.values.types.store.arrayOf(item);
+    }
+    if (arg.spread) {
+      return undefined;
+    }
+
+    const expr = this.lowering.values.types.program.tree.exprOf(arg.exprId);
+    if (expr.kind == ExprKind.ArrayLit || expr.kind == ExprKind.Undefined) {
+      return this.lowering.values.types.store.arrayOf(item);
+    }
+
+    const type = this.lowering.chainLowering.typeOf(expr);
+    if (type == undefined) {
+      return undefined;
+    }
+
+    const defined = this.lowering.values.types.typeQuestions.definedType(type);
+    const actual = this.lowering.values.types.typeQuestions.apparent(defined);
+    switch (actual.kind) {
+      case TypeKind.Array:
+      case TypeKind.Dict:
+      case TypeKind.String:
+      case TypeKind.Instance:
+        return actual;
+      default:
+        return undefined;
+    }
+  }
+}

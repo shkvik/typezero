@@ -46,6 +46,18 @@ export class LspDocuments {
     document.entry = entry.slice();
     this.lspServerComposition.documents.set(uri, document);
     this.dirty.add(entry);
+    this.usersMarked(path);
+  }
+
+  private usersMarked(path: string): void {
+    const entries = Array.from(this.lspServerComposition.featuresOf.keys());
+
+    for (const entry of entries) {
+      const features = this.lspServerComposition.featuresOf.get(entry);
+      if (features != undefined && features.hasFile(path)) {
+        this.dirty.add(entry);
+      }
+    }
   }
 
   public changed(params: Read<JsonNode>): void {
@@ -68,7 +80,10 @@ export class LspDocuments {
       document.apply(this.lspServerComposition.json, change);
     }
 
+    const path = document.path.slice();
+
     this.dirty.add(document.entry.slice());
+    this.usersMarked(path);
   }
 
   public closed(params: Read<JsonNode>): void {
@@ -79,12 +94,14 @@ export class LspDocuments {
     }
 
     const entry = this.lspServerComposition.documents.get(uri)?.entry.slice();
-    if (entry == undefined) {
+    const path = this.lspServerComposition.documents.get(uri)?.path.slice();
+    if (entry == undefined || path == undefined) {
       return;
     }
 
     this.lspServerComposition.documents.delete(uri);
     this.dirty.add(entry);
+    this.usersMarked(path);
   }
 
   public watched(): void {
@@ -129,7 +146,10 @@ export class LspDocuments {
 
   public cleaned(): void {
     if (this.folder != "") {
-      rmSync(this.folder, { recursive: true, force: true });
+      const removed = rmSync(this.folder, { recursive: true, force: true });
+      if (removed.isErr()) {
+        console.error(removed.error.message);
+      }
     }
   }
 

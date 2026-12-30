@@ -18,6 +18,13 @@ export class VariableLowering {
     const tree = this.lowering.values.types.program.tree;
 
     for (const decl of tree.declaratorsOf(statement.declsList)) {
+      const alias = this.lowering.values.nameTypes.aliasOf(
+        frame.module,
+        decl.loc,
+      );
+      if (alias != undefined) {
+        continue;
+      }
       if (!statement.isConst) {
         this.lowering.loweringContext.letKeys.add(
           this.lowering.framePlaces.placeKey(frame.module, decl.loc),

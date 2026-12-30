@@ -25,6 +25,7 @@ export const kValuesName = "values";
 export const kEntriesName = "entries";
 export const kFromEntriesName = "fromEntries";
 export const kIsArrayName = "isArray";
+export const kIsBufferName = "isBuffer";
 export const kStringShape = "string";
 export const kDoubleShape = "double";
 export const kBooleanShape = "boolean";
@@ -421,7 +422,11 @@ export const kLentArrayMethods = [
   "toSorted",
   "toReversed",
   "flat",
+  "with",
+  "toSpliced",
 ];
+export const kWithName = "with";
+export const kEditedCopies = ["with", "toSpliced"];
 export const kLookListMethods = [
   "splice",
   "drain",
@@ -430,3 +435,5 @@ export const kLookListMethods = [
   "reverse",
   "concat",
 ];
+
+export const kMaxParents = 20;

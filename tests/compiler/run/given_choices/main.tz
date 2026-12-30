@@ -1,0 +1,58 @@
+type Doc = { title: string; tags: string[] };
+type Page = { inner?: Doc };
+
+function tagsOf(doc: Own<Doc>, at: int): string[] {
+  return at == 1 ? ["none"] : doc.tags;
+}
+
+function named(doc: Own<Doc>, at: int): string[] {
+  const tags = at == 1 ? doc.tags : ["other"];
+
+  return tags;
+}
+
+function innerOf(page: Own<Page>): Doc {
+  return page.inner ?? { title: "none", tags: [] };
+}
+
+function keep(all: Mut<string[][]>, tags: Own<string[]>): void {
+  all.push(tags);
+}
+
+function kept(count: int): string[][] {
+  const all: string[][] = [];
+  for (let at = 0; at < count; at++) {
+    const doc: Doc = { title: "a", tags: ["b".repeat(at)] };
+    keep(all, at == 1 ? ["none"] : doc.tags);
+  }
+
+  return all;
+}
+
+const words = ["a", "b".repeat(2), "c"];
+const isLong = words.length > 1;
+const doc = (): Doc => ({ title: "t", tags: ["x".repeat(2)] });
+
+console.log(
+  tagsOf(doc(), 1),
+  tagsOf(doc(), 2),
+  named(doc(), 1),
+  named(doc(), 2),
+);
+console.log(innerOf({ inner: doc() }), innerOf({}), kept(3));
+console.log(isLong ? words.slice(1) : ["n"], isLong ? [] : [1]);
+console.log(!isLong ? words.concat(["z"]) : ["n"], isLong ? [1, 2] : undefined);
+console.log(
+  isLong ? { a: 1 } : { b: [2] },
+  isLong ? words.toSpliced(0, 1) : [],
+);
+
+function size(list: Read<string[]>): int {
+  return list.length;
+}
+
+console.log(size(isLong ? words : ["n"]), size(!isLong ? words : ["n"]));
+console.log(isLong ? words : ["n"], isLong ? words : undefined);
+console.log(!isLong ? words : undefined, isLong ? words : words.slice(1));
+const box: unknown = isLong ? words.slice() : ["n"];
+console.log(box);

@@ -50,6 +50,31 @@ export class StaticCallOwnership {
     );
   }
 
+  public genericStatics(
+    object: Expr,
+    kind: SymbolKind,
+    name: string,
+  ): Signature[] {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const owner = this.ownershipCheck.values.classTypes.staticOwner(
+      object,
+      this.ownershipCheck.ownershipCheckContext.module,
+    );
+    const isGeneric =
+      owner != undefined && tree.countOf(owner.decl.typeParamsList) > 0;
+    if (kind != SymbolKind.Class || owner == undefined || !isGeneric) {
+      return [];
+    }
+
+    const instance = this.ownershipCheck.values.instanceTypes.declaredClassType(
+      owner.module,
+      owner.decl,
+    );
+
+    return this.staticSignatures(instance, name);
+  }
+
   private staticSignatures(type: Type, name: string): Signature[] {
     let current: Type | undefined = type;
 

@@ -114,7 +114,7 @@ export class MemberTypes {
     if (owner != undefined) {
       return this.expressionTypes.classTypes.staticMemberTyped(
         expr,
-        owner,
+        this.expressionTypes.staticOwnerTypes.methodOwner(owner, expr.name),
         module,
       );
     }

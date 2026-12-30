@@ -1,0 +1,23 @@
+type Doc = { title: string };
+const list = [1, 2, 3];
+console.log(list.with(0, 9), list.with(-1, 7), list);
+console.log(
+  list.toSpliced(0, 1),
+  list.toSpliced(1),
+  list.toSpliced(1, 0, 8, 9),
+  list.toSpliced(-1, 1, 5),
+);
+const words = ["a".repeat(2), "b".repeat(2)];
+console.log(
+  words.with(1, "z".repeat(3)),
+  words.toSpliced(0, 1, "q".repeat(2)),
+  words,
+);
+for (let at = 0; at < words.length; at++) {
+  console.log(words.with(at, `${at}`).join("-"));
+}
+const docs: Doc[] = [{ title: "x" }, { title: "y" }];
+const less = docs.toSpliced(0, 1);
+console.log(less.length, less[0]?.title, docs.length);
+const doubles: double[] = [1.5];
+console.log(doubles.with(0, 2), doubles.toSpliced(0, 0, 3));

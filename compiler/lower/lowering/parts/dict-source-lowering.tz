@@ -21,6 +21,7 @@ import {
   kMapAddText,
   kMapCopy,
   kMapCopyName,
+  kEntriesLoop,
   kMapPairsName,
   kMapDelete,
   kMapDeleteText,
@@ -195,12 +196,10 @@ export class DictSourceLowering {
       return this.lowering.dictionaryLowering.newDict(frame, type, expr.loc);
     }
 
-    const exprExpr = tree.exprOf(source.exprId);
+    const exprExpr = this.pairsOwner(tree.exprOf(source.exprId));
     const from = this.lowering.chainLowering.typeOf(exprExpr);
     if (from != undefined && from.kind == TypeKind.Dict) {
-      const sourceExpr = tree.exprOf(source.exprId);
-
-      return this.dictCopy(frame, sourceExpr, type);
+      return this.dictCopy(frame, exprExpr, type);
     }
 
     const items = this.dictSource(frame, exprExpr, from);
@@ -266,9 +265,10 @@ export class DictSourceLowering {
 
   public spreadItems(
     frame: Frame,
-    expr: Expr,
+    given: Expr,
     object: Type,
   ): IrValue | undefined {
+    const expr = this.pairsOwner(given);
     const generated = this.lowering.generatorLowering.generatorListed(
       frame,
       expr,
@@ -281,22 +281,22 @@ export class DictSourceLowering {
     const source = this.lowering.chainLowering.typeIn(frame, expr);
     const isListed = this.listedDict(expr) != undefined;
     if (!isListed && source?.kind == TypeKind.Array) {
-      const given = this.lowering.arrayLiteralLowering.wantedValue(
+      const list = this.lowering.arrayLiteralLowering.wantedValue(
         frame,
         expr,
         object,
       );
       const part = this.lowering.functionLowering.convertedOrNone(
         frame,
-        given,
+        list,
         object,
         expr.loc,
       );
-      if (part == undefined || given == undefined) {
+      if (part == undefined || list == undefined) {
         return part;
       }
 
-      return this.lowering.arraySliceLowering.partKept(part, given);
+      return this.lowering.arraySliceLowering.partKept(part, list);
     }
 
     if (source != undefined && this.lowering.typeLowering.isString(source)) {
@@ -363,6 +363,34 @@ export class DictSourceLowering {
       this.lowering.mapLowering.isTzMap(type) &&
       this.lowering.mapLowering.isCopyEntries(type)
     );
+  }
+
+  public pairsOwner(expr: Expr): Expr {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (
+      expr.kind != ExprKind.Call ||
+      tree.argumentsOf(expr.argsList).length != 0
+    ) {
+      return expr;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member || callee.name != kEntriesLoop) {
+      return expr;
+    }
+
+    const owner = tree.exprOf(callee.objectId);
+    const type = this.lowering.chainLowering.typeOf(owner);
+    const isMap =
+      type != undefined &&
+      type.kind == TypeKind.Dict &&
+      type.dict == DictKind.Map;
+    if (!isMap) {
+      return expr;
+    }
+
+    return owner;
   }
 
   public listedDict(expr: Expr): MemberExpr | undefined {

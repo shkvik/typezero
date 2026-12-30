@@ -3,6 +3,7 @@ import { kNoDetails } from "../../../../diagnostic/const/message.const.tz";
 import {
   CallArgument,
   Expr,
+  ExprKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
 import {
   FunctionParameter,
@@ -301,9 +302,26 @@ export class GenericTypes {
       return this.expressionTypes.expressionTyping.typed(expr, hint, module);
     }
 
+    const isIterable =
+      expr.kind != ExprKind.ArrayLit &&
+      this.expressionTypes.iterableTypes.iterableArgumentCheck(
+        expr,
+        this.expressionTypes.types.typeQuestions.definedType(hint),
+        draft.target.loc,
+        draft.target.name,
+        module,
+      );
+    if (isIterable) {
+      return this.expressionTypes.expressionTyping.typed(
+        expr,
+        undefined,
+        module,
+      );
+    }
+
     return this.expressionTypes.expressionTyping.checked(
       expr,
-      hint,
+      this.expressionTypes.iterableTypes.listWanted(hint) ?? hint,
       module,
       kNoPlace,
     );
@@ -361,6 +379,17 @@ export class GenericTypes {
         module,
         kNoPlace,
       );
+    }
+
+    const isIterable = this.expressionTypes.iterableTypes.iterableArgumentCheck(
+      expr,
+      pair.wanted,
+      draft.target.loc,
+      draft.target.name,
+      module,
+    );
+    if (isIterable) {
+      return;
     }
 
     this.expressionTypes.expressionTyping.coerce(

@@ -40,6 +40,14 @@ export class FunctionLowering {
       return;
     }
 
+    const isOpen = this.lowering.openParameterLowering.isOpenFunction(
+      frame.module,
+      fn.loc,
+    );
+    if (isOpen) {
+      return;
+    }
+
     const name = this.functionName(frame.module, fn.loc);
 
     this.functionLowered(frame.module, fn, name);

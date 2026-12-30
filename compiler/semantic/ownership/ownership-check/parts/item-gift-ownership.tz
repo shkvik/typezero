@@ -1,0 +1,177 @@
+import { Code } from "../../../../diagnostic/code.tz";
+import {
+  CallExpr,
+  Expr,
+  ExprKind,
+  MemberExpr,
+} from "../../../../program/ast/types/ast.types.expressions.tz";
+import { FunctionDecl } from "../../../../program/ast/types/ast.types.functions.tz";
+import {
+  Stmt,
+  StmtKind,
+} from "../../../../program/ast/types/ast.types.statements.tz";
+import {
+  FunctionParameter,
+  PassKind,
+  TypeKind,
+} from "../../../../program/type/types/type.types.tz";
+import {
+  CallbackMode,
+  FunctionFrame,
+  Operand,
+  OperandKind,
+  ParamMode,
+} from "../types/ownership-check.types.tz";
+import { kGivingMethods, kWholeCount } from "../const/ownership-check.const.tz";
+import { OwnershipCheck } from "../ownership-check.tz";
+
+export class ItemGiftOwnership {
+  constructor(private readonly ownershipCheck: OwnershipCheck) {}
+
+  public noteGift(
+    receiver: Read<Operand>,
+    call: CallExpr,
+    callee: MemberExpr,
+  ): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const action = tree.exprAt(tree.argumentsOf(call.argsList)[0]?.exprId);
+    const isFresh =
+      receiver.kind == OperandKind.Fresh && receiver.loans.length == 0;
+    if (
+      !isFresh ||
+      !kGivingMethods.includes(callee.name) ||
+      action == undefined ||
+      !this.isOwnList(callee)
+    ) {
+      return;
+    }
+    if (action.kind != ExprKind.Function) {
+      if (this.isTakingValue(action)) {
+        this.ownershipCheck.ownershipCheckContext.notes.taken.add(call.id);
+      }
+
+      return;
+    }
+
+    const fn = tree.functionOf(action.fnId);
+    if (this.isTaking(fn)) {
+      this.ownershipCheck.ownershipCheckContext.takingCode.add(fn.id);
+      this.ownershipCheck.ownershipCheckContext.notes.taken.add(call.id);
+    }
+  }
+
+  private isOwnList(callee: MemberExpr): boolean {
+    const object = this.ownershipCheck.values.types.program.tree.exprOf(
+      callee.objectId,
+    );
+    const type = this.ownershipCheck.chainOwnership.receiverTypeOf(object);
+
+    return (
+      type != undefined &&
+      type.kind == TypeKind.Array &&
+      !this.ownershipCheck.lookArrayOwnership.holdsLooks(type) &&
+      !this.ownershipCheck.values.traitTypes.isCopy(
+        this.ownershipCheck.values.types.store.itemOf(type),
+      )
+    );
+  }
+
+  private noteNamed(frame: FunctionFrame, items: Read<Stmt[]>): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    for (const item of items.toReversed()) {
+      if (item.kind != StmtKind.VarDecl || !item.isConst) {
+        continue;
+      }
+
+      for (const declarator of tree.declaratorsOf(item.declsList)) {
+        const init = tree.exprAt(declarator.initId);
+        if (init != undefined && frame.given.has(declarator.loc)) {
+          this.ownershipCheck.givenPartOwnership.noteGiven(frame, init);
+        }
+      }
+    }
+  }
+
+  private isTakingValue(action: Expr): boolean {
+    const params = this.valueParams(action);
+
+    return params[0]?.pass == PassKind.Own && params.length < kWholeCount;
+  }
+
+  private readonly valueParams(action: Expr): readonly FunctionParameter[] {
+    const type = this.ownershipCheck.values.answers.typeOf(action);
+    if (type == undefined || type.kind != TypeKind.Function) {
+      return [];
+    }
+
+    return this.ownershipCheck.values.types.store.functionShapeOf(type).params;
+  }
+
+  public checkValue(object: Expr, call: CallExpr, first: int): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const action = tree.exprAt(tree.argumentsOf(call.argsList)[0]?.exprId);
+    const isTaken = this.ownershipCheck.ownershipCheckContext.notes.taken.has(
+      call.id,
+    );
+    if (action == undefined || action.kind == ExprKind.Function || isTaken) {
+      return;
+    }
+
+    const params = this.valueParams(action);
+
+    for (let index = first; index < params.length; index++) {
+      const param = params[index];
+      if (
+        param?.pass == PassKind.Own &&
+        !this.ownershipCheck.values.traitTypes.isCopy(param.type)
+      ) {
+        const list = this.ownershipCheck.placeOwnership.exprText(object);
+
+        this.ownershipCheck.errors.write(
+          this.ownershipCheck.ownershipCheckContext.home,
+          action.loc,
+          Code.OwnTakeElement,
+          { word: `${list}[...]` },
+        );
+      }
+    }
+  }
+
+  private isTaking(fn: FunctionDecl): boolean {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const params = tree.paramsOf(fn.paramsList);
+    const param = params[0];
+    const body = tree.blockAt(fn.bodyId);
+    if (param == undefined || body == undefined || fn.isAsync) {
+      return false;
+    }
+    if (params.length >= kWholeCount) {
+      return false;
+    }
+    if (
+      this.ownershipCheck.parameterOwnership.paramMode(param) == ParamMode.Own
+    ) {
+      return true;
+    }
+    if (tree.typeRefAt(param.typeId) != undefined) {
+      return false;
+    }
+
+    const frame = this.ownershipCheck.functionOwnership.frameOf(
+      fn,
+      undefined,
+      CallbackMode.During,
+    );
+
+    const items = tree.stmtsOf(body.bodyList);
+
+    this.ownershipCheck.useOwnership.collectUses(frame, items);
+    this.noteNamed(frame, items);
+
+    return frame.given.has(param.loc) || frame.givenRoots.has(param.loc);
+  }
+}

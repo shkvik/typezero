@@ -1,0 +1,24 @@
+main.tz:23:28: error TZ2501: type 'int' is not assignable to type 'string'
+const text: string = Maker.sized([1]);
+                           ^
+main.tz:24:20: error TZ2434: type 'boolean' does not satisfy the constraint 'string | int' of 'T' in 'first'
+const flag = Maker.first([true]);
+                   ^
+main.tz:25:47: error TZ2501: type 'int' is not assignable to type 'string'
+const word: string | undefined = Maker.first([1]);
+                                              ^
+main.tz:26:7: error TZ2695: 'sized' takes 1 type argument, but got 2
+Maker.sized<int, string>([1]);
+      ^
+main.tz:27:7: error TZ2652: 'hidden' is private in class 'Maker'
+Maker.hidden(1);
+      ^
+main.tz:28:43: error TZ2501: type 'int' is not assignable to type 'string'
+const wrong: string | undefined = listed([1, 2]);
+                                          ^
+main.tz:28:46: error TZ2501: type 'int' is not assignable to type 'string'
+const wrong: string | undefined = listed([1, 2]);
+                                             ^
+main.tz:29:1: error TZ3032: 'int' cannot be iterated, and the parameter 'Iterable<int>' of 'listed' takes something that can: an array, a string, a Map, a Set, an iterator, or an object with '[Symbol.iterator]()'
+listed(5);
+^

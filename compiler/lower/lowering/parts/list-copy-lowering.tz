@@ -7,6 +7,7 @@ import {
   kIntType,
   kPointerType,
   kToSortedName,
+  kWithName,
 } from "../const/lowering.const.tz";
 import { Frame, GivenNumber, IrValue, Place } from "../types/lowering.types.tz";
 import { Lowering } from "../lowering.tz";
@@ -38,6 +39,50 @@ export class ListCopyLowering {
       call,
       copy,
       object,
+    );
+  }
+
+  public editedCopy(
+    frame: Frame,
+    call: CallExpr,
+    member: MemberExpr,
+    object: Type,
+  ): IrValue | undefined {
+    const copy = this.wholeCopy(frame, call, member, object);
+    if (copy == undefined) {
+      return undefined;
+    }
+
+    const removed = this.itemsEdited(frame, call, member.name, copy);
+    if (removed == undefined) {
+      return undefined;
+    }
+
+    this.lowering.memoryLowering.dropping(frame, removed);
+
+    return copy;
+  }
+
+  private itemsEdited(
+    frame: Frame,
+    call: CallExpr,
+    name: string,
+    copy: IrValue,
+  ): IrValue | undefined {
+    if (name == kWithName) {
+      return this.lowering.arrayEditLowering.itemReplaced(
+        frame,
+        call,
+        copy,
+        copy.tz,
+      );
+    }
+
+    return this.lowering.arrayEditLowering.itemsSpliced(
+      frame,
+      call,
+      copy,
+      copy.tz,
     );
   }
 

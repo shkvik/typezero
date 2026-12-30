@@ -1,0 +1,157 @@
+import {
+  Expr,
+  ExprKind,
+} from "../../../program/ast/types/ast.types.expressions.tz";
+import {
+  ForOfStmt,
+  StmtKind,
+} from "../../../program/ast/types/ast.types.statements.tz";
+import { TypeKind } from "../../../program/type/types/type.types.tz";
+import { ProgramWalk } from "../../../semantic/class-values/program-walk/program-walk.tz";
+import { ExpressionTypes } from "../../../semantic/code/expression-types/expression-types.tz";
+import { LoopNote, LoopPlace } from "./types/loop-advice.types.tz";
+
+export class LoopAdvice {
+  constructor(private readonly values: ExpressionTypes) {}
+
+  public notes(): LoopNote[] {
+    const found: LoopNote[] = [];
+
+    for (const place of this.loops()) {
+      const text = this.loopText(place.loop);
+      if (text != undefined) {
+        found.push({ module: place.module, loc: place.loop.loc, text });
+      }
+    }
+
+    return found;
+  }
+
+  private readonly loops(): LoopPlace[] {
+    const program = this.values.types.program;
+    const found: LoopPlace[] = [];
+    const walk = new ProgramWalk();
+
+    walk.partsNoted(program.tree, program.modules);
+
+    for (const module of program.modules) {
+      if (module.source.isLibrary) {
+        continue;
+      }
+
+      walk.module(program.tree, module);
+
+      for (const id of walk.loops) {
+        const loop = program.tree.stmtOf(id);
+        if (loop.kind == StmtKind.ForOf) {
+          found.push({ module: module.id, loop });
+        }
+      }
+    }
+
+    return found;
+  }
+
+  private loopText(loop: ForOfStmt): string | undefined {
+    const tree = this.values.types.program.tree;
+
+    const walked = this.pathOf(tree.exprOf(loop.iterableId));
+    const exprs: Expr[] = [];
+    const values: Expr[] = [];
+
+    this.values.types.expressionCollector.statementExprs(
+      tree.stmtOf(loop.bodyId),
+      exprs,
+      values,
+      true,
+    );
+
+    for (const expr of exprs) {
+      const changed = this.changedPath(expr);
+      const shared = this.sharedPath(walked, changed);
+      if (shared.length > 1) {
+        const whole = shared.join(".");
+
+        const list = walked.join(".");
+        const part = changed.join(".");
+        const reason = `two parts of one '${whole}' cannot be told apart yet`;
+        const advice = `put the loop into a function that takes '${whole}'`;
+        const copy = `or go over a copy, e.g. '${list}.slice()'`;
+
+        const what = `this loop goes over '${list}' while its body changes '${part}'`;
+
+        return `${what}: ${reason}; ${advice}, ${copy}`;
+      }
+    }
+
+    return undefined;
+  }
+
+  private changedPath(expr: Expr): string[] {
+    const tree = this.values.types.program.tree;
+
+    if (expr.kind != ExprKind.Call) {
+      return [];
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member) {
+      return [];
+    }
+
+    const object = tree.exprOf(callee.objectId);
+    if (this.isReading(object, callee.name)) {
+      return [];
+    }
+
+    return this.pathOf(object);
+  }
+
+  private isReading(object: Expr, name: string): boolean {
+    const type = this.values.answers.typeOf(object);
+    if (type == undefined || type.kind != TypeKind.Instance) {
+      return this.values.types.methodNames.readingMethods().has(name);
+    }
+
+    const entry = this.values.instanceTypes.classMember(type, name).entry;
+    const methods = entry?.methods.slice() ?? [];
+
+    return methods.every((one) => this.values.readingTypes.isReading(one));
+  }
+
+  private readonly sharedPath(
+    first: Read<string[]>,
+    second: Read<string[]>,
+  ): string[] {
+    const shared: string[] = [];
+
+    for (let index = 0; index < first.length; index++) {
+      const name = first[index];
+      if (name == undefined || name != second[index]) {
+        return shared;
+      }
+
+      shared.push(name);
+    }
+
+    return [];
+  }
+
+  private readonly pathOf(expr: Expr): string[] {
+    const tree = this.values.types.program.tree;
+
+    if (expr.kind == ExprKind.Name) {
+      return [expr.name];
+    }
+    if (expr.kind != ExprKind.Member) {
+      return [];
+    }
+
+    const path = this.pathOf(tree.exprOf(expr.objectId));
+    if (path.length > 0) {
+      path.push(expr.name);
+    }
+
+    return path;
+  }
+}

@@ -1,0 +1,18 @@
+3 t1
+2 [ 'xxx' ]
+2
+[ { title: 't1', tags: [ 'xxx' ] } ]
+2
+2 0
+[ 't0', 't1' ]
+[ 't0', 't1' ]
+[ { at: 1 }, { at: 2 } ]
+[
+  { doc: { title: 't0', tags: [Array] } },
+  { doc: { title: 't1', tags: [Array] } }
+] [ { title: 't0', tags: [ 'xxx' ] } ] [ 1, 2 ]
+2 t1
+[ [ 'xxx' ], [ 'xxx' ] ]
+[ { tags: [ 'xxx' ], title: 't0' }, { tags: [ 'xxx' ], title: 't1' } ]
+[ [ 'xxx' ], [ 'none' ], [ 'xxx' ] ]
+[ 'xxx' ] t1

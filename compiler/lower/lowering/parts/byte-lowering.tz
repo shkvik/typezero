@@ -417,6 +417,10 @@ export class ByteLowering {
   ): IrValue | undefined {
     const tree = this.lowering.values.types.program.tree;
 
+    if (member.name == "isBuffer") {
+      return this.lowering.bytesTestLowering.bufferTest(frame, call);
+    }
+
     const result = this.lowering.chainLowering.typeOf(call);
     const first = tree.argumentsOf(call.argsList)[0];
     if (result == undefined || first == undefined) {

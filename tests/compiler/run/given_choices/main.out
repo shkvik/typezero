@@ -1,0 +1,9 @@
+[ 'none' ] [ 'xx' ] [ 'xx' ] [ 'other' ]
+{ title: 't', tags: [ 'xx' ] } { title: 'none', tags: [] } [ [ '' ], [ 'none' ], [ 'bb' ] ]
+[ 'bb', 'c' ] []
+[ 'n' ] [ 1, 2 ]
+{ a: 1 } [ 'bb', 'c' ]
+3 1
+[ 'a', 'bb', 'c' ] [ 'a', 'bb', 'c' ]
+undefined [ 'a', 'bb', 'c' ]
+[ 'a', 'bb', 'c' ]

@@ -51,6 +51,7 @@ import { SignatureOwnership } from "./parts/signature-ownership.tz";
 import { StatementOwnership } from "./parts/statement-ownership.tz";
 import { GivenPartOwnership } from "./parts/given-part-ownership.tz";
 import { GrownListOwnership } from "./parts/grown-list-ownership.tz";
+import { ItemGiftOwnership } from "./parts/item-gift-ownership.tz";
 import { GuestLookOwnership } from "./parts/guest-look-ownership.tz";
 import { HeldWriteOwnership } from "./parts/held-write-ownership.tz";
 import { LentFieldOwnership } from "./parts/lent-field-ownership.tz";
@@ -139,6 +140,7 @@ export class OwnershipCheck {
   readonly generatorOwnership: GeneratorOwnership;
   readonly givenPartOwnership: GivenPartOwnership;
   readonly grownListOwnership: GrownListOwnership;
+  readonly itemGiftOwnership: ItemGiftOwnership;
   readonly guestLookOwnership: GuestLookOwnership;
   readonly heldWriteOwnership: HeldWriteOwnership;
   readonly lentFieldOwnership: LentFieldOwnership;
@@ -229,6 +231,7 @@ export class OwnershipCheck {
     this.generatorOwnership = new GeneratorOwnership(this);
     this.givenPartOwnership = new GivenPartOwnership(this);
     this.grownListOwnership = new GrownListOwnership(this);
+    this.itemGiftOwnership = new ItemGiftOwnership(this);
     this.guestLookOwnership = new GuestLookOwnership(this);
     this.heldWriteOwnership = new HeldWriteOwnership(this);
     this.lentFieldOwnership = new LentFieldOwnership(this);

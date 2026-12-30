@@ -1,0 +1,12 @@
+main.tz:6:25: error TZ3242: cannot prove that the index is within the array, and JavaScript would throw a RangeError; check it first, e.g. 'if (i >= 0 && i < list.length)'
+  console.log(list.with(at, 1));
+                        ^
+main.tz:7:20: error TZ4129: 'with' cannot put a value of type 'Doc' into the new array: that array only looks at the items of this one, which have an owner; change this array in place, or give copies (structuredClone)
+  console.log(docs.with(0, { title: "z" }).length);
+                   ^
+main.tz:7:25: error TZ3242: cannot prove that the index is within the array, and JavaScript would throw a RangeError; check it first, e.g. 'if (i >= 0 && i < docs.length)'
+  console.log(docs.with(0, { title: "z" }).length);
+                        ^
+main.tz:8:20: error TZ4129: 'toSpliced' cannot put a value of type 'Doc' into the new array: that array only looks at the items of this one, which have an owner; change this array in place, or give copies (structuredClone)
+  console.log(docs.toSpliced(0, 1, { title: "z" }).length);
+                   ^

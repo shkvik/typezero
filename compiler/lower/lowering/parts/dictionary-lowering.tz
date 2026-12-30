@@ -94,6 +94,14 @@ export class DictionaryLowering {
     }
     if (this.lowering.mapLowering.isTzMap(object)) {
       const name = member.name;
+      if (name == "forEach") {
+        return this.lowering.mapLoopLowering.eachEntry(
+          frame,
+          call,
+          member,
+          object,
+        );
+      }
 
       return this.lowering.mapLowering.mapMethod(
         frame,

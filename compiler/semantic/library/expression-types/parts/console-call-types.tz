@@ -36,9 +36,7 @@ export class ConsoleCallTypes {
         continue;
       }
       const argExpr = tree.exprOf(arg.exprId);
-      const isLiteral =
-        argExpr.kind == ExprKind.ArrayLit || argExpr.kind == ExprKind.ObjectLit;
-      if (isLiteral) {
+      if (this.hasLiteral(argExpr)) {
         this.printedNoted(argExpr);
         this.expressionTypes.expressionTyping.typed(argExpr, undefined, module);
         continue;
@@ -62,11 +60,32 @@ export class ConsoleCallTypes {
     }
   }
 
+  private readonly hasLiteral(value: Expr): boolean {
+    const tree = this.expressionTypes.types.program.tree;
+
+    switch (value.kind) {
+      case ExprKind.ArrayLit:
+      case ExprKind.ObjectLit:
+        return true;
+      case ExprKind.Conditional:
+        return (
+          this.hasLiteral(tree.exprOf(value.thenExprId)) ||
+          this.hasLiteral(tree.exprOf(value.elseExprId))
+        );
+      default:
+        return false;
+    }
+  }
+
   private printedNoted(value: Expr): void {
     const tree = this.expressionTypes.types.program.tree;
 
     this.expressionTypes.expressionTypesContext.printedValues.add(value.id);
 
+    if (value.kind == ExprKind.Conditional) {
+      this.printedNoted(tree.exprOf(value.thenExprId));
+      this.printedNoted(tree.exprOf(value.elseExprId));
+    }
     if (value.kind == ExprKind.ArrayLit) {
       for (const element of tree.elementsOf(value.elementsList)) {
         this.printedNoted(tree.exprOf(element.exprId));

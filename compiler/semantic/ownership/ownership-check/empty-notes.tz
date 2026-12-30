@@ -9,5 +9,6 @@ export function emptyNotes(): OwnershipNotes {
     replaced: new Set<string>(),
     kept: new Set<int>(),
     held: new Set<int>(),
+    taken: new Set<int>(),
   };
 }

@@ -1,0 +1,29 @@
+class Maker {
+  public static sized<T>(items: Read<T[]>): int {
+    return items.length;
+  }
+
+  public static first<T extends string | int>(items: Read<T[]>): T | undefined {
+    return items[0];
+  }
+
+  private static hidden<T>(item: Read<T>): int {
+    return 1;
+  }
+}
+
+function listed<T>(items: Read<Iterable<T>>): T | undefined {
+  for (const item of items) {
+    console.log(item);
+  }
+
+  return undefined;
+}
+
+const text: string = Maker.sized([1]);
+const flag = Maker.first([true]);
+const word: string | undefined = Maker.first([1]);
+Maker.sized<int, string>([1]);
+Maker.hidden(1);
+const wrong: string | undefined = listed([1, 2]);
+listed(5);

@@ -15,7 +15,7 @@ import {
   kIntType,
   kPointerType,
 } from "../const/lowering.const.tz";
-import { Frame, IrValue, Place } from "../types/lowering.types.tz";
+import { Frame, GivenNumber, IrValue, Place } from "../types/lowering.types.tz";
 import { Lowering } from "../lowering.tz";
 
 export class ArrayEditLowering {
@@ -101,17 +101,33 @@ export class ArrayEditLowering {
     member: MemberExpr,
     object: Type,
   ): IrValue | undefined {
+    const objectExpr = this.lowering.values.types.program.tree.exprOf(
+      member.objectId,
+    );
+    const array = this.lowering.expressionLowering.value(frame, objectExpr);
+    if (array == undefined) {
+      return undefined;
+    }
+
+    const removed = this.itemsSpliced(frame, call, array, object);
+
+    this.lowering.memoryLowering.dropping(frame, array);
+
+    return removed;
+  }
+
+  public itemsSpliced(
+    frame: Frame,
+    call: CallExpr,
+    array: IrValue,
+    object: Type,
+  ): IrValue | undefined {
     const tree = this.lowering.values.types.program.tree;
 
     if (object.kind != TypeKind.Array) {
       return undefined;
     }
 
-    const element = this.lowering.typeLowering.irType(
-      this.lowering.values.types.store.itemOf(object),
-    );
-    const objectExpr = tree.exprOf(member.objectId);
-    const array = this.lowering.expressionLowering.value(frame, objectExpr);
     const start = this.lowering.arraySliceLowering.integerArgument(
       frame,
       call,
@@ -122,22 +138,60 @@ export class ArrayEditLowering {
       call,
       1,
     );
-    if (element == undefined || array == undefined) {
-      return undefined;
-    }
-    if (start == undefined || count == undefined) {
-      return undefined;
-    }
-
     const items = this.insertedItems(
       frame,
       tree.argumentsOf(call.argsList).slice(2),
       this.lowering.values.types.store.itemOf(object),
     );
-    if (items == undefined) {
+    if (start == undefined || count == undefined || items == undefined) {
       return undefined;
     }
 
+    return this.itemsReplaced(frame, array, object, start, count, items);
+  }
+
+  public itemReplaced(
+    frame: Frame,
+    call: CallExpr,
+    array: IrValue,
+    object: Type,
+  ): IrValue | undefined {
+    const tree = this.lowering.values.types.program.tree;
+
+    if (object.kind != TypeKind.Array) {
+      return undefined;
+    }
+
+    const start = this.lowering.arraySliceLowering.integerArgument(
+      frame,
+      call,
+      0,
+    );
+    const items = this.insertedItems(
+      frame,
+      tree.argumentsOf(call.argsList).slice(1),
+      this.lowering.values.types.store.itemOf(object),
+    );
+    if (start == undefined || items == undefined) {
+      return undefined;
+    }
+
+    const count: GivenNumber = {
+      value: this.lowering.ir.integer(kIntType, "1"),
+      given: 1,
+    };
+
+    return this.itemsReplaced(frame, array, object, start, count, items);
+  }
+
+  private itemsReplaced(
+    frame: Frame,
+    array: IrValue,
+    object: Type,
+    start: GivenNumber,
+    count: GivenNumber,
+    items: Read<IrValue[]>,
+  ): IrValue {
     const slots = frame.made.slot(kPointerType, "splice.slots");
     const params = [
       kPointerType,
@@ -168,7 +222,6 @@ export class ArrayEditLowering {
 
     this.lowering.ledgerLowering.copyNoted(removed, object);
     this.itemsPlaced(frame, array.value, data, items, object);
-    this.lowering.memoryLowering.dropping(frame, array);
 
     return { type: kPointerType, value: removed, tz: object, owned: true };
   }

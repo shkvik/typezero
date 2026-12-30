@@ -562,6 +562,11 @@ export class StatementTypes {
           this.expressionTypes.types.store.keyOf(base),
           this.expressionTypes.types.store.valueOf(base),
         );
+      case TypeKind.Object:
+        return (
+          this.expressionTypes.types.indexRules.iterableItem(base) ??
+          this.expressionTypes.types.store.plain(TypeKind.Error)
+        );
       default:
         return this.expressionTypes.types.store.plain(TypeKind.Error);
     }

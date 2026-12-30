@@ -197,6 +197,14 @@ export class ArrayMethodLowering {
           member,
           object,
         );
+      case "with":
+      case "toSpliced":
+        return this.lowering.listCopyLowering.editedCopy(
+          frame,
+          call,
+          member,
+          object,
+        );
       case "flat":
         return this.lowering.listCopyLowering.flattened(
           frame,
@@ -245,6 +253,7 @@ export class ArrayMethodLowering {
     item: Type,
     from: string = "0",
     isBack: boolean = false,
+    isTaken: boolean = false,
   ): EachLoop | undefined {
     const element = this.lowering.typeLowering.irType(item);
     if (element == undefined) {
@@ -287,10 +296,16 @@ export class ArrayMethodLowering {
       type: element,
       value: frame.made.load(element, address),
       tz: item,
+      owned: isTaken,
     };
     const position: IrValue = { type: kIntType, value: index, tz };
 
-    this.lowering.ledgerLowering.itemNamed(value.value, array, item);
+    if (isTaken) {
+      this.lowering.ledgerLowering.popNamed(value.value, array, item, true);
+      this.lowering.actHolderLowering.emptied(frame, element, address);
+    } else {
+      this.lowering.ledgerLowering.itemNamed(value.value, array, item);
+    }
 
     return { item: value, index: position, turn, counter, cond, step, done };
   }

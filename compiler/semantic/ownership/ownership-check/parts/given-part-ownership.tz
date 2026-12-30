@@ -3,6 +3,7 @@ import {
   CallArgument,
   Expr,
   ExprKind,
+  MemberExpr,
   Property,
   PropertyKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
@@ -61,6 +62,8 @@ export class GivenPartOwnership {
 
         return;
       }
+      case ExprKind.Member:
+        return this.noteGivenRoot(frame, expr);
       case ExprKind.Conditional: {
         const first = tree.exprOf(expr.thenExprId);
         const second = tree.exprOf(expr.elseExprId);
@@ -101,6 +104,33 @@ export class GivenPartOwnership {
         return;
       default:
         return;
+    }
+  }
+
+  private noteGivenRoot(frame: FunctionFrame, expr: MemberExpr): void {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    const type = this.ownershipCheck.values.answers.typeOf(expr);
+    if (
+      type == undefined ||
+      this.ownershipCheck.values.traitTypes.isCopy(type)
+    ) {
+      return;
+    }
+
+    let root: Expr = expr;
+
+    while (root.kind == ExprKind.Member) {
+      root = tree.exprOf(root.objectId);
+    }
+
+    if (root.kind != ExprKind.Name) {
+      return;
+    }
+
+    const key = this.ownershipCheck.useOwnership.keyOfName(root);
+    if (key != undefined && frame.variables.has(key)) {
+      frame.givenRoots.add(key);
     }
   }
 

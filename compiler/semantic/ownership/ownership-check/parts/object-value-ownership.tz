@@ -17,6 +17,7 @@ import {
   Property,
   PropertyKind,
 } from "../../../../program/ast/types/ast.types.expressions.tz";
+import { kEntriesName } from "../../../code/expression-types/const/expression-types.const.tz";
 import { kProcessName } from "../const/ownership-check.const.tz";
 import { OwnershipCheck } from "../ownership-check.tz";
 
@@ -60,8 +61,51 @@ export class ObjectValueOwnership {
     }
   }
 
-  public isSpreadOfCopies(expr: Expr): boolean {
+  private readonly pairsOwner(expr: Expr): Expr {
+    const tree = this.ownershipCheck.values.types.program.tree;
+
+    if (expr.kind != ExprKind.Call) {
+      return expr;
+    }
+
+    const callee = tree.exprOf(expr.calleeId);
+    if (callee.kind != ExprKind.Member || callee.name != kEntriesName) {
+      return expr;
+    }
+
+    const owner = tree.exprOf(callee.objectId);
+    const type = this.ownershipCheck.values.answers.typeOf(owner);
+    const isMap =
+      type != undefined &&
+      type.kind == TypeKind.Dict &&
+      type.dict == DictKind.Map;
+    if (!isMap) {
+      return expr;
+    }
+
+    return owner;
+  }
+
+  private isGivenTable(expr: Expr): boolean {
     const type = this.ownershipCheck.values.answers.typeOf(expr);
+    if (type == undefined) {
+      return false;
+    }
+
+    const table =
+      this.ownershipCheck.values.types.typeQuestions.definedType(type);
+
+    return (
+      table.kind == TypeKind.Dict &&
+      !this.ownershipCheck.values.traitTypes.isCopy(
+        this.ownershipCheck.values.types.store.valueOf(table),
+      )
+    );
+  }
+
+  public isSpreadOfCopies(expr: Expr): boolean {
+    const source = this.pairsOwner(expr);
+    const type = this.ownershipCheck.values.answers.typeOf(source);
     if (type == undefined) {
       return false;
     }
@@ -125,6 +169,7 @@ export class ObjectValueOwnership {
       const isFields =
         form.kind == PropertyKind.Spread &&
         operand.kind == OperandKind.Place &&
+        !this.isGivenTable(tree.exprOf(property.valueId)) &&
         place != undefined;
       if (isFields && place != undefined) {
         this.takeFields(expr, property, place);

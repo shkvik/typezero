@@ -22,6 +22,13 @@ function listed(label: string, path: string, folder: string): void {
   }
 }
 
+function copied(from: string, to: string): void {
+  const done = copyFileSync(from, to);
+  if (done.isErr()) {
+    console.log("not copied", done.error.code);
+  }
+}
+
 function main(): void {
   const nulPath = `a${String.fromCharCode(0)}b`;
   const made = mkdtempSync(join(tmpdir(), "tz-list-"));
@@ -33,16 +40,26 @@ function main(): void {
 
   listed("empty", folder, folder);
 
-  const names = ["b.txt", "a.txt", "Ж.txt", "с пробелом.tz", "UPPER.TXT", "z", "_x", "10", "9"];
+  const names = [
+    "b.txt",
+    "a.txt",
+    "Ж.txt",
+    "с пробелом.tz",
+    "UPPER.TXT",
+    "z",
+    "_x",
+    "10",
+    "9",
+  ];
 
   for (const name of names) {
-    copyFileSync("main.tz", join(folder, name));
+    copied("main.tz", join(folder, name));
   }
 
   const inner = mkdtempSync(join(folder, "sub-"));
 
   if (inner.isOk()) {
-    copyFileSync("main.tz", join(inner.value, "deep.tz"));
+    copied("main.tz", join(inner.value, "deep.tz"));
   }
 
   const read = readdirSync(folder);
@@ -62,7 +79,12 @@ function main(): void {
   listed("file", join(folder, "a.txt"), folder);
   listed("missing", join(folder, "none"), folder);
   listed("nul", nulPath, folder);
-  rmSync(folder, { recursive: true });
+
+  const removed = rmSync(folder, { recursive: true });
+  if (removed.isErr()) {
+    console.log("not removed", removed.error.code);
+  }
+
   listed("gone", folder, folder);
 }
 

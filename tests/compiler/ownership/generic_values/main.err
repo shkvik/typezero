@@ -7,3 +7,6 @@ main.tz:31:11: error TZ4054: 'the value.map' may change 'dogs', but 'dog' still 
 main.tz:38:3: error TZ4054: 'test' may change 'dogs', but 'first' still looks into it until line 39; read 'dogs' again after the call, or copy the value with structuredClone
   test("a");
   ^
+main.tz:39:37: error TZ4025: 'dogs[...]' is an element of an array, so it cannot be given away; take it out with pop, shift or splice, or give a copy (structuredClone)
+  console.log(first?.name, dogs.map(kept).length);
+                                    ^

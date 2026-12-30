@@ -1,0 +1,31 @@
+import { given, pick } from "./lib.tz";
+
+function isDefined<T>(value: T | undefined): value is T {
+  return value != undefined;
+}
+
+function first<T>(items: Lent<T[]>): Read<T> | undefined {
+  return items[0];
+}
+
+const other = isDefined;
+const again = other;
+const names: (string | undefined)[] = ["a", undefined, "b"];
+const found: string[] = names.filter(other);
+console.log(found.join(), names.filter(again).length);
+const f3 = first;
+console.log(f3([1, 2]), f3<string>(["x"]));
+const numbers: (items: Lent<int[]>) => int | undefined = f3;
+console.log(numbers([7]));
+console.log(pick([3, 4]), given([5]));
+
+function inside(): void {
+  const local = first;
+  console.log(local(["in"]));
+}
+
+inside();
+const word: string | undefined = "abc";
+if (other(word)) {
+  console.log(word.length);
+}

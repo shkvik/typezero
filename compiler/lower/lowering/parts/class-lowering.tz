@@ -28,6 +28,7 @@ import {
   Frame,
   IrValue,
   MethodCallSite,
+  OpenArguments,
   MethodTarget,
   Place,
 } from "../types/lowering.types.tz";
@@ -73,6 +74,14 @@ export class ClassLowering {
         tree.typeParamsOf(fn.typeParamsList).length == 0 &&
         !fn.isGenerator
       ) {
+        const isOpen = this.lowering.openParameterLowering.isOpenFunction(
+          this.lowering.values.instanceTypes.methodHome(frame.module, fn),
+          fn.loc,
+        );
+        if (isOpen) {
+          continue;
+        }
+
         const name = this.methodName(frame.module, decl, fn);
 
         this.methodLowered(frame.module, decl, fn, name, self);
@@ -106,12 +115,23 @@ export class ClassLowering {
       return undefined;
     }
 
-    const shape = this.methodShape(object.module, fn);
+    const place = this.lowering.values.instanceTypes.methodHome(
+      object.module,
+      fn,
+    );
+    const isOpen = this.lowering.openParameterLowering.isOpenFunction(
+      place,
+      fn.loc,
+    );
+    const shape = isOpen
+      ? this.lowering.openParameterLowering.writtenShape(place, fn.loc)
+      : this.methodShape(object.module, fn);
     const name = this.methodName(object.module, decl, fn);
     if (shape == undefined) {
       return undefined;
     }
     if (
+      !isOpen &&
       tree.typeParamsOf(decl.typeParamsList).length == 0 &&
       tree.typeParamsOf(fn.typeParamsList).length == 0
     ) {
@@ -120,10 +140,6 @@ export class ClassLowering {
       return { name, shape };
     }
 
-    const home = this.lowering.values.instanceTypes.methodHome(
-      object.module,
-      fn,
-    );
     const classParams =
       this.lowering.values.types.typeSubstitution.parameterTypes(
         object.module,
@@ -131,7 +147,7 @@ export class ClassLowering {
       );
     const ownParams =
       this.lowering.values.types.typeSubstitution.parameterTypes(
-        home,
+        place,
         tree.typeParamsOf(fn.typeParamsList),
       );
     const ownArgs = this.methodTypeArguments(fn, call);
@@ -139,17 +155,24 @@ export class ClassLowering {
       return undefined;
     }
 
-    const params = classParams.concat(ownParams);
-    const args = this.lowering.values.types.store
+    const typed = classParams.concat(ownParams);
+    const types = this.lowering.values.types.store
       .argsOf(object)
       .concat(ownArgs);
+    const open = this.openArguments(object, shape, typed, types, call);
+    if (open == undefined) {
+      return undefined;
+    }
+
+    const params = typed.concat(open.params);
+    const args = types.concat(open.args);
     const binding = this.lowering.genericLowering.bindingOf(params, args);
     const bound = this.lowering.genericLowering.shapeWith(shape, binding);
     const ids = args.map((type) => `${type.id}`);
     const instance = `${name}.i${ids.join("_")}`;
 
     this.lowering.genericLowering.instanceWanted({
-      module: home,
+      module: place,
       fn,
       name: instance,
       params,
@@ -158,6 +181,31 @@ export class ClassLowering {
     });
 
     return { name: instance, shape: bound };
+  }
+
+  private openArguments(
+    object: Type,
+    shape: Read<FunctionShape>,
+    params: Read<Type[]>,
+    args: Read<Type[]>,
+    call: MethodCallSite | undefined,
+  ): OpenArguments | undefined {
+    const binding = this.lowering.genericLowering.bindingOf(params, args);
+    const bound = this.lowering.genericLowering.shapeWith(shape, binding);
+    if (!this.lowering.openParameterLowering.hasOpen(bound)) {
+      return { params: [], args: [] };
+    }
+    if (
+      call == undefined ||
+      this.lowering.inheritanceLowering.isInHierarchy(object)
+    ) {
+      return undefined;
+    }
+
+    return this.lowering.openParameterLowering.argumentsOf(
+      bound,
+      this.lowering.values.types.program.tree.argumentsOf(call.argsList),
+    );
   }
 
   public runtimeMethodWanted(
@@ -480,7 +528,11 @@ export class ClassLowering {
       return undefined;
     }
 
-    const site: MethodCallSite = { module: frame.module, loc: member.loc };
+    const site: MethodCallSite = {
+      module: frame.module,
+      loc: member.loc,
+      argsList: call.argsList,
+    };
     const target = this.methodTarget(found.owner, decl, fn, site);
     const shape = target?.shape;
     const result = this.resultType(shape);

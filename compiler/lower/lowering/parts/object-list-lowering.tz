@@ -330,6 +330,7 @@ export class ObjectListLowering {
         frame,
         table,
         source,
+        false,
       );
       if (!isPut) {
         return undefined;

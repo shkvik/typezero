@@ -1,0 +1,6 @@
+function last<T>(items: Lent<T[]>): Read<T> | undefined {
+  return items[items.length - 1];
+}
+
+export const pick = last;
+export const given = pick;

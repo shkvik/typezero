@@ -29,14 +29,18 @@ export class GuardMethodTypes {
   ): Map<string, Type> | undefined {
     const tree = this.expressionTypes.types.program.tree;
 
-    const owner = this.expressionTypes.classTypes.staticOwner(
+    const named = this.expressionTypes.classTypes.staticOwner(
       tree.exprOf(callee.objectId),
       module,
     );
-    if (owner == undefined) {
+    if (named == undefined) {
       return undefined;
     }
 
+    const owner = this.expressionTypes.staticOwnerTypes.methodOwner(
+      named,
+      callee.name,
+    );
     const methods = this.expressionTypes.classTypes.staticVariants(
       owner,
       callee.name,

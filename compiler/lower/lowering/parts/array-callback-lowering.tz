@@ -150,12 +150,25 @@ export class ArrayCallbackLowering {
       return undefined;
     }
 
+    const isTaken = this.lowering.loweringContext.notes.taken.has(call.id);
+    const isWhole = array.owned == true && array.ownedFlag == undefined;
+    if (isTaken && !isWhole) {
+      this.lowering.unloweredNotes.notLowered(
+        frame.module,
+        call.loc,
+        "a callback that takes the items of this list",
+      );
+
+      return undefined;
+    }
+
     const loop = this.lowering.arrayMethodLowering.eachStart(
       frame,
       array.value,
       this.lowering.values.types.store.itemOf(object),
       "0",
       isBack,
+      isTaken,
     );
     if (loop == undefined) {
       return undefined;

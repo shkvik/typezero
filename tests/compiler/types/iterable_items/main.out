@@ -1,0 +1,7 @@
+main.tz
+  1:6 type Doc = { title: string; tags: string[] }
+  3:10 used: (Read<Iterable<Doc>>) => int
+  4:14 doc: Doc
+  5:11 text: string
+  9:9 all: string
+  10:9 listed: string

@@ -484,7 +484,7 @@ export class OptionalLowering {
     if (first.isStatic == true && second.isStatic == true) {
       return { type, value, tz, isStatic: true };
     }
-    if (isOwned) {
+    if (isOwned && !this.isHalfStatic(first, second, tz)) {
       return joined;
     }
     if (this.isLookBranch(first) && this.isLookBranch(second)) {
@@ -495,6 +495,16 @@ export class OptionalLowering {
     const ownedFlag = this.flagsMet(frame, flags, blocks, tz);
 
     return { type, value, tz, owned: false, ownedFlag };
+  }
+
+  private isHalfStatic(
+    first: Read<IrValue>,
+    second: Read<IrValue>,
+    type: Type,
+  ): boolean {
+    const isMixed = (first.isStatic == true) != (second.isStatic == true);
+
+    return isMixed && !this.lowering.values.traitTypes.isCopy(type);
   }
 
   public flagsMet(

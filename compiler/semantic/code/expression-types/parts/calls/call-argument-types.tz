@@ -331,12 +331,23 @@ export class CallArgumentTypes {
     const isRead = param.pass == PassKind.Read;
     const kind = target.checks?.kind ?? CallKind.Own;
     const isPlain = slot.element == undefined && !slot.spread;
+    const list = this.expressionTypes.iterableTypes.listWanted(param.type);
+    const isLiteral = slot.expr.kind == ExprKind.ArrayLit;
+    if (isPlain && isLiteral && list != undefined && kind == CallKind.Own) {
+      return this.argumentCheck(slot, list, module, isRead);
+    }
+
+    const isLeftOut =
+      slot.expr.kind == ExprKind.Undefined &&
+      param.kind == ParameterKind.Optional;
     if (
       isPlain &&
+      !isLeftOut &&
       this.expressionTypes.iterableTypes.iterableArgumentCheck(
-        slot,
-        param.type,
-        target,
+        slot.expr,
+        wanted,
+        target.loc,
+        target.checks?.method ?? "",
         module,
       )
     ) {
@@ -351,10 +362,7 @@ export class CallArgumentTypes {
         module,
       );
     }
-    if (
-      slot.expr.kind == ExprKind.Undefined &&
-      param.kind == ParameterKind.Optional
-    ) {
+    if (isLeftOut) {
       return this.argumentCheck(slot, wanted, module, isRead);
     }
 

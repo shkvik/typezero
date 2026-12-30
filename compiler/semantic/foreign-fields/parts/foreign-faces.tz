@@ -1,0 +1,137 @@
+import {
+  FunctionDecl,
+  Param,
+  ParamKind,
+} from "../../../program/ast/types/ast.types.functions.tz";
+import { kThisWord } from "../const/foreign-fields.const.tz";
+import { PartSeat, Where } from "../types/foreign-fields.types.tz";
+import { ForeignFields } from "../foreign-fields.tz";
+
+export class ForeignFaces {
+  constructor(private readonly foreignFields: ForeignFields) {}
+
+  public readonly isKin(id: int): boolean {
+    const kin = this.foreignFields.foreignFieldsContext.kinIds.get(id);
+
+    return kin != undefined && kin.length > 1;
+  }
+
+  public readonly isFree(id: int, family: string): boolean {
+    if (!this.foreignFields.foreignFieldsContext.isLast || !this.isKin(id)) {
+      return false;
+    }
+
+    const needs = this.foreignFields.foreignCalls.needsOf(
+      this.foreignFields.foreignFieldsContext.methodNeeds,
+      family,
+    );
+
+    return needs.length == 0;
+  }
+
+  public neededTexts(fn: FunctionDecl, where: Where): string[] {
+    const hidden: string[] = [];
+    const looks =
+      this.foreignFields.foreignFieldsContext.lookKeys.get(fn.id)?.slice() ??
+      [];
+    const rootId =
+      this.foreignFields.foreignFieldsContext.familyRoots.get(where.method) ??
+      where.classId;
+
+    for (const key of this.foreignFields.foreignCalls.needsOf(
+      this.foreignFields.foreignFieldsContext.methodNeeds,
+      where.method,
+    )) {
+      const slot =
+        this.foreignFields.foreignSlots.slotNamed(where.classId, key) ??
+        this.foreignFields.foreignSlots.slotNamed(rootId, key);
+      if (slot == undefined) {
+        continue;
+      }
+
+      const isLent = looks.includes(key);
+      const isFixed = this.foreignFields.foreignKin.isFixedSlot(
+        where.classId,
+        slot,
+      );
+      const isKept = this.foreignFields.foreignKin.isReadFamily(
+        where.classId,
+        fn,
+      );
+      const isRead = isFixed || isKept;
+      const mode = this.foreignFields.foreignTexts.modeText(isLent, isRead);
+      const name = this.foreignFields.foreignTexts.slotName(kThisWord, key);
+      const type = this.foreignFields.foreignTexts.slotType(slot, where);
+
+      hidden.push(`${name}: ${mode}<${type}>`);
+    }
+
+    return hidden;
+  }
+
+  public faceWritten(
+    fn: FunctionDecl,
+    seat: PartSeat,
+    taken: Read<string[]>,
+    where: Where,
+  ): void {
+    const tree = this.foreignFields.values.types.program.tree;
+
+    const body = tree.blockAt(fn.bodyId);
+    const end = fn.source?.end;
+    const params = tree.paramsOf(fn.paramsList);
+    const isPlain =
+      !fn.isAsync &&
+      !fn.isGenerator &&
+      tree.countOf(fn.typeParamsList) == 0 &&
+      params.every((param) => this.isNamed(param));
+    if (
+      !this.isKin(where.classId) ||
+      body == undefined ||
+      end == undefined ||
+      !isPlain
+    ) {
+      return;
+    }
+
+    const module = where.module;
+    const paren = this.foreignFields.foreignTokens.openParen(module, fn.loc);
+    const start = this.foreignFields.foreignTokens.token(module, paren)?.end;
+    const text = this.foreignFields.values.types.program.modules[module];
+    const home = this.foreignFields.foreignClasses.entryOf(where.classId);
+    if (start == undefined || text == undefined || home == undefined) {
+      return;
+    }
+
+    const written = text.source.text.toString("utf8", start, body.loc);
+    const heads = this.neededTexts(fn, where).concat(taken.slice());
+    const names = taken.map((one) => one.split(":")[0] ?? "");
+    const owner = this.foreignFields.foreignTexts.slotName(kThisWord, seat.key);
+    const given = [owner].concat(
+      names,
+      params.map((param) => this.givenName(param)),
+    );
+    let head = heads.join(", ");
+
+    if (head != "" && params.length > 0) {
+      head = `${head}, `;
+    }
+
+    const call = `${home.name}.${fn.name}(${given.join(", ")})`;
+    const face = ` public ${fn.name}(${head}${written}{ return ${call}; }`;
+
+    this.foreignFields.foreignTokens.edited(module, end, end, face);
+  }
+
+  private readonly isNamed(param: Param): boolean {
+    return param.name != "" && !param.name.startsWith("%");
+  }
+
+  private readonly givenName(param: Param): string {
+    if (param.form.kind == ParamKind.Rest) {
+      return `...${param.name}`;
+    }
+
+    return param.name;
+  }
+}

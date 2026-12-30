@@ -59,6 +59,7 @@ export class VariableTypes {
     }
 
     this.expressionTypes.nameTypes.indexGlobalValues();
+    this.expressionTypes.nameTypes.indexAliases();
     this.expressionTypes.typeofUseTypes.typeofsSettled();
   }
 
@@ -189,9 +190,19 @@ export class VariableTypes {
       return undefined;
     }
 
+    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
+    if (this.expressionTypes.nameTypes.aliasOf(module, loc) != undefined) {
+      this.expressionTypes.expressionTypesContext.doors.set(key, {
+        state: DoorState.Done,
+        type: error,
+        isWhole: false,
+      });
+
+      return this.expressionTypes.expressionTypesContext.doors.get(key);
+    }
+
     this.expressionTypes.lateWorkTypes.noteLate("variable", module, loc);
 
-    const error = this.expressionTypes.types.store.plain(TypeKind.Error);
     const owned = this.expressionTypes.errors.mark();
 
     this.expressionTypes.expressionTypesContext.doors.set(key, {

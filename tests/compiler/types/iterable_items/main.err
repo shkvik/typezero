@@ -1,0 +1,30 @@
+main.tz:5:26: error TZ2501: type 'Doc' is not assignable to type 'string'
+    const text: string = doc;
+                         ^
+main.tz:6:21: error TZ2647: property 'name' does not exist on type 'Doc'
+    console.log(doc.name);
+                    ^
+main.tz:9:23: error TZ2501: type 'Doc[]' is not assignable to type 'string'
+  const all: string = [...docs];
+                      ^
+main.tz:10:32: error TZ2501: type 'Read<Doc>[]' is not assignable to type 'string'
+  const listed: string = Array.from(docs);
+                               ^
+main.tz:11:8: error TZ2647: property 'go' does not exist on type 'Iterable<Doc>'
+  docs.go();
+       ^
+main.tz:12:19: error TZ2753: type 'Iterable<Doc>' has no numbered fields; read a field by its name, e.g. 'o.name'
+  console.log(docs[0]);
+                  ^
+main.tz:14:15: error TZ2647: property 'length' does not exist on type 'Iterable<Doc>'
+  return docs.length;
+              ^
+main.tz:17:19: error TZ2538: field 'tags' is missing; type 'Doc' requires it
+console.log(used([{ title: "a" }]));
+                  ^
+main.tz:18:48: error TZ2501: type 'int' is not assignable to type 'Doc'
+console.log(used([{ title: "a", tags: ["b"] }, 5]));
+                                               ^
+main.tz:19:13: error TZ3031: 'Set<int>' gives values of type 'int', and the parameter 'Iterable<Doc>' of 'used' takes values of type 'Doc'
+console.log(used(new Set<int>([1])));
+            ^

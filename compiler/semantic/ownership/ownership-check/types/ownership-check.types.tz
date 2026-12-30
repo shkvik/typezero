@@ -387,6 +387,7 @@ export type FunctionFrame = {
   readonly replacedParams: Set<int>;
   readonly setFields: Set<string>;
   readonly given: Set<int>;
+  readonly givenRoots: Set<int>;
   runs?: int;
 };
 
@@ -523,6 +524,7 @@ export type OwnershipNotes = {
   readonly replaced: Set<string>;
   readonly kept: Set<int>;
   readonly held: Set<int>;
+  readonly taken: Set<int>;
 };
 
 export type DeclaredPlace = {

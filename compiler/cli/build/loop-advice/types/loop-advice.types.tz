@@ -1,0 +1,12 @@
+import { ForOfStmt } from "../../../../program/ast/types/ast.types.statements.tz";
+
+export type LoopNote = {
+  readonly module: int;
+  readonly loc: int;
+  readonly text: string;
+};
+
+export type LoopPlace = {
+  readonly module: int;
+  readonly loop: ForOfStmt;
+};
