@@ -1,0 +1,56 @@
+function canBuildTree(sizes: int[]): boolean {
+  const inner = sizes.filter((size) => size > 1);
+  const leaves = sizes.length - inner.length;
+  const free: int[] = [];
+  const sons: int[] = [];
+
+  if (sizes.length == 1) {
+    return leaves == 1;
+  }
+
+  inner.sort((first, second) => second - first);
+
+  if (leaves <= inner.length || inner[0] != sizes.length) {
+    return false;
+  }
+
+  const place = (index: int): boolean => {
+    const size = inner[index];
+    if (size == undefined) {
+      return free.every((places, at) => places + (sons[at] ?? 0) >= 2);
+    }
+
+    for (let parent = 0; parent < index; parent++) {
+      if (parent >= free.length || parent >= sons.length) {
+        break;
+      }
+      if (free[parent] < size) {
+        continue;
+      }
+
+      free[parent] -= size;
+      sons[parent] += 1;
+      free.push(size - 1);
+      sons.push(0);
+
+      if (place(index + 1)) {
+        return true;
+      }
+
+      free.pop();
+      sons.pop();
+
+      if (parent < free.length && parent < sons.length) {
+        free[parent] += size;
+        sons[parent] -= 1;
+      }
+    }
+
+    return false;
+  };
+
+  free.push(sizes.length - 1);
+  sons.push(0);
+
+  return place(1);
+}

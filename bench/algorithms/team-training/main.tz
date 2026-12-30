@@ -1,0 +1,5 @@
+function maxTeams(experienced: int, newbies: int): int {
+  const byThree = (experienced + newbies) / 3;
+
+  return Math.min(experienced, newbies, byThree);
+}

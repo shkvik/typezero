@@ -1,0 +1,47 @@
+function countSections(count: int, step: int): int[] {
+  const shift = Math.min(step, count - step);
+  const sums: int[] = [0];
+  const answers: int[] = [];
+  let sections = 1;
+  let from = 1;
+
+  for (let index = 0; index < count; index++) {
+    sums.push(0);
+  }
+
+  const add = (place: int): void => {
+    for (let at = place; at > 0 && at < sums.length; at += at & -at) {
+      sums[at] += 1;
+    }
+  };
+
+  const upTo = (place: int): int => {
+    let total = 0;
+
+    for (let at = place; at > 0; at -= at & -at) {
+      total += sums[at] ?? 0;
+    }
+
+    return total;
+  };
+
+  for (let index = 0; index < count; index++) {
+    let to = from + shift;
+    let crossed = 0;
+
+    if (to > count) {
+      to -= count;
+      crossed = upTo(count) - upTo(from) + upTo(to - 1);
+    } else {
+      crossed = upTo(to - 1) - upTo(from);
+    }
+
+    sections += crossed + 1;
+    answers.push(sections);
+    add(from);
+    add(to);
+    from = to;
+  }
+
+  return answers;
+}

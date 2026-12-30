@@ -1,0 +1,50 @@
+type Matrix = {
+  readonly a: int;
+  readonly b: int;
+  readonly c: int;
+  readonly d: int;
+};
+
+function countArrays(length: int, wanted: int, bits: int, modulo: int): int {
+  if (modulo <= 0) {
+    return 0;
+  }
+
+  const multiply = (first: Matrix, second: Matrix): Matrix => {
+    return {
+      a: (first.a * second.a + first.b * second.c) % modulo,
+      b: (first.a * second.b + first.b * second.d) % modulo,
+      c: (first.c * second.a + first.d * second.c) % modulo,
+      d: (first.c * second.b + first.d * second.d) % modulo,
+    };
+  };
+
+  const power = (base: Matrix): Matrix => {
+    let result: Matrix = { a: 1, b: 0, c: 0, d: 1 };
+    let square = base;
+
+    for (let left = length; left > 0; left /= 2) {
+      if (left % 2 == 1) {
+        result = multiply(result, square);
+      }
+
+      square = multiply(square, square);
+    }
+
+    return result;
+  };
+
+  const pairs = power({ a: 1, b: 1, c: 1, d: 0 });
+  const doubled = power({ a: 2, b: 0, c: 0, d: 1 });
+  const zeros = (pairs.a + pairs.b) % modulo;
+  const ones = (doubled.a - zeros + modulo) % modulo;
+  let left = wanted;
+  let result = 1 % modulo;
+
+  for (let bit = 0; bit < bits; bit++) {
+    result = (result * (left % 2 == 1 ? ones : zeros)) % modulo;
+    left /= 2;
+  }
+
+  return left > 0 ? 0 : result;
+}

@@ -71,7 +71,7 @@ $Names = $Names | ForEach-Object { $_ -split ',' } | Where-Object { $_ }
 if (-not $Names) {
   # The servers of http.ps1 run until stopped.
   $Names = Get-ChildItem -Directory $PSScriptRoot |
-           Where-Object { $_.Name -ne "out" -and -not $_.Name.StartsWith("http_") } |
+           Where-Object { $_.Name -notin "out", "algorithms" -and -not $_.Name.StartsWith("http_") } |
            ForEach-Object { $_.Name }
 }
 

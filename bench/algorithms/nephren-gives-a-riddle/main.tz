@@ -1,0 +1,58 @@
+function findLetters(questions: [int, int][]): string {
+  const zero =
+    "What are you doing at the end of the world? Are you busy? Will you save us?";
+  const head = 'What are you doing while sending "';
+  const middle = '"? Are you busy? Will you send "';
+  const tail = '"?';
+  const most = 1000000000000000000;
+  const lengths = [zero.length];
+  let length = zero.length;
+  let answer = "";
+
+  while (length < most) {
+    length = length * 2 + head.length + middle.length + tail.length;
+    lengths.push(length);
+  }
+
+  for (const question of questions) {
+    let level = question[0];
+    let at = question[1] - 1;
+    let letter = at < (lengths[level] ?? most) ? "" : ".";
+
+    while (letter == "") {
+      if (level == 0) {
+        letter = zero.charAt(at);
+        break;
+      }
+      if (at < head.length) {
+        letter = head.charAt(at);
+        break;
+      }
+
+      level -= 1;
+      at -= head.length;
+
+      const inner = lengths[level] ?? most;
+      if (at < inner) {
+        continue;
+      }
+
+      at -= inner;
+
+      if (at < middle.length) {
+        letter = middle.charAt(at);
+        break;
+      }
+
+      at -= middle.length;
+
+      if (at >= inner) {
+        letter = tail.charAt(at - inner);
+      }
+    }
+
+    answer += letter;
+  }
+
+  return answer;
+}

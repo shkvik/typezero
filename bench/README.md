@@ -8,6 +8,7 @@
 
 | Каталог | Что измеряет |
 |---|---|
+| [algorithms](algorithms/README.md) | десять задач Codeforces на tz, Rust, Go и Node: только решения, как на LeetCode |
 | `empty` | запуск и вывод одной строки |
 | `fib` | рекурсивные вызовы: `fib(35)` на 32-битных целых |
 | `push` | 10 млн `push` в `int[]` (в Go — `append` в `[]int32`) |
