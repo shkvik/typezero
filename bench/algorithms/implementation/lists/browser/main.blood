@@ -1,0 +1,21 @@
+namespace browser
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let tabs = numbers[0]
+    let left = numbers[2]
+    let right = numbers[3]
+    let to_left = (numbers[1] - left).abs()
+    let to_right = (numbers[1] - right).abs()
+
+    if left == 1 && right == tabs {
+        shared.print("0")
+    } else if left == 1 {
+        shared.print("${to_right + 1}")
+    } else if right == tabs {
+        shared.print("${to_left + 1}")
+    } else {
+        shared.print("${std.num.min(to_left, to_right) + right - left + 2}")
+    }
+}

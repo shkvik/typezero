@@ -1,0 +1,16 @@
+namespace help_general
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (rows, columns) = input.pair()
+    let least = std.num.min(rows, columns)
+    let most = std.num.max(rows, columns)
+
+    if least == 1 {
+        shared.print("$most")
+    } else if least == 2 {
+        shared.print("${most / 4 * 4 + std.num.min(most % 4, 2) * 2}")
+    } else {
+        shared.print("${(rows * columns + 1) / 2}")
+    }
+}

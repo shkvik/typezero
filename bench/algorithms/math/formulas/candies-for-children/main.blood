@@ -1,0 +1,63 @@
+namespace candies_for_children
+
+priv fn by_count(size: i64, last: i64, candies: i64) -> i64 {
+    let sweet = size
+
+    while sweet >= 0 {
+        let rest = (candies - 1) % (size + sweet) + 1
+
+        for extra in 0i64..=1 {
+            let inside = rest - last + extra
+            let outside = sweet - inside
+
+            if inside >= extra && inside <= last && outside >= 0 && outside <= size - last {
+                return sweet
+            }
+        }
+
+        sweet -= 1
+    }
+
+    -1
+}
+
+priv fn by_circles(size: i64, last: i64, candies: i64) -> i64 {
+    let best: i64 = -1
+
+    for circles in 0..=candies / size {
+        for extra in 0i64..=1 {
+            let left = candies - circles * size - last + extra
+
+            if left < extra {
+                continue
+            }
+
+            let sweet = (left + size - last) / (circles + 1)
+
+            if circles > 0 {
+                sweet = std.num.min(sweet, (left - extra) / circles)
+            }
+
+            let inside = left - circles * sweet
+
+            if inside >= extra && inside <= last && sweet >= inside {
+                best = std.num.max(best, sweet)
+            }
+        }
+    }
+
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let size = numbers[0]
+    let last = (numbers[2] - numbers[1] + size) % size + 1
+
+    if size <= 2_000_000 {
+        shared.print("${by_count(size, last, numbers[3])}")
+    } else {
+        shared.print("${by_circles(size, last, numbers[3])}")
+    }
+}

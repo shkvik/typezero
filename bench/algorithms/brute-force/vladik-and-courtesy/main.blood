@@ -1,0 +1,29 @@
+namespace vladik_and_courtesy
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (vladik, valera) = input.pair()
+    let first = vladik
+    let second = valera
+    let count: i64 = 1
+
+    while true {
+        if first < count {
+            shared.print("Vladik")
+
+            return
+        }
+
+        first -= count
+        count += 1
+
+        if second < count {
+            shared.print("Valera")
+
+            return
+        }
+
+        second -= count
+        count += 1
+    }
+}

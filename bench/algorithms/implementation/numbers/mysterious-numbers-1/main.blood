@@ -1,0 +1,15 @@
+namespace mysterious_numbers_1
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (first, second) = input.pair()
+    let rest = second
+    let mirrored: i64 = 0
+
+    while rest > 0 {
+        mirrored = mirrored * 10 + rest % 10
+        rest /= 10
+    }
+
+    shared.print("${first + mirrored}")
+}

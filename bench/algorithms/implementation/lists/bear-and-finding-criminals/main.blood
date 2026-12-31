@@ -1,0 +1,21 @@
+namespace bear_and_finding_criminals
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (cities, home) = input.pair()
+    let criminals = input.ints()
+    let caught = shared.at(criminals, home - 1)
+
+    for distance in 1..cities {
+        let left = home - 1 - distance
+        let right = home - 1 + distance
+        let count = shared.at(criminals, left) + shared.at(criminals, right)
+        let is_paired = left >= 0 && right < cities
+
+        if !is_paired || count == 2 {
+            caught += count
+        }
+    }
+
+    shared.print("$caught")
+}

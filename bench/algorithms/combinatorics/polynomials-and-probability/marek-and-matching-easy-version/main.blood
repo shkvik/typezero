@@ -1,0 +1,63 @@
+namespace marek_and_matching_easy_version
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let size = input.int().to_u64()
+    let share = shared.power(100, modulo - 2, modulo)
+    let masks = 1u64 << size
+    // For each place the sets that do not have it and are not whole with it.
+    let without: Vec<u64> = Vec.filled(size, 0)
+
+    for set in 0..masks - 1 {
+        for place in 0..size {
+            let bit = 1u64 << place
+
+            if set & bit == 0 && set | bit != masks - 1 {
+                without[place] |= 1u64 << set
+            }
+        }
+    }
+
+    let states: Map<u64, i64> = Map.new()
+    states.insert(1, 1)
+    let answer: i64 = 0
+
+    for row in 0..size {
+        let chances = input.ints()
+        let next: Map<u64, i64> = Map.new()
+
+        for (state, chance) in states.entries() {
+            for edges in 0..masks {
+                let own = chance
+                let goal: u64 = 0
+                let is_whole = false
+
+                for place in 0..size {
+                    let bit = 1u64 << place
+
+                    if edges & bit == 0 {
+                        own = own * ((100 - chances[place]) * share % modulo) % modulo
+                        continue
+                    }
+
+                    own = own * (chances[place] * share % modulo) % modulo
+                    goal |= (state & without[place]) << bit
+
+                    if state >> masks - 1 - bit & 1 == 1 {
+                        is_whole = true
+                    }
+                }
+                if row == size - 1 {
+                    answer = (answer + (if is_whole { own } else { 0 })) % modulo
+                } else if own != 0 && goal != 0 {
+                    next.insert(goal, ((next.lookup(goal) ?? 0) + own) % modulo)
+                }
+            }
+        }
+
+        states = next
+    }
+
+    shared.print("$answer")
+}

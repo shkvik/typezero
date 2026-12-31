@@ -1,0 +1,17 @@
+namespace fortune_telling
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let petals = input.ints()
+    let total = shared.sum_of(petals)
+    let smallest = total
+
+    for value in petals {
+        if value % 2 == 1 {
+            smallest = std.num.min(smallest, value)
+        }
+    }
+
+    shared.print("${if total % 2 == 1 { total } else { total - smallest }}")
+}

@@ -1,0 +1,69 @@
+namespace segment_sum
+
+/// The set of digits after one more; the noughts in front do not count.
+priv fn extended(mask: u64, digit: u64) -> u64 {
+    if mask == 0 && digit == 0 { 0 } else { mask | 1u64 << digit }
+}
+
+priv fn fits(mask: u64, limit: i64) -> bool {
+    let different: u64 = 0
+    let left = mask
+
+    while left > 0 {
+        different += left % 2
+        left /= 2
+    }
+
+    different.to_i64() <= limit
+}
+
+priv fn total(top: i64, limit: i64) -> i64 {
+    let modulo: i64 = 998_244_353
+    let counts: Vec<i64> = Vec.filled(1024, 0)
+    let sums: Vec<i64> = Vec.filled(1024, 0)
+    let border: u64 = 0
+    let value: i64 = 0
+    let digits = "$top"
+
+    for place in 0..digits.len() {
+        let own = digits.byte(place).to_u64() - 48
+        let next_counts: Vec<i64> = Vec.filled(1024, 0)
+        let next_sums: Vec<i64> = Vec.filled(1024, 0)
+
+        for mask in 0u64..1024 {
+            for digit in 0u64..10 {
+                let next = extended(mask, digit)
+                next_counts[next] = (next_counts[next] + counts[mask]) % modulo
+                next_sums[next] = (next_sums[next] + sums[mask] * 10 + digit.to_i64() * counts[mask]) % modulo
+            }
+        }
+
+        for digit in 0..own {
+            let next = extended(border, digit)
+            next_counts[next] += 1
+            next_sums[next] = (next_sums[next] + value * 10 + digit.to_i64()) % modulo
+        }
+
+        border = extended(border, own)
+        value = (value * 10 + own.to_i64()) % modulo
+        counts = next_counts
+        sums = next_sums
+    }
+
+    let result = if fits(border, limit) { value } else { 0 }
+
+    for mask in 0u64..1024 {
+        if fits(mask, limit) {
+            result += sums[mask]
+        }
+    }
+
+    result % modulo
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (low, high, limit) = input.triple()
+    shared.print("${(total(high, limit) - total(low - 1, limit) + modulo) % modulo}")
+}

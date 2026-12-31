@@ -1,0 +1,13 @@
+namespace digital_counter
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let good: Vec<i64> = [2, 7, 2, 3, 3, 4, 2, 5, 1, 2]
+    let product: i64 = 1
+
+    for digit in std.bytes.of_str(input.text()) {
+        product *= good[(digit - '0').to_u64()]
+    }
+
+    shared.print("$product")
+}

@@ -1,0 +1,36 @@
+namespace maximum_subsequence
+
+priv fn sums_of(list: Vec<i64>, modulo: i64) -> Vec<i64> {
+    let sums: Vec<i64> = [0]
+
+    for number in list {
+        for index in 0..sums.len() {
+            sums.push((sums[index] + number) % modulo)
+        }
+    }
+
+    sums.sort()
+    sums
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, modulo) = input.pair()
+    let numbers = input.ints()
+    let half = numbers.len() / 2
+    let first = sums_of(numbers.slice(0, half), modulo)
+    let second = sums_of(numbers.slice(half, numbers.len()), modulo)
+    let place = second.len() - 1
+    let best = first[first.len() - 1] + second[place] - modulo
+
+    for own in first {
+        while place > 0 && own + second[place] >= modulo {
+            place -= 1
+        }
+        if own + second[place] < modulo {
+            best = std.num.max(best, own + second[place])
+        }
+    }
+
+    shared.print("$best")
+}

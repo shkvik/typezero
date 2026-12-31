@@ -1,0 +1,13 @@
+namespace ebony_and_ivory
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (a, b, c) = input.triple()
+    let left = c
+
+    while left > 0 && left % b != 0 {
+        left -= a
+    }
+
+    shared.print(if left >= 0 { "Yes" } else { "No" })
+}

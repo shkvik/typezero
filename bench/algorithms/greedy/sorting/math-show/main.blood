@@ -1,0 +1,25 @@
+namespace math_show
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (tasks, size, minutes) = input.triple()
+    let times = input.ints()
+    times.sort()
+    let whole = shared.sum_of(times)
+    let best: i64 = 0
+
+    for done in 0..=std.num.min(tasks, minutes / whole) {
+        let left = minutes - done * whole
+        let points = done * (size + 1)
+
+        for time in times {
+            let count = std.num.min(tasks - done, left / time)
+            points += count
+            left -= count * time
+        }
+
+        best = std.num.max(best, points)
+    }
+
+    shared.print("$best")
+}

@@ -1,0 +1,64 @@
+namespace sweets_game
+
+/// All the sets of neighbours in the lines of one direction; the lines of the cells are given.
+priv fn add_moves(mut moves: Set<u64>, lines: Vec<i64>) {
+    for line in -4i64..=4 {
+        let places: Vec<u64> = []
+
+        for index in 0..lines.len() {
+            if lines[index] == line {
+                places.push(index)
+            }
+        }
+
+        for from in 0..places.len() {
+            let own: u64 = 0
+
+            for index in from..places.len() {
+                own |= 1u64 << places[index]
+                moves.insert(own)
+            }
+        }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let rows: Vec<i64> = []
+    let slopes: Vec<i64> = []
+    let falls: Vec<i64> = []
+    let start: u64 = 0
+
+    for z in -2i64..=2 {
+        let x = std.num.max(-2, -2 - z)
+
+        for word in input.words() {
+            if word == "O" {
+                start |= 1u64 << rows.len()
+            }
+
+            rows.push(z)
+            slopes.push(x)
+            falls.push(x + z)
+            x += 1
+        }
+    }
+
+    let all: Set<u64> = Set.new()
+    add_moves(mut all, rows)
+    add_moves(mut all, slopes)
+    add_moves(mut all, falls)
+    let moves: Vec<u64> = []
+
+    for own in all.items_view() {
+        moves.push(own)
+    }
+
+    let wins: Vec<bool> = []
+
+    for mask in 0..=start {
+        wins.push(moves.any({ own => mask & own == own && !wins[mask ^ own] }))
+    }
+
+    shared.print(if wins[start] { "Karlsson" } else { "Lillebror" })
+}

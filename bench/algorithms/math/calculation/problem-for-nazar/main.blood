@@ -1,0 +1,35 @@
+namespace problem_for_nazar
+
+priv fn sum_to(count: i64) -> i64 {
+    let modulo: i64 = 1_000_000_007
+    let left = count
+    let odd: i64 = 0
+    let even: i64 = 0
+    let stage: i64 = 1
+    let is_odd = true
+
+    while left > 0 {
+        let own = std.num.min(stage, left)
+
+        if is_odd {
+            odd += own
+        } else {
+            even += own
+        }
+
+        left -= own
+        stage *= 2
+        is_odd = !is_odd
+    }
+
+    let first = odd % modulo
+    let second = even % modulo
+    (first * first + second * (second + 1)) % modulo
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (from, to) = input.pair()
+    shared.print("${(sum_to(to) - sum_to(from - 1) + modulo) % modulo}")
+}

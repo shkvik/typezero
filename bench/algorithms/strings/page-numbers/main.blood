@@ -1,0 +1,29 @@
+namespace page_numbers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let pages: Set<i64> = Set.new()
+
+    for page in input.text().split(",") {
+        pages.insert(std.num.parse_i64(page) ?? 0)
+    }
+
+    let parts: Vec<str> = []
+    let page: i64 = 1
+
+    while page <= 1000 {
+        if pages.contains(page) {
+            let start = page
+
+            while pages.contains(page + 1) {
+                page += 1
+            }
+
+            parts.push(if start == page { "$page" } else { "$start-$page" })
+        }
+
+        page += 1
+    }
+
+    shared.print(std.text.join(parts, ","))
+}

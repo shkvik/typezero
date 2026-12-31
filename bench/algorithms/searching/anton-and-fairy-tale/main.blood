@@ -1,0 +1,27 @@
+namespace anton_and_fairy_tale
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, grains) = input.pair()
+
+    if size <= grains {
+        shared.print("$size")
+
+        return
+    }
+
+    let low: i64 = 0
+    let high: i64 = 2_000_000_000
+
+    while high - low > 1 {
+        let middle = (low + high) / 2
+
+        if middle * (middle + 1) / 2 >= size - grains {
+            high = middle
+        } else {
+            low = middle
+        }
+    }
+
+    shared.print("${grains + high}")
+}

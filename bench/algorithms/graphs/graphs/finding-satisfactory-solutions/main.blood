@@ -1,0 +1,114 @@
+namespace finding_satisfactory_solutions
+
+/// A length of cycles and how many cycles have it.
+@derive(Copy)
+priv struct Kind {
+    length: i64
+    count: i64
+}
+
+priv fn cycles_of(items: Vec<i64>) -> Vec<Kind> {
+    let counts: Vec<i64> = Vec.filled(items.len() + 1, 0)
+    let visited: Vec<bool> = Vec.filled(items.len(), false)
+    let kinds: Vec<Kind> = []
+
+    for agent in 0..items.len() {
+        let length: u64 = 0
+        let own = agent
+
+        while !visited[own] {
+            visited[own] = true
+            own = (items[own] - 1).to_u64()
+            length += 1
+        }
+
+        counts[length] += 1
+    }
+
+    for length in 1..counts.len() {
+        if counts[length] > 0 {
+            kinds.push(Kind { length: length.to_i64(), count: counts[length] })
+        }
+    }
+
+    kinds
+}
+
+/// How many cycles of each length the state has.
+priv fn counts_of(kinds: Vec<Kind>, state: i64) -> Vec<i64> {
+    let rest = state
+    let counts: Vec<i64> = []
+
+    for kind in kinds {
+        counts.push(rest % (kind.count + 1))
+        rest /= kind.count + 1
+    }
+
+    counts
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let agents = input.int()
+    let kinds = cycles_of(input.ints())
+    let factorials = shared.Factorials.new(agents, modulo)
+    let states: i64 = 1
+
+    for kind in kinds {
+        states *= kind.count + 1
+    }
+
+    let weights: Vec<i64> = []
+
+    for near in 0..=agents {
+        let sum: i64 = 0
+
+        for better in 0..=std.num.min(near, agents - 1) {
+            let orders = factorials.of(better) * factorials.of(agents - 1 - better) % modulo
+            sum = (sum + factorials.choose(near, better) * orders) % modulo
+        }
+
+        weights.push(sum)
+    }
+
+    let all: Vec<Vec<i64>> = []
+
+    for state in 0..states {
+        all.push(counts_of(kinds, state))
+    }
+
+    let ways: Vec<i64> = [1]
+
+    for state in 1..all.len() {
+        let sum: i64 = 0
+
+        for part in 1..=state {
+            let chosen: i64 = 1
+            let cycles: i64 = 0
+            let size: i64 = 0
+            let rest: i64 = 0
+
+            for index in 0..kinds.len() {
+                let own = all[state][index]
+                let taken = all[part][index]
+                // There are 0 ways to take more cycles than the state has.
+                chosen = chosen * factorials.choose(own, taken) % modulo
+                cycles += taken
+                size += taken * kinds[index].length
+                rest += (own - taken) * kinds[index].length
+            }
+            if chosen == 0 {
+                continue
+            }
+
+            let free = shared.power(weights[rest.to_u64()], size, modulo)
+            let term = chosen * free % modulo * ways[state - part] % modulo
+            sum += if cycles % 2 == 1 { term } else { modulo - term }
+        }
+
+        ways.push(sum % modulo)
+    }
+
+    shared.print("${ways[ways.len() - 1]}")
+}

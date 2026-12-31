@@ -1,0 +1,28 @@
+namespace neko_and_akis_prank
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let pairs = input.int().to_u64()
+    // The nodes of one level of the trie by the number of the open brackets.
+    let ways: Vec<i64> = Vec.filled(pairs + 2, 0)
+    let answer: i64 = 0
+    ways[0] = 1
+
+    for length in 1..=2 * pairs {
+        let next: Vec<i64> = Vec.filled(pairs + 2, 0)
+
+        for balance in 0..=std.num.min(pairs, 2 * pairs - length) {
+            let opened = if balance > 0 { ways[balance - 1] } else { 0 }
+            next[balance] = (opened + ways[balance + 1]) % modulo
+
+            if length % 2 == 1 {
+                answer = (answer + next[balance]) % modulo
+            }
+        }
+
+        ways = next
+    }
+
+    shared.print("$answer")
+}

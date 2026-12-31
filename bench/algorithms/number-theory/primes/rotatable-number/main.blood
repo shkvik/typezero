@@ -1,0 +1,47 @@
+namespace rotatable_number
+
+priv fn factors(value: i64) -> Vec<i64> {
+    let result: Vec<i64> = []
+    let left = value
+    let factor: i64 = 2
+
+    while factor * factor <= left {
+        if left % factor == 0 {
+            result.push(factor)
+        }
+
+        while left % factor == 0 {
+            left /= factor
+        }
+
+        factor += 1
+    }
+    if left > 1 {
+        result.push(left)
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (length, limit) = input.pair()
+    let prime = length + 1
+
+    if factors(prime)[0] == prime {
+        let parts = factors(length)
+        let base = limit - 1
+
+        while base > 1 {
+            if base % prime != 0 && parts.all({ part => shared.power(base, length / part, prime) != 1 }) {
+                shared.print("$base")
+
+                return
+            }
+
+            base -= 1
+        }
+    }
+
+    shared.print("-1")
+}

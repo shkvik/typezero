@@ -1,0 +1,42 @@
+namespace aromas_search
+
+@derive(Copy)
+priv struct Node {
+    x: i64
+    y: i64
+}
+
+priv fn distance(one: Node, other: Node) -> i64 {
+    (one.x - other.x).abs() + (one.y - other.y).abs()
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let far: i64 = 40_000_000_000_000_000
+    let numbers = input.ints()
+    let (start_x, start_y, time) = input.triple()
+    let start = Node { x: start_x, y: start_y }
+    let nodes: Vec<Node> = []
+    let x = numbers[0]
+    let y = numbers[1]
+
+    while x <= far && y <= far {
+        nodes.push(Node { x, y })
+        x = x * numbers[2] + numbers[4]
+        y = y * numbers[3] + numbers[5]
+    }
+
+    let best: u64 = 0
+
+    for from in 0..nodes.len() {
+        for to in from..nodes.len() {
+            let near = std.num.min(distance(start, nodes[from]), distance(start, nodes[to]))
+
+            if near + distance(nodes[from], nodes[to]) <= time {
+                best = std.num.max(best, to - from + 1)
+            }
+        }
+    }
+
+    shared.print("$best")
+}

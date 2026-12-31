@@ -1,0 +1,56 @@
+namespace hot_bath
+
+@derive(Copy)
+priv struct Mix {
+    cold: i64
+    hot: i64
+    extra: i64
+}
+
+priv fn is_better(mix: Mix, other: Mix) -> bool {
+    let total = mix.cold + mix.hot
+    let other_total = other.cold + other.hot
+    let difference = mix.extra * other_total - other.extra * total
+    difference < 0 || difference == 0 && total > other_total
+}
+
+priv fn best_mix(t1: i64, t2: i64, x1: i64, x2: i64, t0: i64) -> Mix {
+    let below = t0 - t1
+    let above = t2 - t0
+
+    if above == 0 && below == 0 {
+        return Mix { cold: x1, hot: x2, extra: 0 }
+    }
+    if below == 0 {
+        return Mix { cold: x1, hot: 0, extra: 0 }
+    }
+
+    let found = Mix { cold: 0, hot: x2, extra: above * x2 }
+
+    if above == 0 {
+        return found
+    }
+
+    for cold in 1..=x1 {
+        let hot = (cold * below + above - 1) / above
+
+        if hot > x2 {
+            break
+        }
+
+        let mix = Mix { cold, hot, extra: above * hot - below * cold }
+
+        if is_better(mix, found) {
+            found = mix
+        }
+    }
+
+    found
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let mix = best_mix(numbers[0], numbers[1], numbers[2], numbers[3], numbers[4])
+    shared.print("${mix.cold} ${mix.hot}")
+}

@@ -1,0 +1,10 @@
+namespace lucky_ticket
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int().to_u64()
+    let digits = input.text()
+    let is_lucky = digits.count("4") + digits.count("7") == size
+    let is_equal = digits[0..size / 2].count("4") == digits[size / 2..size].count("4")
+    shared.print(if is_lucky && is_equal { "YES" } else { "NO" })
+}

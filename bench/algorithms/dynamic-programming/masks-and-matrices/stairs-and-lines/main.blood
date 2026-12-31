@@ -1,0 +1,85 @@
+namespace stairs_and_lines
+
+priv fn product(one: Vec<Vec<i64>>, other: Vec<Vec<i64>>) -> Vec<Vec<i64>> {
+    let size = other.len()
+    let result: Vec<Vec<i64>> = []
+
+    for row in 0..one.len() {
+        let line: Vec<i64> = Vec.filled(size, 0)
+
+        for middle in 0..size {
+            let value = one[row][middle]
+
+            if value == 0 {
+                continue
+            }
+
+            for column in 0..size {
+                line[column] = (line[column] + value * other[middle][column]) % 1_000_000_007
+            }
+        }
+
+        result.push(line)
+    }
+
+    result
+}
+
+/// The ways to paint the lines across a column, if some of its squares have both sides painted.
+priv fn ways(both: u64, height: u64) -> i64 {
+    let free: i64 = 0
+    let painted: i64 = 1
+
+    for row in 0..height {
+        let all = free + painted
+        painted = if both >> row & 1 == 1 { free } else { all }
+        free = if row == height - 1 { 0 } else { all }
+    }
+
+    painted
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let widths = input.ints()
+    let counts: Vec<i64> = [1]
+
+    for index in 0..widths.len() {
+        let height = index + 1
+        let size = 1u64 << height
+        let row: Vec<Vec<i64>> = [Vec.filled(size, 0)]
+
+        for mask in 0..counts.len() {
+            row[0][mask | size / 2] = counts[mask]
+        }
+
+        let square: Vec<Vec<i64>> = []
+
+        for left in 0..size {
+            let line: Vec<i64> = []
+
+            for right in 0..size {
+                line.push(ways(left & right, height))
+            }
+
+            square.push(line)
+        }
+
+        let rest = widths[index]
+
+        while rest > 0 {
+            if rest % 2 == 1 {
+                row = product(row, square)
+            }
+            if rest > 1 {
+                square = product(square, square)
+            }
+
+            rest /= 2
+        }
+
+        counts = row[0].clone()
+    }
+
+    shared.print("${counts[counts.len() - 1]}")
+}

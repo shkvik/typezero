@@ -1,0 +1,31 @@
+namespace logo_turtle
+
+priv fn farthest(commands: str, mut known: Map<str, i64>, index: u64, left: i64, direction: i64) -> i64 {
+    if left < 0 || index == commands.len() {
+        return if left >= 0 && left % 2 == 0 { 0 } else { -1000 }
+    }
+
+    let key = "$index $left $direction"
+    let saved = known.lookup(key) ?? -2000
+
+    if saved != -2000 {
+        return saved
+    }
+
+    let is_forward = commands.byte(index) == 70
+    let walked = if is_forward { left } else { left - 1 }
+    let turned = if is_forward { left - 1 } else { left }
+    let walk = direction + farthest(commands, mut known, index + 1, walked, direction)
+    let best = std.num.max(walk, farthest(commands, mut known, index + 1, turned, -direction))
+    known.insert(key, best)
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let commands = input.text()
+    let changes = input.int()
+    let known: Map<str, i64> = Map.new()
+    let forward = farthest(commands, mut known, 0, changes, 1)
+    shared.print("${std.num.max(forward, farthest(commands, mut known, 0, changes, -1))}")
+}

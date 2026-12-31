@@ -1,0 +1,19 @@
+namespace searching_for_graph
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+
+    for _ in 0..input.int() {
+        let (vertices, extra) = input.pair()
+        let edges = 2 * vertices + extra
+
+        for first in 1..=vertices {
+            for second in first + 1..=vertices {
+                if edges > 0 {
+                    shared.print("$first $second")
+                    edges -= 1
+                }
+            }
+        }
+    }
+}

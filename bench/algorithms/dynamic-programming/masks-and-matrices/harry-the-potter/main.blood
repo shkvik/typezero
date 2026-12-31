@@ -1,0 +1,106 @@
+namespace harry_the_potter
+
+/// The sorted sums of the parts of each set.
+priv fn sums_of(list: Vec<i64>) -> Vec<Vec<i64>> {
+    let all: Vec<Vec<i64>> = [[0]]
+
+    for mask in 1..1u64 << list.len() {
+        let last: u64 = 0
+
+        while mask >> last & 1 == 0 {
+            last += 1
+        }
+
+        let own = list[last]
+        let source = mask & mask - 1
+        let size = all[source].len()
+        let merged: Vec<i64> = []
+        let first: u64 = 0
+        let second: u64 = 0
+
+        while first < size || second < size {
+            if second == size || first < size && all[source][first] <= all[source][second] + own {
+                merged.push(all[source][first])
+                first += 1
+            } else {
+                merged.push(all[source][second] + own)
+                second += 1
+            }
+        }
+
+        all.push(merged)
+    }
+
+    all
+}
+
+/// If a set can be cleared with one step less than it has numbers: two of its parts have to be near enough.
+priv fn is_good(numbers: Vec<i64>, mask: u64, first: Vec<i64>, second: Vec<i64>) -> bool {
+    let sum: i64 = 0
+    let count: i64 = 0
+
+    for index in 0..numbers.len() {
+        if mask >> index & 1 == 1 {
+            sum += numbers[index]
+            count += 1
+        }
+    }
+    if (sum.abs() + count) % 2 == 0 {
+        return false
+    }
+
+    let needed: u64 = if sum.abs() < count { 3 } else { 1 }
+    let above = second.len()
+    let below = second.len()
+    let found: u64 = 0
+
+    for one in first {
+        while above > 0 && 2 * (one + second[above - 1]) >= sum + count {
+            above -= 1
+        }
+
+        while below > 0 && 2 * (one + second[below - 1]) > sum - count {
+            below -= 1
+        }
+
+        found += above - below
+
+        if found >= needed {
+            return true
+        }
+    }
+
+    false
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let numbers = input.ints().filter { number => number != 0 }
+    let half = numbers.len() / 2
+    let low = sums_of(numbers.slice(0, half))
+    let high = sums_of(numbers.slice(half, numbers.len()))
+    let all = (1u64 << numbers.len()) - 1
+    let groups: Vec<u64> = Vec.filled(all + 1, 0)
+
+    for mask in 1..=all {
+        if groups[mask] > 0 || !is_good(numbers, mask, low[mask % (1u64 << half)], high[mask >> half]) {
+            continue
+        }
+
+        let rest = all ^ mask
+        let part = rest
+
+        while true {
+            groups[part | mask] = std.num.max(groups[part | mask], groups[part] + 1)
+
+            if part == 0 {
+                break
+            }
+
+            part = part - 1 & rest
+        }
+    }
+
+    shared.print("${numbers.len() - groups[all]}")
+}

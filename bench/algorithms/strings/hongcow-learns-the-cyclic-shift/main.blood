@@ -1,0 +1,13 @@
+namespace hongcow_learns_the_cyclic_shift
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let word = input.text()
+    let shifts: Set<str> = Set.new()
+
+    for shift in 0..word.len() {
+        shifts.insert("${word[shift..word.len()]}${word[0..shift]}")
+    }
+
+    shared.print("${shifts.len()}")
+}

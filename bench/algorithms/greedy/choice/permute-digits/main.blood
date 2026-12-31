@@ -1,0 +1,32 @@
+namespace permute_digits
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let digits = std.bytes.of_str(input.text())
+    let second = input.text()
+    digits.sort()
+
+    if digits.len() < second.len() {
+        digits.reverse()
+        shared.print(digits.to_str() ?? "")
+
+        return
+    }
+
+    let left = digits.to_str() ?? ""
+    let answer = ""
+
+    while !left.is_empty() {
+        let size = left.len()
+        let taken = size - 1
+
+        while "$answer${left[taken..taken + 1]}${left[0..taken]}${left[taken + 1..size]}" > second {
+            taken -= 1
+        }
+
+        answer.push(left[taken..taken + 1])
+        left = "${left[0..taken]}${left[taken + 1..size]}"
+    }
+
+    shared.print(answer)
+}

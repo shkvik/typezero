@@ -1,0 +1,130 @@
+namespace vasily_the_bear_and_painting_square
+
+@derive(Copy)
+priv struct Choice {
+    mask: u64
+    moves: u64
+}
+
+/// The ways by the covered sides and the number of moves.
+priv fn table(moves: u64) -> Vec<Vec<i64>> {
+    let result: Vec<Vec<i64>> = []
+
+    for _ in 0u64..16 {
+        result.push(Vec.filled(moves + 1, 0))
+    }
+
+    result
+}
+
+priv fn crossed(ways: Vec<Vec<i64>>, choices: Vec<Choice>) -> Vec<Vec<i64>> {
+    let result = table(12)
+
+    for mask in 0u64..16 {
+        for count in 0u64..=12 {
+            for choice in choices {
+                if ways[mask][count] > 0 && count + choice.moves <= 12 {
+                    result[mask | choice.mask][count + choice.moves] += ways[mask][count]
+                }
+            }
+        }
+    }
+
+    result
+}
+
+priv fn ring() -> Vec<Vec<i64>> {
+    let ways = table(12)
+    ways[0][0] = 1
+
+    for side in 0u64..4 {
+        let own = 1u64 << side
+        let next = 1u64 << (side + 1) % 4
+        let none = Choice { mask: 0, moves: 0 }
+        let first = Choice { mask: own, moves: 1 }
+        let second = Choice { mask: next, moves: 1 }
+        let whole = Choice { mask: own | next, moves: 1 }
+        let both = Choice { mask: own | next, moves: 2 }
+        ways = crossed(ways, [none, first])
+        ways = crossed(ways, [none, first, second, whole, both])
+    }
+
+    ways
+}
+
+priv fn covers() -> Vec<Vec<i64>> {
+    let shapes: Vec<u64> = [1, 2, 4, 8, 3, 6, 12, 9]
+    let result = table(12)
+
+    for chosen in 0u64..256 {
+        let mask: u64 = 0
+        let count: u64 = 0
+        let is_right = true
+
+        for index in 0u64..8 {
+            if chosen >> index & 1 == 1 {
+                is_right = is_right && mask & shapes[index] == 0
+                mask |= shapes[index]
+                count += 1
+            }
+        }
+        if is_right {
+            result[mask][count] += 1
+        }
+    }
+
+    result
+}
+
+priv fn grown(states: Vec<Vec<i64>>, ways: Vec<Vec<i64>>, is_apart: bool) -> Vec<Vec<i64>> {
+    let moves = states[0].len() - 1
+    let result = table(moves)
+
+    for mask in 0u64..16 {
+        for count in 0..=moves {
+            let own = states[mask][count]
+
+            for extra in 0u64..16 {
+                if own == 0 || is_apart && mask & extra != 0 {
+                    continue
+                }
+
+                let goal = mask | extra
+
+                for more in 0..=std.num.min(12, moves - count) {
+                    result[goal][count + more] = (result[goal][count + more] + own * ways[extra][more]) % 1_000_000_007
+                }
+            }
+        }
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (levels, most) = input.pair()
+    let moves = most.to_u64()
+    let start = table(moves)
+    start[0][0] = 1
+    let rings = ring()
+    let cover = covers()
+    let states = grown(start, cover, true)
+
+    for _ in 0..levels {
+        states = grown(grown(states, rings, false), cover, true)
+    }
+
+    let answer: i64 = 0
+
+    for mask in 0u64..16 {
+        answer += states[mask][moves]
+    }
+
+    for factor in 1..=most {
+        answer = answer % modulo * factor
+    }
+
+    shared.print("${answer % modulo}")
+}

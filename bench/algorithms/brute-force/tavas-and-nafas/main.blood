@@ -1,0 +1,17 @@
+namespace tavas_and_nafas
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let teens = "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen"
+    let small = "zero one two three four five six seven eight nine $teens".split(" ")
+    let tens = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ")
+    let score = input.int().to_u64()
+
+    if score < 20 {
+        shared.print(small[score])
+    } else if score % 10 == 0 {
+        shared.print(tens[score / 10 - 2])
+    } else {
+        shared.print("${tens[score / 10 - 2]}-${small[score % 10]}")
+    }
+}

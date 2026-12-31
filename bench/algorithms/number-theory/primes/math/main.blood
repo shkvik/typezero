@@ -1,0 +1,37 @@
+namespace math
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let rest = input.int()
+    let product: i64 = 1
+    let counts: Vec<i64> = []
+    let factor: i64 = 2
+
+    while factor <= rest {
+        let count: i64 = 0
+
+        while rest % factor == 0 {
+            rest /= factor
+            count += 1
+        }
+        if count > 0 {
+            product *= factor
+            counts.push(count)
+        }
+
+        factor += 1
+    }
+
+    let steps: i64 = 0
+    let whole: i64 = 1
+
+    while counts.any({ count => count > whole }) {
+        whole *= 2
+        steps += 1
+    }
+    if counts.any({ count => count < whole }) {
+        steps += 1
+    }
+
+    shared.print("$product $steps")
+}

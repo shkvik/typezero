@@ -1,0 +1,32 @@
+namespace permutation_concatenation
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let size = input.int()
+    let taken: Vec<i64> = [1]
+
+    for index in 0..size {
+        taken.push(shared.at(taken, index) * (size - index) % modulo)
+    }
+
+    let all = shared.at(taken, size)
+    let length = all * size % modulo
+    let answer = length * (length + 1) % modulo * ((modulo + 1) / 2) % modulo
+    let counts: Vec<i64> = []
+
+    for common in 0..size - 1 {
+        let count = (shared.at(taken, common + 1) - shared.at(taken, common) + 2 * shared.at(taken, common - 1) + modulo) % modulo
+        counts.push(count)
+        answer -= common * count % modulo
+    }
+
+    answer -= (size - 1) * all % modulo
+
+    for index in 0..size - 1 {
+        let own = all - shared.at(counts, index) - (if index == 0 { 1 } else { 0 }) + modulo
+        answer -= (size + index) * (own % modulo) % modulo
+    }
+
+    shared.print("${(answer % modulo + modulo) % modulo}")
+}

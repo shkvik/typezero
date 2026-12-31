@@ -1,0 +1,16 @@
+namespace rank_list
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, place) = input.pair()
+    let teams: Vec<i64> = []
+
+    for _ in 0..count {
+        let (solved, penalty) = input.pair()
+        teams.push(penalty - 1000 * solved)
+    }
+
+    teams.sort()
+    let wanted = teams[(place - 1).to_u64()]
+    shared.print("${teams.filter({ team => team == wanted }).len()}")
+}

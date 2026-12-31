@@ -1,0 +1,28 @@
+namespace the_fraction
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+priv fn ten_power(exponent: u64) -> i64 {
+    let result: i64 = 1
+
+    for _ in 0..exponent {
+        result *= 10
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let text = input.text()
+    let bracket = text.find("(") ?? 2
+    let start = text[2..bracket]
+    let period = text[bracket + 1..text.len() - 1]
+    let nines = ten_power(period.len()) - 1
+    let over = (std.num.parse_i64(start) ?? 0) * nines + (std.num.parse_i64(period) ?? 0)
+    let under = nines * ten_power(start.len())
+    let divisor = common(over, under)
+    shared.print("${over / divisor}/${under / divisor}")
+}

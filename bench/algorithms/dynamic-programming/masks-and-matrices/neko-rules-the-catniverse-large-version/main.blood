@@ -1,0 +1,77 @@
+namespace neko_rules_the_catniverse_large_version
+
+priv fn ones(mask: u64) -> i64 {
+    let count: i64 = 0
+    let rest = mask
+
+    while rest > 0 {
+        rest = rest & rest - 1
+        count += 1
+    }
+
+    count
+}
+
+/// For each number of visits a matrix from one set of the last planets to another.
+priv fn product(one: Vec<i64>, other: Vec<i64>, depth: u64, masks: u64) -> Vec<i64> {
+    let result: Vec<i64> = Vec.filled(one.len(), 0)
+
+    for first in 0..depth {
+        for row in 0..masks {
+            for middle in 0..masks {
+                let value = one[(first * masks + row) * masks + middle]
+
+                if value == 0 {
+                    continue
+                }
+
+                for second in 0..depth - first {
+                    let goal = ((first + second) * masks + row) * masks
+                    let from = (second * masks + middle) * masks
+
+                    for column in 0..masks {
+                        result[goal + column] = (result[goal + column] + value * other[from + column]) % 1_000_000_007
+                    }
+                }
+            }
+        }
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (planets, given, reach) = input.triple()
+    let visits = given.to_u64()
+    let masks = 1u64 << reach.to_u64()
+    let depth = visits + 1
+    let square: Vec<i64> = Vec.filled(depth * masks * masks, 0)
+    let result: Vec<i64> = Vec.filled(depth * masks * masks, 0)
+
+    for mask in 0..masks {
+        let moved = mask * 2 % masks
+        result[mask * masks + mask] = 1
+        square[mask * masks + moved] += 1
+        square[(masks + mask) * masks + (moved | 1)] += ones(mask) + 1
+    }
+
+    let left = planets
+
+    while left > 0 {
+        if left % 2 == 1 {
+            result = product(result, square, depth, masks)
+        }
+
+        square = product(square, square, depth, masks)
+        left /= 2
+    }
+
+    let total: i64 = 0
+
+    for mask in 0..masks {
+        total += result[visits * masks * masks + mask]
+    }
+
+    shared.print("${total % 1_000_000_007}")
+}

@@ -1,0 +1,14 @@
+namespace ace_it
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let text = input.text()
+    let sum: i64 = 1
+
+    for place in 1..text.len() {
+        let digit = (text.byte(place) - '0').to_i64()
+        sum += if digit == 0 { 9 } else { digit }
+    }
+
+    shared.print("$sum")
+}

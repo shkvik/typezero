@@ -1,0 +1,9 @@
+namespace devu_the_singer_and_churu_the_joker
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (songs, duration) = input.pair()
+    let singing = shared.sum_of(input.ints())
+    let is_possible = singing + 10 * (songs - 1) <= duration
+    shared.print("${if is_possible { (duration - singing) / 5 } else { -1 }}")
+}

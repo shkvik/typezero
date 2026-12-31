@@ -1,0 +1,50 @@
+namespace numbers_joke
+
+priv fn digit_sum(value: i64) -> i64 {
+    let sum: i64 = 0
+    let rest = value
+
+    while rest > 0 {
+        sum += rest % 10
+        rest /= 10
+    }
+
+    sum
+}
+
+priv fn is_smith(value: i64) -> bool {
+    let rest = value
+    let sum: i64 = 0
+    let factor: i64 = 2
+
+    while factor * factor <= rest {
+        while rest % factor == 0 {
+            rest /= factor
+            sum += digit_sum(factor)
+        }
+
+        factor += 1
+    }
+    if rest == value {
+        return false
+    }
+
+    sum + (if rest > 1 { digit_sum(rest) } else { 0 }) == digit_sum(value)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let wanted = input.int()
+    let number: i64 = 1
+    let found: i64 = 0
+
+    while found < wanted {
+        number += 1
+
+        if is_smith(number) {
+            found += 1
+        }
+    }
+
+    shared.print("$number")
+}

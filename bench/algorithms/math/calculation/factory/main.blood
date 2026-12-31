@@ -1,0 +1,13 @@
+namespace factory
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (start, modulo) = input.pair()
+    let details = start
+
+    for _ in 0..modulo {
+        details = 2 * details % modulo
+    }
+
+    shared.print(if details == 0 { "Yes" } else { "No" })
+}

@@ -1,0 +1,147 @@
+namespace lift_and_throw
+
+/// A state in bits: three places of 6 bits, then the marks "moved", "lifted", "thrown" and
+/// "holds the one after the next" of the three people.
+priv struct Search {
+    moves: Vec<u64>
+    throws: Vec<u64>
+    seen: Vec<u64>
+    stack: Vec<u64>
+    best: u64
+}
+
+priv fn place_of(state: u64, who: u64) -> u64 {
+    state >> (6 * who) & 63
+}
+
+priv fn flag(state: u64, bit: u64) -> bool {
+    state >> (18 + bit) & 1 == 1
+}
+
+/// The one whom a person holds, 3 for nobody.
+priv fn held_by(state: u64, who: u64) -> u64 {
+    if !flag(state, 3 + who) || flag(state, 6 + who) {
+        return 3
+    }
+
+    (who + (if flag(state, 9 + who) { 2 } else { 1 })) % 3
+}
+
+priv fn visit(mut search: Search, state: u64) {
+    let bit: u64 = 1u64 << (state & 63)
+
+    if search.seen[state >> 6] & bit == 0 {
+        search.seen[state >> 6] |= bit
+        search.stack.push(state)
+    }
+}
+
+priv fn placed(mut search: Search, state: u64, who: u64, place: u64) -> u64 {
+    search.best = std.num.max(search.best, place)
+    state & ~(63u64 << (6 * who)) | std.num.min(place, 63) << (6 * who)
+}
+
+priv fn least_of(place: u64, range: u64) -> u64 {
+    if place > range { place - range } else { 1 }
+}
+
+priv fn move_to(mut search: Search, state: u64, who: u64) {
+    if flag(state, who) {
+        return
+    }
+
+    let place = place_of(state, who)
+    let range = search.moves[who]
+
+    for goal in least_of(place, range)..=place + range {
+        if goal != place_of(state, (who + 1) % 3) && goal != place_of(state, (who + 2) % 3) {
+            let next = placed(mut search, state, who, goal) | 1u64 << (18 + who)
+            visit(mut search, next)
+        }
+    }
+}
+
+priv fn lift(mut search: Search, state: u64, who: u64, held: Vec<u64>) {
+    if flag(state, 3 + who) {
+        return
+    }
+
+    let place = place_of(state, who)
+
+    for turn in 1u64..=2 {
+        let other = (who + turn) % 3
+        let far = place_of(state, other)
+
+        if (far != place + 1 && place != far + 1) || held.contains(other) {
+            continue
+        }
+
+        let lifted = placed(mut search, state | 1u64 << (21 + who) | (turn - 1) << (27 + who), other, place)
+
+        if held[other] < 3 {
+            lifted = placed(mut search, lifted, held[other], place)
+        }
+
+        visit(mut search, lifted)
+    }
+}
+
+priv fn hurl(mut search: Search, state: u64, who: u64, load: u64, second: u64) {
+    let place = place_of(state, who)
+    let range = search.throws[who]
+    let third = 3 - who - load
+
+    for goal in least_of(place, range)..=place + range {
+        if goal == place || second == 3 && goal == place_of(state, third) {
+            continue
+        }
+
+        let freed = (state | 1u64 << (24 + who)) & ~(1u64 << (27 + who))
+        let thrown = placed(mut search, freed, load, goal)
+
+        if second < 3 {
+            thrown = placed(mut search, thrown, second, goal)
+        }
+
+        visit(mut search, thrown)
+    }
+}
+
+priv fn explore(mut search: Search, state: u64) {
+    let held: Vec<u64> = [held_by(state, 0), held_by(state, 1), held_by(state, 2)]
+
+    for who in 0..3u64 {
+        if held.contains(who) {
+            continue
+        }
+        if held[who] == 3 {
+            move_to(mut search, state, who)
+            lift(mut search, state, who, held)
+        } else {
+            hurl(mut search, state, who, held[who], held[held[who]])
+        }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let search = Search { moves: [], throws: [], seen: Vec.filled(1 << 24, 0), stack: [], best: 0 }
+    let start: u64 = 0
+
+    for who in 0..3u64 {
+        let (place, move_range, throw_range) = input.triple()
+        search.moves.push(move_range.to_u64())
+        search.throws.push(throw_range.to_u64())
+        search.best = std.num.max(search.best, place.to_u64())
+        start |= place.to_u64() << (6 * who)
+    }
+
+    search.stack.push(start)
+
+    while !search.stack.is_empty() {
+        let state = search.stack.pop() ?? 0
+        explore(mut search, state)
+    }
+
+    shared.print("${search.best}")
+}

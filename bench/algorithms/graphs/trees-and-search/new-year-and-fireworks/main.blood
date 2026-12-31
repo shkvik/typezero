@@ -1,0 +1,33 @@
+namespace new_year_and_fireworks
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let steps_x: Vec<i64> = [0, 1, 1, 1, 0, -1, -1, -1]
+    let steps_y: Vec<i64> = [1, 1, 0, -1, -1, -1, 0, 1]
+    input.int()
+    let visited: Set<(i64, i64)> = Set.new()
+    // The parts of one level: where they start and their directions.
+    let parts: Set<(i64, i64, u64)> = Set.new()
+    parts.insert((0, 0, 0))
+
+    for time in input.ints() {
+        let next: Set<(i64, i64, u64)> = Set.new()
+
+        for (x, y, direction) in parts.items_view() {
+            for cell in 0..time {
+                visited.insert((x + cell * steps_x[direction], y + cell * steps_y[direction]))
+            }
+
+            let last_x = x + (time - 1) * steps_x[direction]
+            let last_y = y + (time - 1) * steps_y[direction]
+
+            for turned in [(direction + 1) % 8, (direction + 7) % 8] {
+                next.insert((last_x + steps_x[turned], last_y + steps_y[turned], turned))
+            }
+        }
+
+        parts = next
+    }
+
+    shared.print("${visited.len()}")
+}

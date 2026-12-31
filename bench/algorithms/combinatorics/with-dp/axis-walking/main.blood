@@ -1,0 +1,41 @@
+namespace axis_walking
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let steps = input.ints()
+    input.int()
+    let bad = input.ints()
+    let size = 1u64 << steps.len()
+    let sums: Vec<i32> = Vec.filled(size, 0)
+
+    for index in 0..steps.len() {
+        let bit = 1u64 << index
+
+        for mask in 0..bit {
+            sums[mask + bit] = std.num.min(sums[mask].to_i64() + steps[index], 2_000_000_000).to_i32()
+        }
+    }
+
+    let ways: Vec<i32> = Vec.filled(size, 0)
+    ways[0] = 1
+
+    for mask in 1..size {
+        if bad.contains(sums[mask].to_i64()) {
+            continue
+        }
+
+        let total: i64 = 0
+        let left = mask
+
+        while left != 0 {
+            let rest = left & left - 1
+            total += ways[mask ^ left ^ rest].to_i64()
+            left = rest
+        }
+
+        ways[mask] = (total % 1_000_000_007).to_i32()
+    }
+
+    shared.print("${ways[size - 1]}")
+}

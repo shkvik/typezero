@@ -1,0 +1,38 @@
+namespace borya_and_hanabi
+
+priv fn shown(mask: u64, hint: u64) -> u64 {
+    if mask >> hint & 1 == 1 { hint } else { 10 }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let cards: Set<str> = Set.new()
+
+    for card in input.words() {
+        cards.insert(card.clone())
+    }
+
+    let best: u64 = 10
+
+    for mask in 0..1024u64 {
+        let seen: Set<u64> = Set.new()
+
+        for card in cards.items_view() {
+            let color = "RGBYW".find(card[0..1]) ?? 0
+            let value = 5 + ("12345".find(card[1..2]) ?? 0)
+            seen.insert(11 * shown(mask, color) + shown(mask, value))
+        }
+
+        let hints: u64 = 0
+
+        for hint in 0..10u64 {
+            hints += mask >> hint & 1
+        }
+        if seen.len() == cards.len() {
+            best = std.num.min(best, hints)
+        }
+    }
+
+    shared.print("$best")
+}

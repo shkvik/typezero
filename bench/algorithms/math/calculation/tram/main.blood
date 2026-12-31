@@ -1,0 +1,28 @@
+namespace tram
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (end, from, to) = input.triple()
+    let (tram_pace, own_pace) = input.pair()
+    let (start, side) = input.pair()
+    let wanted: i64 = if to > from { 1 } else { -1 }
+    let place = start
+    let step = side
+    let meters: i64 = 0
+
+    while place != from || step != wanted {
+        if place + step < 0 || place + step > end {
+            step = -step
+
+            if place == from && step == wanted {
+                break
+            }
+        }
+
+        place += step
+        meters += 1
+    }
+
+    let distance = (from - to).abs()
+    shared.print("${std.num.min(distance * own_pace, (meters + distance) * tram_pace)}")
+}

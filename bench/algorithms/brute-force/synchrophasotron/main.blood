@@ -1,0 +1,70 @@
+namespace synchrophasotron
+
+@derive(Copy)
+priv struct Pipe {
+    least: i64
+    most: i64
+    active: i64
+}
+
+priv fn pour(pipes: Vec<Vec<Pipe>>, from: u64, to: u64, left: i64, code: i64, paid: i64, mut goals: Map<i64, i64>) {
+    if to == pipes.len() {
+        if left == 0 || from == 0 {
+            goals.insert(code, std.num.max(goals.lookup(code) ?? -1, paid))
+        }
+
+        return
+    }
+
+    let pipe = pipes[from][to]
+
+    for flow in pipe.least..=pipe.most {
+        if from > 0 && flow > left {
+            break
+        }
+
+        let own = if flow > 0 { pipe.active + flow * flow } else { 0 }
+        let moved = code + (flow << (5 * to).to_i64())
+        pour(pipes, from, to + 1, left - flow, moved, paid + own, mut goals)
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let nodes = input.int().to_u64()
+    let pipes: Vec<Vec<Pipe>> = Vec.filled(nodes, Vec.filled(nodes, Pipe { least: 0, most: 0, active: 0 }))
+
+    for _ in 0..nodes * (nodes - 1) / 2 {
+        let line = input.ints()
+        pipes[line[0].to_u64() - 1][line[1].to_u64() - 1] = Pipe { least: line[2], most: line[3], active: line[4] }
+    }
+
+    let states: Map<i64, i64> = Map.new()
+    pour(pipes, 0, 1, 0, 0, 0, mut states)
+
+    for node in 1..nodes - 1 {
+        let next: Map<i64, i64> = Map.new()
+        let shift = (5 * node).to_i64()
+
+        for (state, paid) in states.entries() {
+            let amount = state >> shift & 31
+            pour(pipes, node, node + 1, amount, state - (amount << shift), paid, mut next)
+        }
+
+        states = next
+    }
+
+    let fuel: i64 = -1
+    let sum: i64 = -1
+
+    for (state, paid) in states.entries() {
+        let amount = state >> (5 * (nodes - 1)).to_i64()
+
+        if fuel < 0 || amount < fuel || amount == fuel && paid > sum {
+            fuel = amount
+            sum = paid
+        }
+    }
+
+    shared.print("$fuel $sum")
+}

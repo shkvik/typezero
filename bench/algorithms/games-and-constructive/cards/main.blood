@@ -1,0 +1,36 @@
+namespace cards
+
+priv fn is_possible(count: u64, different: u64, size: u64, most: u64) -> bool {
+    if different != 2 {
+        return different == 3 || count > 0
+    }
+    if size == 2 { count == 0 } else { most < size - 1 || count < 2 }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.text()
+    let cards = input.text()
+    let different: u64 = 0
+    let most: u64 = 0
+
+    for color in ["B", "G", "R"] {
+        let count = cards.count(color)
+
+        if count > 0 {
+            different += 1
+        }
+
+        most = std.num.max(most, count)
+    }
+
+    let answer: Vec<str> = []
+
+    for color in ["B", "G", "R"] {
+        if is_possible(cards.count(color), different, cards.len(), most) {
+            answer.push(color.clone())
+        }
+    }
+
+    shared.print(std.text.join(answer, ""))
+}

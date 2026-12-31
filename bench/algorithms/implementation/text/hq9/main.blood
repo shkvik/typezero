@@ -1,0 +1,7 @@
+namespace hq9
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let program = input.text()
+    shared.print(if program.contains("H") || program.contains("Q") || program.contains("9") { "YES" } else { "NO" })
+}

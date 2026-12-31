@@ -1,0 +1,13 @@
+namespace coder
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int().to_u64()
+    let even = "C.".repeat(size)
+    let odd = ".C".repeat(size)
+    shared.print("${(size * size + 1) / 2}")
+
+    for row in 0..size {
+        shared.print(if row % 2 == 0 { even[0..size] } else { odd[0..size] })
+    }
+}

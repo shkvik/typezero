@@ -1,0 +1,25 @@
+namespace pairs_of_numbers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let number = input.int()
+    let best = number - 1
+
+    for other in 1..number {
+        let a = number
+        let b = other
+        let steps: i64 = 0
+
+        while b > 0 {
+            let rest = a % b
+            steps += a / b
+            a = b
+            b = rest
+        }
+        if a == 1 {
+            best = std.num.min(best, steps - 1)
+        }
+    }
+
+    shared.print("$best")
+}

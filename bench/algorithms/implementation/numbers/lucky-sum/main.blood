@@ -1,0 +1,32 @@
+namespace lucky_sum
+
+priv fn build(value: i64, digits: i64, mut lucky: Vec<i64>) {
+    if digits > 0 {
+        lucky.push(value)
+    }
+    if digits < 10 {
+        build(value * 10 + 4, digits + 1, mut lucky)
+        build(value * 10 + 7, digits + 1, mut lucky)
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (from, to) = input.pair()
+    let lucky: Vec<i64> = []
+    build(0, 0, mut lucky)
+    lucky.sort()
+    let answer: i64 = 0
+    let place = from
+
+    for number in lucky {
+        let last = std.num.min(number, to)
+
+        if last >= place {
+            answer += number * (last - place + 1)
+            place = last + 1
+        }
+    }
+
+    shared.print("$answer")
+}

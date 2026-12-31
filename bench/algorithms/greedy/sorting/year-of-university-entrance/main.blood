@@ -1,0 +1,9 @@
+namespace year_of_university_entrance
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let count = input.int()
+    let years = input.ints()
+    years.sort()
+    shared.print("${shared.at(years, count / 2)}")
+}

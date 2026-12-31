@@ -1,0 +1,10 @@
+namespace food_on_the_plane
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let place = input.text()
+    let last = place.len() - 1
+    let row = (std.num.parse_i64(place[0..last]) ?? 1) - 1
+    let seat = ("fedabc".find(place[last..last + 1]) ?? 0) + 1
+    shared.print("${row / 4 * 16 + row % 2 * 7 + seat.to_i64()}")
+}

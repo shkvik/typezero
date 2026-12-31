@@ -1,0 +1,271 @@
+/// Power series modulo a prime below 2^30, multiplied by the number theoretic transform.
+/// The numbers of the transform are kept times 2^30, so a product needs no division (Montgomery).
+namespace series
+
+pub struct Series {
+    modulo: i64
+    factor: i64
+    roots: Vec<i64>
+    inverses: Vec<i64>
+}
+
+/// The size is a power of two, at least twice the length of the longest product.
+pub fn Series.new(size: u64, modulo: i64) -> Series {
+    let inverse: i64 = 1
+
+    for _ in 0u64..5 {
+        inverse = inverse * (2 - modulo * inverse & 1073741823) & 1073741823
+    }
+
+    let base: i64 = 2
+
+    while shared.power(base, (modulo - 1) / 2, modulo) == 1 {
+        base += 1
+    }
+
+    let roots: Vec<i64> = Vec.filled(size, 0)
+    let half: u64 = 1
+
+    while half < size {
+        let step = shared.power(base, (modulo - 1) / (2 * half).to_i64(), modulo)
+        let root = 1073741824 % modulo
+
+        for index in 0..half {
+            roots[half + index] = root
+            root = root * step % modulo
+        }
+
+        half *= 2
+    }
+
+    let inverses: Vec<i64> = [0, 1]
+
+    for index in 2..=size.to_i64() {
+        inverses.push((modulo - modulo / index) * inverses[(modulo % index).to_u64()] % modulo)
+    }
+
+    Series { modulo, factor: -inverse & 1073741823, roots, inverses }
+}
+
+pub fn Series.product(own: Series, one: Vec<i64>, other: Vec<i64>, size: u64) -> Vec<i64> {
+    let first = padded(one, size, 2 * size)
+    let second = padded(other, size, 2 * size)
+
+    own.forward(mut first)
+    own.forward(mut second)
+
+    for index in 0..first.len() {
+        first[index] = own.times(first[index], second[index])
+    }
+
+    own.restore(mut first)
+    first.truncate(size)
+
+    first
+}
+
+pub fn Series.inverse(own: Series, series: Vec<i64>, size: u64) -> Vec<i64> {
+    let unit = 1073741824 % own.modulo
+    let square = unit * unit % own.modulo
+    let two = 2 * shared.power(unit, own.modulo - 2, own.modulo) % own.modulo
+    let result: Vec<i64> = [shared.power(series[0], own.modulo - 2, own.modulo)]
+    let known: u64 = 1
+
+    while known < size {
+        let given = padded(series, 2 * known, 4 * known)
+        let next = padded(result, known, 4 * known)
+
+        own.forward(mut given)
+        own.forward(mut next)
+
+        for index in 0..next.len() {
+            let left = two - own.times(given[index], next[index])
+            let rest = if left < 0 { left + own.modulo } else { left }
+
+            next[index] = own.times(own.times(next[index], square), rest)
+        }
+
+        own.restore(mut next)
+        known *= 2
+        next.truncate(known)
+        result = next
+    }
+
+    result
+}
+
+pub fn Series.exponent(own: Series, series: Vec<i64>, size: u64) -> Vec<i64> {
+    let result: Vec<i64> = [1]
+    let known: u64 = 1
+
+    while known < size {
+        known *= 2
+
+        let slope = own.derivative(result)
+        let log = own.integral(own.product(slope, own.inverse(result, known), known))
+        let change = padded(series, known, known)
+
+        for index in 0..known {
+            let left = change[index] - log[index]
+
+            change[index] = if left < 0 { left + own.modulo } else { left }
+        }
+
+        change[0] = 1
+        result = own.product(result, change, known)
+    }
+
+    result
+}
+
+pub fn Series.logarithm(own: Series, series: Vec<i64>, size: u64) -> Vec<i64> {
+    own.integral(own.product(own.derivative(series), own.inverse(series, size), size))
+}
+
+pub fn Series.power(own: Series, series: Vec<i64>, exponent: i64, size: u64) -> Vec<i64> {
+    own.exponent(own.scaled(own.logarithm(series, size), exponent), size)
+}
+
+pub fn Series.scaled(own: Series, series: Vec<i64>, factor: i64) -> Vec<i64> {
+    let near = (factor % own.modulo + own.modulo) % own.modulo
+
+    series.map { value => value * near % own.modulo }
+}
+
+pub fn Series.sum(own: Series, one: Vec<i64>, other: Vec<i64>) -> Vec<i64> {
+    let result: Vec<i64> = []
+
+    for index in 0..one.len() {
+        result.push((one[index] + other[index]) % own.modulo)
+    }
+
+    result
+}
+
+/// One minus the series.
+pub fn Series.from_one(own: Series, series: Vec<i64>) -> Vec<i64> {
+    let result = series.map { value => (own.modulo - value) % own.modulo }
+
+    result[0] = (result[0] + 1) % own.modulo
+
+    result
+}
+
+/// The transform of a series, for products that are added up before going back.
+pub fn Series.spectrum(own: Series, series: Vec<i64>, size: u64) -> Vec<i64> {
+    let result = padded(series, size, size)
+
+    own.forward(mut result)
+
+    result
+}
+
+pub fn Series.joined(own: Series, one: Vec<i64>, other: Vec<i64>) -> Vec<i64> {
+    let result: Vec<i64> = []
+
+    for index in 0..one.len() {
+        result.push(own.times(one[index], other[index]))
+    }
+
+    result
+}
+
+/// Turns a product of transforms back into a series.
+pub fn Series.restore(own: Series, mut values: Vec<i64>) {
+    let size = values.len()
+    let half: u64 = 1
+
+    while half < size {
+        let start: u64 = 0
+
+        while start < size {
+            for index in start..start + half {
+                let a = values[index]
+                let b = own.times(values[index + half], own.roots[half + index - start])
+                let sum = a + b
+                let left = a - b
+
+                values[index] = if sum >= own.modulo { sum - own.modulo } else { sum }
+                values[index + half] = if left < 0 { left + own.modulo } else { left }
+            }
+
+            start += 2 * half
+        }
+
+        half *= 2
+    }
+
+    let unit = 1073741824 % own.modulo
+    let share = shared.power(size.to_i64(), own.modulo - 2, own.modulo)
+    let factor = unit * unit % own.modulo * share % own.modulo
+
+    for index in 1..size / 2 {
+        values.swap(index, size - index)
+    }
+
+    for index in 0..size {
+        values[index] = own.times(values[index], factor)
+    }
+}
+
+priv fn Series.forward(own: Series, mut values: Vec<i64>) {
+    let size = values.len()
+    let half = size / 2
+
+    while half >= 1 {
+        let start: u64 = 0
+
+        while start < size {
+            for index in start..start + half {
+                let a = values[index]
+                let b = values[index + half]
+                let sum = a + b
+
+                values[index] = if sum >= own.modulo { sum - own.modulo } else { sum }
+                values[index + half] = own.times(a - b + own.modulo, own.roots[half + index - start])
+            }
+
+            start += 2 * half
+        }
+
+        half /= 2
+    }
+}
+
+priv fn Series.times(own: Series, a: i64, b: i64) -> i64 {
+    let whole = a * b
+    let part = (whole & 1073741823) * own.factor & 1073741823
+    let result = whole + part * own.modulo >> 30
+
+    if result >= own.modulo { result - own.modulo } else { result }
+}
+
+priv fn padded(series: Vec<i64>, size: u64, whole: u64) -> Vec<i64> {
+    let result: Vec<i64> = Vec.filled(whole, 0)
+
+    for index in 0..std.num.min(size, series.len()) {
+        result[index] = series[index]
+    }
+
+    result
+}
+
+priv fn Series.derivative(own: Series, series: Vec<i64>) -> Vec<i64> {
+    let result: Vec<i64> = Vec.filled(series.len(), 0)
+
+    for index in 1..series.len() {
+        result[index - 1] = series[index] * index.to_i64() % own.modulo
+    }
+
+    result
+}
+
+priv fn Series.integral(own: Series, series: Vec<i64>) -> Vec<i64> {
+    let result: Vec<i64> = Vec.filled(series.len(), 0)
+
+    for index in 1..series.len() {
+        result[index] = series[index - 1] * own.inverses[index] % own.modulo
+    }
+
+    result
+}

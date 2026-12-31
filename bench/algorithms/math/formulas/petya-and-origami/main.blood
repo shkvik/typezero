@@ -1,0 +1,13 @@
+namespace petya_and_origami
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (friends, sheets) = input.pair()
+    let books: i64 = 0
+
+    for count in [2i64, 5, 8] {
+        books += (count * friends + sheets - 1) / sheets
+    }
+
+    shared.print("$books")
+}

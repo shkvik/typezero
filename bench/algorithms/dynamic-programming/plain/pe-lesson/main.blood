@@ -1,0 +1,29 @@
+namespace pe_lesson
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let students = input.int()
+    let single: i64 = 0
+
+    for limit in input.ints() {
+        if limit == 1 {
+            single += 1
+        }
+    }
+
+    let before: i64 = 1
+    let ways: i64 = 1
+
+    for count in 2..=single {
+        let next = (ways + (count - 1) * before) % modulo
+        before = ways
+        ways = next
+    }
+
+    for count in single + 1..=students {
+        ways = ways * count % modulo
+    }
+
+    shared.print("$ways")
+}

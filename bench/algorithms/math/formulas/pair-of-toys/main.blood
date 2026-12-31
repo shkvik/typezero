@@ -1,0 +1,9 @@
+namespace pair_of_toys
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (toys, sum) = input.pair()
+    let low = std.num.max(1, sum - toys)
+    let high = (sum - 1) / 2
+    shared.print("${std.num.max(0, high - low + 1)}")
+}

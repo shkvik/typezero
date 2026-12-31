@@ -1,0 +1,60 @@
+namespace abracadabra
+
+@derive(Copy)
+priv struct Piece {
+    from: i64
+    to: i64
+}
+
+priv fn size_of(piece: Piece) -> i64 {
+    piece.to - piece.from + 1
+}
+
+priv fn halves(piece: Piece, middle: i64) -> Vec<Piece> {
+    let parts: Vec<Piece> = []
+
+    if piece.from < middle {
+        parts.push(Piece { from: piece.from, to: std.num.min(piece.to, middle - 1) })
+    }
+    if piece.to > middle {
+        parts.push(Piece { from: std.num.max(piece.from, middle + 1) - middle, to: piece.to - middle })
+    }
+
+    parts
+}
+
+priv fn longest(first: Piece, second: Piece, level: i64) -> i64 {
+    let middle = 1i64 << (level - 1)
+    let last = 2 * middle - 1
+
+    if first.from == 1 && first.to == last {
+        return size_of(second)
+    }
+    if second.from == 1 && second.to == last {
+        return size_of(first)
+    }
+
+    let best = std.num.max(0, std.num.min(first.to, second.to) - std.num.max(first.from, second.from) + 1)
+
+    if level == 1 {
+        return best
+    }
+
+    for one in halves(first, middle) {
+        for other in halves(second, middle) {
+            if std.num.min(size_of(one), size_of(other)) > best {
+                best = std.num.max(best, longest(one, other, level - 1))
+            }
+        }
+    }
+
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let first = Piece { from: numbers[0], to: numbers[1] }
+    let second = Piece { from: numbers[2], to: numbers[3] }
+    shared.print("${longest(first, second, 30)}")
+}

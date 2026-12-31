@@ -1,0 +1,15 @@
+namespace strongly_connected_city
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.text()
+    let rows = std.bytes.of_str(input.text())
+    let columns = std.bytes.of_str(input.text())
+    let top = rows[0]
+    let bottom = rows[rows.len() - 1]
+    let left = columns[0]
+    let right = columns[columns.len() - 1]
+    let is_right = top == '>' && right == 'v' && bottom == '<' && left == '^'
+    let is_left = top == '<' && right == '^' && bottom == '>' && left == 'v'
+    shared.print(if is_right || is_left { "YES" } else { "NO" })
+}

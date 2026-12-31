@@ -1,0 +1,15 @@
+namespace monitor
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let divisor = common(numbers[2], numbers[3])
+    let width = numbers[2] / divisor
+    let height = numbers[3] / divisor
+    let times = std.num.min(numbers[0] / width, numbers[1] / height)
+    shared.print("${times * width} ${times * height}")
+}

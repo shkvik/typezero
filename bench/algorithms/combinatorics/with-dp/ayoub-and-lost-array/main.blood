@@ -1,0 +1,27 @@
+namespace ayoub_and_lost_array
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, low, high) = input.triple()
+    let counts: Vec<i64> = []
+
+    for rest in 0i64..3 {
+        counts.push((high + 3 - rest) / 3 - (low + 2 - rest) / 3)
+    }
+
+    let ways: Vec<i64> = [1, 0, 0]
+
+    for _ in 0..size {
+        let next: Vec<i64> = [0, 0, 0]
+
+        for sum in 0u64..3 {
+            for rest in 0u64..3 {
+                next[sum] = (next[sum] + counts[rest] * ways[(sum + 3 - rest) % 3]) % 1_000_000_007
+            }
+        }
+
+        ways = next
+    }
+
+    shared.print("${ways[0]}")
+}

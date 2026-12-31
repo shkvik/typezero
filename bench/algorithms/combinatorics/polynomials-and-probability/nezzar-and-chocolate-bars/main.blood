@@ -1,0 +1,92 @@
+namespace nezzar_and_chocolate_bars
+
+/// The part with the whole power of the bar and the part with a power less by one.
+@derive(Copy)
+priv struct Term {
+    own: i64
+    less: i64
+}
+
+priv fn inverse_of(value: i64) -> i64 {
+    shared.power(value, 998_244_351, 998_244_353)
+}
+
+priv fn terms_of(bar: i64, longest: i64, inverse_total: i64, factorials: shared.Factorials) -> Vec<Term> {
+    let modulo: i64 = 998_244_353
+    let terms: Vec<Term> = [Term { own: 1, less: 0 }]
+    let cuts: i64 = 1
+
+    while bar - cuts * longest > 0 {
+        let weight = (bar - cuts * longest) * inverse_total % modulo
+        let sign = if cuts % 2 == 0 { 1 } else { modulo - 1 }
+        let near = sign * shared.power(weight, cuts - 1, modulo) % modulo
+        let own = near * weight % modulo * inverse_of(factorials.of(cuts)) % modulo
+        terms.push(Term { own, less: near * inverse_of(factorials.of(cuts - 1)) % modulo })
+        cuts += 1
+    }
+
+    terms
+}
+
+priv fn table(rows: u64, columns: u64) -> Vec<Vec<i64>> {
+    let result: Vec<Vec<i64>> = []
+
+    for _ in 0..rows {
+        result.push(Vec.filled(columns, 0))
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (_, longest) = input.pair()
+    let bars = input.ints()
+    let total = shared.sum_of(bars)
+    let factorials = shared.Factorials.new(total / longest + 2, modulo)
+    let inverse_total = inverse_of(total)
+    let width = bars.len() + 1
+    let sums = table(1, width)
+    sums[0][0] = 1
+
+    for bar in bars {
+        let terms = terms_of(bar, longest, inverse_total, factorials)
+        let next = table(sums.len() + terms.len() - 1, width)
+
+        for cuts in 0..sums.len() {
+            for lower in 0..width {
+                let value = sums[cuts][lower]
+
+                if value == 0 {
+                    continue
+                }
+
+                for more in 0..terms.len() {
+                    let goal = cuts + more
+                    next[goal][lower] = (next[goal][lower] + value * terms[more].own) % modulo
+
+                    if lower + 1 < width {
+                        next[goal][lower + 1] = (next[goal][lower + 1] + value * terms[more].less) % modulo
+                    }
+                }
+            }
+        }
+
+        sums = next
+    }
+
+    let expected: i64 = 0
+
+    for cuts in 1..sums.len() {
+        let inverse = inverse_of(cuts.to_i64() * longest % modulo * inverse_total % modulo)
+
+        for lower in 0..std.num.min(width, cuts + 1) {
+            let degree = (cuts - lower).to_i64()
+            let scale = factorials.of(degree) * shared.power(inverse, degree + 1, modulo) % modulo
+            expected = (expected + sums[cuts][lower] * scale) % modulo
+        }
+    }
+
+    shared.print("${(modulo - expected) % modulo}")
+}

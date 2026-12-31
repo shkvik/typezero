@@ -1,0 +1,17 @@
+namespace beautiful_divisors
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let number = input.int().to_u64()
+    let best: u64 = 1
+
+    for size in 1u64..=10 {
+        let divisor: u64 = ((1u64 << size) - 1) << (size - 1)
+
+        if number % divisor == 0 {
+            best = divisor
+        }
+    }
+
+    shared.print("$best")
+}

@@ -1,0 +1,32 @@
+namespace lucky_permutation
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int().to_u64()
+
+    if size % 4 > 1 {
+        shared.print("-1")
+
+        return
+    }
+
+    let lucky: Vec<u64> = Vec.filled(size + 1, 0)
+    lucky[(size + 1) / 2] = (size + 1) / 2
+    let place: u64 = 1
+
+    while place < size / 2 {
+        lucky[place] = place + 1
+        lucky[place + 1] = size - place + 1
+        lucky[size - place + 1] = size - place
+        lucky[size - place] = place
+        place += 2
+    }
+
+    let texts: Vec<str> = []
+
+    for index in 1..=size {
+        texts.push("${lucky[index]}")
+    }
+
+    shared.print(std.text.join(texts, " "))
+}

@@ -1,0 +1,36 @@
+namespace numbers
+
+priv fn is_prime(value: i64) -> bool {
+    let divisor: i64 = 2
+
+    while divisor * divisor <= value {
+        if value % divisor == 0 {
+            return false
+        }
+
+        divisor += 1
+    }
+
+    value > 1
+}
+
+priv fn count_up_to(limit: i64, factor: i64) -> i64 {
+    if factor > limit || !is_prime(factor) {
+        return 0
+    }
+
+    let rest = limit / factor
+    let count = rest
+
+    for smaller in 2..std.num.min(factor, rest + 1) {
+        count -= count_up_to(rest, smaller)
+    }
+
+    count
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (from, to, factor) = input.triple()
+    shared.print("${count_up_to(to, factor) - count_up_to(from - 1, factor)}")
+}

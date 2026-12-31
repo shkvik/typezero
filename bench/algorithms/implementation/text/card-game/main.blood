@@ -1,0 +1,16 @@
+namespace card_game
+
+priv fn rank(card: str) -> u64 {
+    "6789TJQKA".find(card[0..1]) ?? 0
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let trump = input.text()
+    let cards = input.words()
+    let first = cards[0].clone()
+    let second = cards[1].clone()
+    let is_same = first.byte(1) == second.byte(1)
+    let beats = if is_same { rank(first) > rank(second) } else { first.byte(1) == trump.byte(0) }
+    shared.print(if beats { "YES" } else { "NO" })
+}

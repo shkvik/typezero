@@ -1,0 +1,16 @@
+namespace new_year_table
+
+priv fn is_enough(plates: i64, table: i64, plate: i64) -> bool {
+    if plates <= 2 {
+        return plates * plate <= table
+    }
+
+    let angle = 3.141592653589793 / plates.to_f64()
+    plate <= table && (table - plate).to_f64() * angle.sin() + 0.00000001 >= plate.to_f64()
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (plates, table, plate) = input.triple()
+    shared.print(if is_enough(plates, table, plate) { "YES" } else { "NO" })
+}

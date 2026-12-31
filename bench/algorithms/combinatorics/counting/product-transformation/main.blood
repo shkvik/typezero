@@ -1,0 +1,36 @@
+namespace product_transformation
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let size = numbers[0].to_u64()
+    let base = numbers[2]
+    let modulo = numbers[3]
+    let powers: Vec<i64> = [1]
+    let value = base % modulo
+
+    while value != 1 {
+        powers.push(value)
+        value = value * base % modulo
+    }
+
+    let order = powers.len().to_i64()
+    let inverses: Vec<i64> = [0, 1]
+
+    for index in 2..=numbers[0] {
+        inverses.push((order - order / index) * inverses[(order % index).to_u64()] % order)
+    }
+
+    let result: Vec<str> = []
+    let choose: i64 = 1
+    let exponent: i64 = 0
+
+    for index in 0..size {
+        exponent = (exponent + choose) % order
+        result.push("${powers[exponent.to_u64()]}")
+        choose = choose * std.num.max(0, numbers[1] - index.to_i64()) % order * inverses[index + 1] % order
+    }
+
+    result.reverse()
+    shared.print(std.text.join(result, " "))
+}

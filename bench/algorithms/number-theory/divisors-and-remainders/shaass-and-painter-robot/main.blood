@@ -1,0 +1,44 @@
+namespace shaass_and_painter_robot
+
+/// The direction after the walls that the robot stands at.
+priv fn turned(place: i64, size: i64, direction: i64) -> i64 {
+    if place == 1 {
+        return 1
+    }
+    if place == size { -1 } else { direction }
+}
+
+priv fn way(place: i64, size: i64, direction: i64) -> i64 {
+    if direction == 1 { size - place } else { place - 1 }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (rows, columns) = input.pair()
+    let words = input.words()
+    let x = std.num.parse_i64(words[0]) ?? 1
+    let y = std.num.parse_i64(words[1]) ?? 1
+    let dx: i64 = if words[2].starts_with("U") { -1 } else { 1 }
+    let dy: i64 = if words[2].ends_with("L") { -1 } else { 1 }
+    let visited: Set<(i64, i64)> = Set.new()
+    let paint: i64 = 1
+
+    for _ in 0..4 * (rows + columns) {
+        visited.insert((x, y))
+
+        if visited.len().to_i64() == rows + columns - 2 {
+            shared.print("$paint")
+
+            return
+        }
+
+        dx = turned(x, rows, dx)
+        dy = turned(y, columns, dy)
+        let distance = std.num.min(way(x, rows, dx), way(y, columns, dy))
+        x += dx * distance
+        y += dy * distance
+        paint += distance
+    }
+
+    shared.print("-1")
+}

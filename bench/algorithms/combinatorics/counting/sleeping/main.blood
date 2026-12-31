@@ -1,0 +1,53 @@
+namespace sleeping
+
+@derive(Copy)
+priv struct Clock {
+    hours: i64
+    minutes: i64
+    digits: i64
+}
+
+/// How many digits are not noughts.
+priv fn filled(value: i64) -> i64 {
+    let text = "$value"
+    (text.len() - text.count("0")).to_i64()
+}
+
+/// How many times at least so many digits change on the way from nought to a number.
+priv fn changes(last: i64, needed: i64) -> i64 {
+    let unit: i64 = 1
+
+    for _ in 1..needed {
+        unit *= 10
+
+        if unit > last {
+            return 0
+        }
+    }
+
+    last / unit
+}
+
+priv fn seen(clock: Clock, hour: i64, minute: i64) -> i64 {
+    let turned = filled(clock.minutes - 1)
+    hour * changes(clock.minutes - 1, clock.digits) + changes(minute, clock.digits) + changes(hour, clock.digits - turned)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (hours, minutes, digits) = input.triple()
+    let (h1, m1) = input.pair()
+    let (h2, m2) = input.pair()
+    let clock = Clock { hours, minutes, digits }
+    let result = seen(clock, h2, m2) - seen(clock, h1, m1)
+
+    if h2 < h1 || h2 == h1 && m2 < m1 {
+        result += seen(clock, hours - 1, minutes - 1)
+
+        if filled(hours - 1) + filled(minutes - 1) >= digits {
+            result += 1
+        }
+    }
+
+    shared.print("$result")
+}

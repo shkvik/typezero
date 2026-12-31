@@ -1,0 +1,101 @@
+namespace new_year_and_binary_tree_paths
+
+/// The paths that go only down.
+priv fn straight(total: i64) -> i64 {
+    let paths: i64 = 0
+
+    for nodes in 1i64..60 {
+        let least = (1i64 << nodes) - 1
+
+        if least > total {
+            break
+        }
+
+        let rest = total % least
+        let length = nodes - 1
+
+        while length > 0 {
+            let more = (1i64 << length) - 1
+
+            if rest >= more {
+                rest -= more
+            }
+
+            length -= 1
+        }
+        if rest == 0 {
+            paths += 1
+        }
+    }
+
+    paths
+}
+
+/// The ways to take so many powers of two from both sides of the path that give the target.
+priv fn choices(left: i64, right: i64, taken: u64, target: i64) -> i64 {
+    let bits = std.num.max(left, right)
+
+    if target % 2 != 0 || target >> (bits + 1) != 0 {
+        return 0
+    }
+
+    let calm: Vec<i64> = Vec.filled(taken + 1, 0)
+    let carried: Vec<i64> = Vec.filled(taken + 1, 0)
+    calm[0] = 1
+
+    for bit in 1..=bits {
+        let wanted = target >> bit & 1
+        let most: i64 = (if bit < left { 1 } else { 0 }) + (if bit < right { 1 } else { 0 })
+        let next_calm: Vec<i64> = Vec.filled(taken + 1, 0)
+        let next_carried: Vec<i64> = Vec.filled(taken + 1, 0)
+
+        for own in 0..=most {
+            let ways = if own == 1 { most } else { 1 }
+            let is_calm = own == 0 || own == 1 && wanted == 1
+
+            for place in own.to_u64()..=taken {
+                let before = place - own.to_u64()
+                let count = ways * (if own % 2 == wanted { calm[before] } else { carried[before] })
+
+                if is_calm {
+                    next_calm[place] += count
+                } else {
+                    next_carried[place] += count
+                }
+            }
+        }
+
+        calm = next_calm
+        carried = next_carried
+    }
+
+    calm[taken]
+}
+
+/// The paths that go down to both sides.
+priv fn bent(total: i64) -> i64 {
+    let paths: i64 = 0
+
+    for right in 1i64..52 {
+        for left in 1i64..52 {
+            let free = total - (1i64 << right) + 1
+            let share = (2i64 << left) + (2i64 << right) - 3
+
+            if free < share {
+                break
+            }
+
+            for taken in 0..=left + right - 2 {
+                paths += choices(left, right, taken.to_u64(), free % share + taken)
+            }
+        }
+    }
+
+    paths
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let total = input.int()
+    shared.print("${straight(total) + bent(total)}")
+}

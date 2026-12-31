@@ -1,0 +1,24 @@
+namespace coins_47_b
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let heavier: Vec<i64> = [0, 0, 0]
+
+    for _ in 0..3u64 {
+        let result = input.text()
+        let winner = if result.byte(1) == '>' { result.byte(0) } else { result.byte(2) }
+        heavier[(winner - 'A').to_u64()] += 1
+    }
+
+    let order = ""
+
+    for wins in 0i64..3 {
+        let coin = heavier.index_of(wins) ?? 3
+
+        if coin < 3 {
+            order.push("ABC"[coin..coin + 1])
+        }
+    }
+
+    shared.print(if order.len() == 3 { order } else { "Impossible" })
+}

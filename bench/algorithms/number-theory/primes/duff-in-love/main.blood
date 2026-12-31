@@ -1,0 +1,22 @@
+namespace duff_in_love
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let left = input.int()
+    let lovely: i64 = 1
+    let factor: i64 = 2
+
+    while factor * factor <= left {
+        if left % factor == 0 {
+            lovely *= factor
+        }
+
+        while left % factor == 0 {
+            left /= factor
+        }
+
+        factor += 1
+    }
+
+    shared.print("${lovely * left}")
+}

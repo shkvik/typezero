@@ -1,0 +1,8 @@
+namespace kolya_and_tanya
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let size = input.int()
+    shared.print("${(shared.power(27, size, modulo) - shared.power(7, size, modulo) + modulo) % modulo}")
+}

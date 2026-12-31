@@ -1,0 +1,46 @@
+namespace inverse_coloring
+
+/// The lines where no run of a color is longer than the given one, for the first color fixed.
+priv fn up_to(size: u64, most: u64) -> i64 {
+    let ways: Vec<i64> = [1]
+
+    for length in 1..=size {
+        let sum: i64 = 0
+
+        for run in 1..=std.num.min(most, length) {
+            sum += ways[length - run]
+        }
+
+        ways.push(sum % 998_244_353)
+    }
+
+    ways[size]
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (given, most) = input.pair()
+    let size = given.to_u64()
+    let limit = most.to_u64()
+    let counts: Vec<i64> = [0]
+    let before: i64 = 0
+
+    for longest in 1..=size {
+        let own = up_to(size, longest)
+        counts.push((own - before + modulo) % modulo)
+        before = own
+    }
+
+    let total: i64 = 0
+
+    for row in 1..=size {
+        for column in 1..=size {
+            if row * column < limit {
+                total = (total + counts[row] * counts[column]) % modulo
+            }
+        }
+    }
+
+    shared.print("${2 * total % modulo}")
+}

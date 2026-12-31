@@ -1,0 +1,63 @@
+namespace bear_in_the_field
+
+priv fn product(one: Vec<i64>, other: Vec<i64>, size: i64) -> Vec<i64> {
+    let result: Vec<i64> = []
+
+    for row in 0u64..6 {
+        for column in 0u64..6 {
+            let sum: i64 = 0
+
+            for middle in 0u64..6 {
+                sum = (sum + one[row * 6 + middle] * other[middle * 6 + column]) % size
+            }
+
+            result.push(sum)
+        }
+    }
+
+    result
+}
+
+priv fn coordinate(start: Vec<i64>, matrix: Vec<i64>, row: u64, size: i64) -> i64 {
+    let sum: i64 = 0
+
+    for index in 0u64..6 {
+        sum = (sum + (start[index] % size + size) % size * matrix[row * 6 + index]) % size
+    }
+
+    sum + 1
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let size = numbers[0]
+    // What a second does with the place, the speed, the time and the unit.
+    let square: Vec<i64> = [
+        2, 1, 1, 0, 1, 2,
+        1, 2, 0, 1, 1, 2,
+        1, 1, 1, 0, 1, 2,
+        1, 1, 0, 1, 1, 2,
+        0, 0, 0, 0, 1, 1,
+        0, 0, 0, 0, 0, 1
+    ]
+    let result: Vec<i64> = Vec.filled(36, 0)
+
+    for index in 0u64..6 {
+        result[index * 7] = 1
+    }
+
+    let left = numbers[5]
+
+    while left > 0 {
+        if left % 2 == 1 {
+            result = product(result, square, size)
+        }
+
+        square = product(square, square, size)
+        left /= 2
+    }
+
+    let start: Vec<i64> = [numbers[1] - 1, numbers[2] - 1, numbers[3], numbers[4], 0, 1]
+    shared.print("${coordinate(start, result, 0, size)} ${coordinate(start, result, 1, size)}")
+}

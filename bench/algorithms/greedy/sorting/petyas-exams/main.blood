@@ -1,0 +1,44 @@
+namespace petyas_exams
+
+@derive(Copy)
+priv struct Exam {
+    start: i64
+    day: i64
+    needed: i64
+    number: i64
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (days, count) = input.pair()
+    let plan: Vec<i64> = Vec.filled(days.to_u64() + 1, 0)
+    let exams: Vec<Exam> = []
+
+    for number in 1..=count {
+        let (start, day, needed) = input.triple()
+        exams.push(Exam { start, day, needed, number })
+        plan[day.to_u64()] = count + 1
+    }
+
+    exams.sort_by { a, b => a.day.cmp(b.day) }
+
+    for today in 1..=days {
+        if plan[today.to_u64()] != 0 {
+            continue
+        }
+
+        let suits = exams.find_index({ exam => exam.start <= today && today < exam.day && exam.needed > 0 })
+
+        if suits is .Some(next) {
+            plan[today.to_u64()] = exams[next].number
+            exams[next].needed -= 1
+        }
+    }
+    if exams.any({ exam => exam.needed > 0 }) {
+        shared.print("-1")
+
+        return
+    }
+
+    shared.print(std.text.join(plan.slice(1, plan.len()).map { number => "$number" }, " "))
+}

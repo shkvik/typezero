@@ -1,0 +1,19 @@
+namespace position_in_fraction
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (over, under, wanted) = input.triple()
+    let rest = over
+
+    for place in 1..=under {
+        if rest * 10 / under == wanted {
+            shared.print("$place")
+
+            return
+        }
+
+        rest = rest * 10 % under
+    }
+
+    shared.print("-1")
+}

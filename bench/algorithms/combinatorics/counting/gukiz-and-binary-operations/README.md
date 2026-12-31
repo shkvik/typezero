@@ -32,14 +32,16 @@ for the bits are multiplied.
 - **Complexity:** O(log n + l).
 - **Data:** a matrix is an object or a struct of four numbers.
 
-The steps and the data are the same in all four languages. What differs:
+The steps and the data are the same in all the languages. What differs:
 
 - Products up to 10¹⁸ do not fit into a `number`, so Node uses `BigInt`.
+- In Blood the multiplication and the power are separate functions that take the modulo.
 
 ## Time
 
-| tz | Rust | Go | Node |
-|---|---|---|---|
-| 485 | 643 | 411 | 1178 |
+| tz | Rust | Go | Node | C++ | Blood | Rattle (Linux) |
+|---|---|---|---|---|---|---|
+| 485 | 643 | 411 | 1178 | 280 | 672 | 414 |
 
-Milliseconds, lower is better. How it was measured: see the [common README](../../../README.md).
+Milliseconds, lower is better. Rattle ran on Linux, where the same program in Rust took 382. How it was
+measured: see the [common README](../../../README.md).

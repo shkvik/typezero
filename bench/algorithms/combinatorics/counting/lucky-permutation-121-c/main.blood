@@ -1,0 +1,49 @@
+namespace lucky_permutation_121_c
+
+priv fn is_lucky(value: i64) -> bool {
+    let digits = "$value"
+    digits.count("4") + digits.count("7") == digits.len()
+}
+
+/// The lucky numbers up to a limit that begin with a value.
+priv fn count_lucky(value: i64, limit: i64) -> i64 {
+    if value > limit {
+        return 0
+    }
+
+    let own: i64 = if value > 0 { 1 } else { 0 }
+    own + count_lucky(value * 10 + 4, limit) + count_lucky(value * 10 + 7, limit)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, order) = input.pair()
+    let start = size - std.num.min(size, 13)
+    let left: Vec<i64> = []
+    let ways: i64 = 1
+
+    for number in start + 1..=size {
+        left.push(number)
+        ways *= left.len().to_i64()
+    }
+    if order > ways {
+        shared.print("-1")
+
+        return
+    }
+
+    let result = count_lucky(0, start)
+    let rest = order - 1
+
+    for place in start + 1..=size {
+        ways /= left.len().to_i64()
+        let number = left.remove((rest / ways).to_u64()) ?? 0
+        rest %= ways
+
+        if is_lucky(place) && is_lucky(number) {
+            result += 1
+        }
+    }
+
+    shared.print("$result")
+}

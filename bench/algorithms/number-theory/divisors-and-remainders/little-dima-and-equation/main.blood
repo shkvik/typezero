@@ -1,0 +1,37 @@
+namespace little_dima_and_equation
+
+priv fn digit_sum(value: i64) -> i64 {
+    let sum: i64 = 0
+    let rest = value
+
+    while rest > 0 {
+        sum += rest % 10
+        rest /= 10
+    }
+
+    sum
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (a, b, c) = input.triple()
+    let found: Vec<i64> = []
+
+    for sum in 1i64..=81 {
+        let value = b
+
+        for _ in 0..a {
+            value *= sum
+        }
+
+        value += c
+
+        if value > 0 && value < 1_000_000_000 && digit_sum(value) == sum {
+            found.push(value)
+        }
+    }
+
+    found.sort()
+    shared.print("${found.len()}")
+    shared.print(std.text.join(found.map({ value => "$value" }), " "))
+}

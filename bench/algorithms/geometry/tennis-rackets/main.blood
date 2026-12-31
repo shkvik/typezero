@@ -1,0 +1,66 @@
+namespace tennis_rackets
+
+priv fn root(value: i64) -> i64 {
+    let result = value.to_f64().sqrt().to_i64()
+
+    while result * result > value {
+        result -= 1
+    }
+
+    while (result + 1) * (result + 1) <= value {
+        result += 1
+    }
+
+    result
+}
+
+/// The holes on the two other sides that give an obtuse angle with a hole on the first one.
+priv fn pairs(whole: i64, closed: i64, wide: i64, place: i64) -> i64 {
+    let rest = whole - place
+    let most = 3 * place * rest - 1
+    let middle = root(most)
+    let first_low = place + closed + 1
+    let first_high = std.num.min(place + wide, middle)
+    let second_low = rest + closed + 1
+    let second_high = rest + wide
+    let full = std.num.min(first_high, most / second_high)
+    let count = std.num.max(0, full - first_low + 1) * (second_high - second_low + 1)
+
+    for first in std.num.max(first_low, full + 1)..=first_high {
+        let last = most / first
+
+        if last < second_low {
+            break
+        }
+
+        count += last - second_low + 1
+    }
+
+    let start = std.num.max(first_low, middle + 1)
+
+    for second in second_low..=std.num.min(middle, second_high) {
+        let last = std.num.min(place + wide, most / second)
+
+        if last < start {
+            break
+        }
+
+        count += last - start + 1
+    }
+
+    count
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (holes, closed) = input.pair()
+    let whole = holes + 1
+    let wide = holes - closed
+    let total: i64 = 0
+
+    for place in closed + 1..=std.num.min(wide, whole / 2) {
+        total += pairs(whole, closed, wide, place) * (if 2 * place == whole { 1 } else { 2 })
+    }
+
+    shared.print("${3 * total}")
+}

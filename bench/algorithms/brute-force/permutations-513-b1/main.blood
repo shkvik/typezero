@@ -1,0 +1,25 @@
+namespace permutations_513_b1
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, rank) = input.pair()
+    let left: Vec<str> = []
+    let right: Vec<str> = []
+    let rest = rank - 1
+
+    for number in 1..size {
+        let half = 1i64 << (size - number - 1)
+
+        if rest < half {
+            left.push("$number")
+        } else {
+            right.push("$number")
+            rest -= half
+        }
+    }
+
+    right.reverse()
+    left.push("$size")
+    left.append_move(move right)
+    shared.print(std.text.join(left, " "))
+}

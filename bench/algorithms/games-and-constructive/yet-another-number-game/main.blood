@@ -1,0 +1,36 @@
+namespace yet_another_number_game
+
+/// If the player to move loses with two piles: each row and each diagonal has one such place.
+priv fn is_losing(first: i64, second: i64) -> bool {
+    let columns: Set<i64> = Set.new()
+    let diagonals: Set<i64> = Set.new()
+
+    for row in 0..=first {
+        let column: i64 = 0
+
+        while columns.contains(column) || diagonals.contains(row - column) {
+            column += 1
+        }
+        if row == first {
+            return column == second
+        }
+
+        columns.insert(column)
+        diagonals.insert(row - column)
+    }
+
+    false
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let count = input.int()
+    let piles = input.ints()
+    let is_first = if count == 2 {
+        !is_losing(piles[0], piles[1])
+    } else {
+        piles.fold(0i64, { xor, pile => xor ^ pile }) != 0
+    }
+
+    shared.print(if is_first { "BitLGM" } else { "BitAryo" })
+}

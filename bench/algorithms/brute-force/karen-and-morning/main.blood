@@ -1,0 +1,15 @@
+namespace karen_and_morning
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let parts = input.text().split(":").map { part => std.num.parse_i64(part) ?? 0 }
+    let now = parts[0] * 60 + parts[1]
+    let slept: i64 = 0
+
+    while now / 60 != now % 10 * 10 + now % 60 / 10 {
+        now = (now + 1) % 1440
+        slept += 1
+    }
+
+    shared.print("$slept")
+}

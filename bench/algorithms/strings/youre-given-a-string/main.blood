@@ -1,0 +1,17 @@
+namespace youre_given_a_string
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let text = input.text()
+    let best: u64 = 0
+
+    for from in 0..text.len() {
+        for to in from + 1..=text.len() {
+            if text[from + 1..text.len()].contains(text[from..to]) {
+                best = std.num.max(best, to - from)
+            }
+        }
+    }
+
+    shared.print("$best")
+}

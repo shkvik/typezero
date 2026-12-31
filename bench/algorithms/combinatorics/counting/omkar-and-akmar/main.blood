@@ -1,0 +1,20 @@
+namespace omkar_and_akmar
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let cells = input.int()
+    let factorials = shared.Factorials.new(cells, modulo)
+    let games: i64 = 0
+    let empty = cells % 2
+
+    while 2 * empty <= cells {
+        let letters = cells - empty
+        let share = cells * shared.power(letters, modulo - 2, modulo) % modulo
+        let places = share * factorials.choose(letters, empty) % modulo
+        games = (games + 2 * (places * factorials.of(letters) % modulo)) % modulo
+        empty += 2
+    }
+
+    shared.print("$games")
+}

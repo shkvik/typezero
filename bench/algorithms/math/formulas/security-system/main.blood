@@ -1,0 +1,120 @@
+namespace security_system
+
+@derive(Copy)
+priv struct Point {
+    x: i64
+    y: i64
+}
+
+priv struct Castle {
+    size: i64
+    low: Point
+    high: Point
+}
+
+priv fn triangle(size: i64) -> i64 {
+    if size <= 0 { 0 } else { size * (size + 1) / 2 }
+}
+
+priv fn distances(from: i64, to: i64, mark: i64) -> i64 {
+    if to <= from {
+        return 0
+    }
+    if from >= mark {
+        return triangle(to - mark) - triangle(from - mark)
+    }
+    if to <= mark {
+        return triangle(mark - from - 1) - triangle(mark - to - 1)
+    }
+
+    triangle(mark - from - 1) + triangle(to - mark)
+}
+
+priv fn sensors_of(castle: Castle) -> Vec<Point> {
+    let low = castle.low
+    let high = castle.high
+    [low, high, Point { x: low.x, y: high.y }, Point { x: high.x, y: low.y }]
+}
+
+priv fn spent(castle: Castle, from: Point, sensor: Point) -> i64 {
+    let place = from
+    let sum: i64 = 0
+    let low = castle.low
+    let high = castle.high
+    let last = Point { x: castle.size, y: castle.size }
+    let corners: Vec<Point> = [low, Point { x: low.x, y: high.y }, high, last]
+
+    for corner in corners {
+        if corner.x > place.x {
+            sum += distances(place.x, corner.x, sensor.x) + (corner.x - place.x) * (place.y - sensor.y).abs()
+            place.x = corner.x
+        }
+        if corner.y > place.y {
+            sum += distances(place.y, corner.y, sensor.y) + (corner.y - place.y) * (place.x - sensor.x).abs()
+            place.y = corner.y
+        }
+    }
+
+    sum
+}
+
+priv fn can_finish(castle: Castle, from: Point, left: Vec<i64>) -> bool {
+    let needed = sensors_of(castle).map { sensor => spent(castle, from, sensor) }
+
+    if needed[0] > left[0] || needed[1] > left[1] || needed[2] > left[2] {
+        return false
+    }
+
+    let width = std.num.max(0, castle.high.x - std.num.max(from.x, castle.low.x))
+    let height = std.num.max(0, castle.high.y - std.num.max(from.y, castle.low.y))
+    let flips = std.num.min(width * height, (left[2] - needed[2]) / 2)
+    needed[3] - 2 * flips <= left[3]
+}
+
+priv fn spend(left: Vec<i64>, sensors: Vec<Point>, next: Point) -> Vec<i64> {
+    let rest: Vec<i64> = []
+
+    for index in 0..left.len() {
+        let sensor = sensors[index]
+        rest.push(left[index] - (sensor.x - next.x).abs() - (sensor.y - next.y).abs())
+    }
+
+    rest
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let size = numbers[0]
+    let low = Point { x: numbers[2], y: numbers[3] }
+    let high = Point { x: low.x + numbers[4] - 1, y: low.y + numbers[4] - 1 }
+    let castle = Castle { size, low, high }
+    let sensors = sensors_of(castle)
+    let place = Point { x: 1, y: 1 }
+    let left: Vec<i64> = Vec.filled(4, numbers[1])
+
+    if !can_finish(castle, place, left) {
+        shared.print("Impossible")
+
+        return
+    }
+
+    let steps = ""
+
+    while place.x < size || place.y < size {
+        let right = Point { x: place.x + 1, y: place.y }
+        let rest = spend(left, sensors, right)
+
+        if place.x < size && can_finish(castle, right, rest) {
+            place = right
+            left = rest
+            steps.push("R")
+        } else {
+            place.y += 1
+            left = spend(left, sensors, place)
+            steps.push("U")
+        }
+    }
+
+    shared.print(steps)
+}

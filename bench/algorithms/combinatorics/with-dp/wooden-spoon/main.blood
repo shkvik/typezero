@@ -1,0 +1,33 @@
+namespace wooden_spoon
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let height = input.int()
+    let size = 1i64 << height
+    let factorials = shared.Factorials.new(size, modulo)
+    let sums: Vec<i64> = Vec.filled(size.to_u64() + 1, 1)
+    let half = size / 2
+
+    while half > 0 {
+        let orders = 2 * factorials.of(half) % modulo
+        let next: Vec<i64> = [0]
+
+        for player in 1..=size {
+            let own = factorials.choose(size - player - half, half - 1) * orders % modulo
+            let last = player.to_u64() - 1
+            next.push((next[last] + own * sums[last]) % modulo)
+        }
+
+        sums = next
+        half /= 2
+    }
+
+    let answers: Vec<str> = []
+
+    for player in 0..size.to_u64() {
+        answers.push("${sums[player]}")
+    }
+
+    shared.print(std.text.join(answers, "\n"))
+}

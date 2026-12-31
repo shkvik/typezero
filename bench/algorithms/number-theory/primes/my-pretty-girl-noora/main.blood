@@ -1,0 +1,41 @@
+namespace my_pretty_girl_noora
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (factor, from, to) = input.triple()
+    let size = to.to_u64()
+    let factors: Vec<u64> = Vec.filled(size + 1, 0)
+
+    for prime in 2..=size {
+        if factors[prime] != 0 {
+            continue
+        }
+
+        let place = prime
+
+        while place <= size {
+            if factors[place] == 0 {
+                factors[place] = prime
+            }
+
+            place += prime
+        }
+    }
+
+    let best: Vec<i64> = Vec.filled(size + 1, 0)
+    let total: i64 = 0
+    let scale: i64 = 1
+
+    for girls in 2..=size {
+        let group = factors[girls]
+        best[girls] = ((girls * (group - 1) / 2).to_i64() + best[girls / group]) % modulo
+
+        if girls >= from.to_u64() {
+            total = (total + scale * best[girls]) % modulo
+            scale = scale * factor % modulo
+        }
+    }
+
+    shared.print("$total")
+}

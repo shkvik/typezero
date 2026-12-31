@@ -1,0 +1,22 @@
+namespace gerald_is_into_art
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (width, height) = input.pair()
+    let (a, b) = input.pair()
+    let (c, d) = input.pair()
+    let boards = [(width, height), (height, width)]
+    let fits = false
+
+    for (one_width, one_height) in [(a, b), (b, a)] {
+        for (other_width, other_height) in [(c, d), (d, c)] {
+            for (whole, high) in boards {
+                if one_width + other_width <= whole && std.num.max(one_height, other_height) <= high {
+                    fits = true
+                }
+            }
+        }
+    }
+
+    shared.print(if fits { "YES" } else { "NO" })
+}

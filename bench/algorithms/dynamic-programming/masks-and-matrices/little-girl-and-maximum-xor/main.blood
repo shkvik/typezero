@@ -1,0 +1,13 @@
+namespace little_girl_and_maximum_xor
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (low, high) = input.pair()
+    let ones: i64 = 0
+
+    while ones < low ^ high {
+        ones = ones * 2 + 1
+    }
+
+    shared.print("$ones")
+}

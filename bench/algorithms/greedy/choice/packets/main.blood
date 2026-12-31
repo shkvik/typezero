@@ -1,0 +1,14 @@
+namespace packets
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let coins = input.int()
+    let packets: i64 = 0
+
+    while coins > 0 {
+        coins /= 2
+        packets += 1
+    }
+
+    shared.print("$packets")
+}

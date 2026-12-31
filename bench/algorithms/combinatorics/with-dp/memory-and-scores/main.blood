@@ -1,0 +1,40 @@
+namespace memory_and_scores
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let numbers = input.ints()
+    let most = numbers[2].to_u64()
+    let turns = numbers[3].to_u64()
+    let width = 2 * most + 1
+    let size = 4 * most * turns + 1
+    let ways: Vec<i64> = Vec.filled(size, 0)
+    ways[0] = 1
+
+    for turn in 1..=2 * turns {
+        let next: Vec<i64> = Vec.filled(size, 0)
+        let sum: i64 = 0
+
+        for place in 0..=turn * 2 * most {
+            sum += ways[place]
+
+            if place >= width {
+                sum += modulo - ways[place - width]
+            }
+
+            sum %= modulo
+            next[place] = sum
+        }
+
+        ways = next
+    }
+
+    let least = std.num.max(0, (2 * most * turns).to_i64() + numbers[1] - numbers[0] + 1).to_u64()
+    let total: i64 = 0
+
+    for place in least..size {
+        total += ways[place]
+    }
+
+    shared.print("${total % modulo}")
+}

@@ -1,0 +1,24 @@
+namespace acm_icpc
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let scores = input.ints()
+    let total = scores.fold(0, { sum, score => sum + score })
+    let is_possible = false
+
+    for mask in 0..64u64 {
+        let players: i64 = 0
+        let team: i64 = 0
+
+        for index in 0..6u64 {
+            if mask >> index & 1 == 1 {
+                players += 1
+                team += scores[index]
+            }
+        }
+
+        is_possible = is_possible || players == 3 && 2 * team == total
+    }
+
+    shared.print(if is_possible { "YES" } else { "NO" })
+}

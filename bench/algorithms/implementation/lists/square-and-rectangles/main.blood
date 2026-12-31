@@ -1,0 +1,23 @@
+namespace square_and_rectangles
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let area: i64 = 0
+    let left = std.i64.MAX
+    let bottom = std.i64.MAX
+    let right: i64 = 0
+    let top: i64 = 0
+
+    for _ in 0..input.int() {
+        let corners = input.ints()
+        area += (corners[2] - corners[0]) * (corners[3] - corners[1])
+        left = std.num.min(left, corners[0])
+        bottom = std.num.min(bottom, corners[1])
+        right = std.num.max(right, corners[2])
+        top = std.num.max(top, corners[3])
+    }
+
+    let width = right - left
+    let height = top - bottom
+    shared.print(if width == height && area == width * height { "YES" } else { "NO" })
+}

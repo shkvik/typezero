@@ -1,0 +1,17 @@
+namespace ostap_and_grasshopper
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, jump) = input.pair()
+    let cells = input.text()
+    let one = cells.find("G") ?? 0
+    let other = cells.find("T") ?? 0
+    let place = std.num.min(one, other)
+    let to = std.num.max(one, other)
+
+    while place < to && cells.byte(place) != '#' {
+        place += jump.to_u64()
+    }
+
+    shared.print(if place == to { "YES" } else { "NO" })
+}

@@ -1,0 +1,18 @@
+namespace seating_on_bus
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (rows, people) = input.pair()
+    let order: Vec<str> = []
+
+    for seat in 1..=2 * rows {
+        if seat + 2 * rows <= people {
+            order.push("${seat + 2 * rows}")
+        }
+        if seat <= people {
+            order.push("$seat")
+        }
+    }
+
+    shared.print(std.text.join(order, " "))
+}

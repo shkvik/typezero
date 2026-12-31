@@ -1,0 +1,27 @@
+namespace bear_and_elections
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let votes = input.ints()
+    let bribed: i64 = 0
+
+    while true {
+        let rival: u64 = 1
+
+        for index in 1..votes.len() {
+            if votes[index] > votes[rival] {
+                rival = index
+            }
+        }
+        if votes[0] > votes[rival] {
+            break
+        }
+
+        votes[rival] -= 1
+        votes[0] += 1
+        bribed += 1
+    }
+
+    shared.print("$bribed")
+}

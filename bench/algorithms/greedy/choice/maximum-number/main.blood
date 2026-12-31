@@ -1,0 +1,8 @@
+namespace maximum_number
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let sections = input.int().to_u64()
+    let odd = sections % 2
+    shared.print("${"7".repeat(odd)}${"1".repeat(sections / 2 - odd)}")
+}

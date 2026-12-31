@@ -1,0 +1,52 @@
+namespace jamie_and_binary_sequence_changed_after_round
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (sum, length) = input.pair()
+    let counts: Map<i64, i64> = Map.new()
+    let extra = length
+    let top: i64 = 0
+
+    for bit in 0i64..62 {
+        if sum >> bit & 1 == 1 {
+            counts.insert(bit, 1)
+            extra -= 1
+            top = bit
+        }
+    }
+    if extra < 0 {
+        shared.print("No")
+
+        return
+    }
+
+    while (counts.lookup(top) ?? 0) <= extra {
+        let count = counts.lookup(top) ?? 0
+        extra -= count
+        counts.insert(top, 0)
+        top -= 1
+        counts.insert(top, (counts.lookup(top) ?? 0) + 2 * count)
+    }
+
+    let powers: Vec<i64> = []
+    let bit = top
+
+    while bit >= std.num.min(top, 0) - 1 {
+        for _ in 0..counts.lookup(bit) ?? 0 {
+            powers.push(bit)
+        }
+
+        bit -= 1
+    }
+
+    let last = powers.pop() ?? 0
+
+    for _ in 0..extra {
+        last -= 1
+        powers.push(last)
+    }
+
+    powers.push(last)
+    shared.print("Yes")
+    shared.print(std.text.join(powers.map { own => "$own" }, " "))
+}

@@ -1,0 +1,108 @@
+namespace anti_palindromize
+
+@derive(Copy)
+priv struct Edge {
+    to: u64
+    room: i64
+    cost: i64
+}
+
+priv struct Network {
+    edges: Vec<Edge>
+    near: Vec<Vec<u64>>
+}
+
+priv fn Network.connect(mut own: Network, from: u64, to: u64, room: i64, cost: i64) {
+    let index = own.edges.len()
+    own.near[from].push(index)
+    own.near[to].push(index + 1)
+    own.edges.push(Edge { to, room, cost })
+    own.edges.push(Edge { to: from, room: 0, cost: -cost })
+}
+
+/// The least cost of the largest flow.
+priv fn Network.cheapest(mut own: Network, source: u64, sink: u64) -> i64 {
+    let far: i64 = 1_000_000_000
+    let size = own.near.len()
+    let total: i64 = 0
+
+    while true {
+        let costs: Vec<i64> = Vec.filled(size, far)
+        let through: Vec<u64> = Vec.filled(size, 0)
+        let queue: Vec<u64> = [source]
+        let head: u64 = 0
+        costs[source] = 0
+
+        while head < queue.len() {
+            let vertex = queue[head]
+            head += 1
+
+            for index in own.near[vertex] {
+                let edge = own.edges[index]
+                let cost = costs[vertex] + edge.cost
+
+                if edge.room > 0 && cost < costs[edge.to] {
+                    costs[edge.to] = cost
+                    through[edge.to] = index
+                    queue.push(edge.to)
+                }
+            }
+        }
+        if costs[sink] == far {
+            return total
+        }
+
+        total += costs[sink]
+        let vertex = sink
+
+        while vertex != source {
+            let index = through[vertex]
+            own.edges[index].room -= 1
+            own.edges[index ^ 1].room += 1
+            vertex = own.edges[index ^ 1].to
+        }
+    }
+
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int().to_u64()
+    let text = std.bytes.of_str(input.text())
+    let beauty = input.ints()
+    let half = size / 2
+    let source = half + 26
+    let sink = half + 27
+    let network = Network { edges: [], near: Vec.filled(half + 28, []) }
+
+    for letter in 0u64..26 {
+        let count: i64 = 0
+
+        for symbol in text {
+            if (symbol - 'a').to_u64() == letter {
+                count += 1
+            }
+        }
+
+        network.connect(source, letter, count, 0)
+
+        for pair in 0..half {
+            let gain: i64 = 0
+
+            for place in [pair, size - 1 - pair] {
+                if (text[place] - 'a').to_u64() == letter {
+                    gain = std.num.max(gain, beauty[place])
+                }
+            }
+
+            network.connect(letter, 26 + pair, 1, -gain)
+        }
+    }
+
+    for pair in 0..half {
+        network.connect(26 + pair, sink, 2, 0)
+    }
+
+    shared.print("${-network.cheapest(source, sink)}")
+}

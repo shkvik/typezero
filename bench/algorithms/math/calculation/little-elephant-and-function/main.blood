@@ -1,0 +1,13 @@
+namespace little_elephant_and_function
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int()
+    let numbers: Vec<str> = ["$size"]
+
+    for number in 1..size {
+        numbers.push("$number")
+    }
+
+    shared.print(std.text.join(numbers, " "))
+}

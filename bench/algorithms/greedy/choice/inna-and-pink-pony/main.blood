@@ -1,0 +1,27 @@
+namespace inna_and_pink_pony
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let n = numbers[0]
+    let m = numbers[1]
+    let i = numbers[2]
+    let j = numbers[3]
+    let a = numbers[4]
+    let b = numbers[5]
+    let best = std.i64.MAX
+
+    if (i == 1 || i == n) && (j == 1 || j == m) {
+        best = 0
+    } else if a < n && b < m {
+        for rows in [i - 1, n - i] {
+            for columns in [j - 1, m - j] {
+                if rows % a == 0 && columns % b == 0 && rows / a % 2 == columns / b % 2 {
+                    best = std.num.min(best, std.num.max(rows / a, columns / b))
+                }
+            }
+        }
+    }
+
+    shared.print(if best == std.i64.MAX { "Poor Inna and pony!" } else { "$best" })
+}

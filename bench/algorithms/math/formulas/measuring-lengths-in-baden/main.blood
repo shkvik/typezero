@@ -1,0 +1,7 @@
+namespace measuring_lengths_in_baden
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let inches = (input.int() + 1) / 3
+    shared.print("${inches / 12} ${inches % 12}")
+}

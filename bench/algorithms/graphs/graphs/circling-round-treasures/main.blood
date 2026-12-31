@@ -1,0 +1,113 @@
+namespace circling_round_treasures
+
+@derive(Copy)
+priv struct Thing {
+    row: i64
+    column: i64
+    kind: u64
+}
+
+/// Which things have a ray to the right that a step down from this cell crosses.
+priv fn crossed(things: Vec<Thing>, row: i64, column: i64) -> u64 {
+    let mask: u64 = 0
+
+    for index in 0..things.len() {
+        if things[index].row == row && things[index].column < column {
+            mask |= 1u64 << index
+        }
+    }
+
+    mask
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (rows, columns) = input.pair()
+    let field: Vec<Vec<u8>> = []
+    let things: Vec<Thing> = []
+    let start: i64 = 0
+
+    for row in 0..rows {
+        let line = std.bytes.of_str(input.text())
+
+        for column in 0..columns {
+            let letter = line[column.to_u64()]
+
+            if letter == 'B' {
+                things.push(Thing { row, column, kind: 0 })
+            } else if letter >= '1' && letter <= '8' {
+                things.push(Thing { row, column, kind: (letter - '0').to_u64() })
+            } else if letter == 'S' {
+                start = row * columns + column
+            }
+        }
+
+        field.push(line)
+    }
+
+    let prices: Vec<i64> = [-1_000_000_000]
+
+    for thing in things {
+        if thing.kind > 0 {
+            prices.push(input.int())
+        }
+    }
+
+    let masks = 1u64 << things.len()
+    let steps: Vec<i64> = Vec.filled((rows * columns).to_u64() * masks, -1)
+    let first = start.to_u64() * masks
+    let queue: Vec<u64> = [first]
+    let head: u64 = 0
+    steps[first] = 0
+
+    while head < queue.len() {
+        let state = queue[head]
+        let place = (state / masks).to_i64()
+        let row = place / columns
+        let column = place % columns
+        head += 1
+
+        for (step_row, step_column) in [(0i64, 1i64), (1i64, 0i64), (0i64, -1i64), (-1i64, 0i64)] {
+            let next_row = row + step_row
+            let next_column = column + step_column
+
+            if next_row < 0 || next_row >= rows || next_column < 0 || next_column >= columns {
+                continue
+            }
+
+            let letter = field[next_row.to_u64()][next_column.to_u64()]
+
+            if letter != '.' && letter != 'S' {
+                continue
+            }
+
+            let change = if next_row == row { 0 } else { crossed(things, std.num.min(row, next_row), column) }
+            let next = (next_row * columns + next_column).to_u64() * masks + (state % masks ^ change)
+
+            if steps[next] < 0 {
+                steps[next] = steps[state] + 1
+                queue.push(next)
+            }
+        }
+    }
+
+    let best: i64 = 0
+
+    for mask in 0..masks {
+        if steps[first + mask] < 0 {
+            continue
+        }
+
+        let value = -steps[first + mask]
+
+        for index in 0..things.len() {
+            if mask >> index & 1 == 1 {
+                value += prices[things[index].kind]
+            }
+        }
+
+        best = std.num.max(best, value)
+    }
+
+    shared.print("$best")
+}

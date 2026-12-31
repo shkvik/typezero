@@ -1,0 +1,78 @@
+namespace equal_trees
+
+/// The set of the vertices above each one.
+priv fn ancestors(parents: Vec<i64>) -> Vec<u64> {
+    let masks: Vec<u64> = Vec.filled(parents.len() + 1, 0)
+
+    for vertex in 0..masks.len() {
+        let place = vertex
+
+        while place != 0 {
+            place = (parents[place - 1] - 1).to_u64()
+            masks[vertex] |= 1u64 << place
+        }
+    }
+
+    masks
+}
+
+priv fn bit_count(mask: u64) -> i64 {
+    let left = mask
+    let total: i64 = 0
+
+    while left != 0 {
+        left &= left - 1
+        total += 1
+    }
+
+    total
+}
+
+/// The most vertices without a conflict among the allowed ones; `masks` are the conflicts of each vertex.
+priv fn largest(masks: Vec<u64>, allowed: u64) -> i64 {
+    if allowed == 0 {
+        return 0
+    }
+
+    let worst: u64 = 0
+    let worst_degree: i64 = 0
+
+    for vertex in 0..masks.len() {
+        if allowed >> vertex & 1 == 0 {
+            continue
+        }
+
+        let degree = bit_count(masks[vertex] & allowed)
+
+        if degree <= 1 {
+            return 1 + largest(masks, allowed & ~(masks[vertex] | 1u64 << vertex))
+        }
+        if degree > worst_degree {
+            worst = vertex
+            worst_degree = degree
+        }
+    }
+
+    let without = allowed & ~(1u64 << worst)
+    std.num.max(largest(masks, without), 1 + largest(masks, without & ~masks[worst]))
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let count = input.int()
+    let size = count.to_u64()
+    let first = ancestors(input.ints())
+    let second = ancestors(input.ints())
+    let masks: Vec<u64> = Vec.filled(size, 0)
+
+    for vertex in 0..size {
+        for other in 0..size {
+            if (first[vertex] ^ second[vertex]) >> other & 1 == 1 {
+                masks[other] |= 1u64 << vertex
+                masks[vertex] |= 1u64 << other
+            }
+        }
+    }
+
+    shared.print("${2 * (count - largest(masks, (1u64 << size) - 1))}")
+}

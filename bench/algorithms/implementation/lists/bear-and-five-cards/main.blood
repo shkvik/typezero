@@ -1,0 +1,18 @@
+namespace bear_and_five_cards
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let cards = input.ints()
+    let total = shared.sum_of(cards)
+    let best = total
+
+    for card in cards {
+        let same = cards.filter { other => other == card }
+
+        if same.len() >= 2 {
+            best = std.num.min(best, total - std.num.min(3, same.len().to_i64()) * card)
+        }
+    }
+
+    shared.print("$best")
+}

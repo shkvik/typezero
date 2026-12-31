@@ -1,0 +1,8 @@
+namespace geralds_hexagon
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let sides = input.ints()
+    let whole = sides[0] + sides[1] + sides[2]
+    shared.print("${whole * whole - sides[0] * sides[0] - sides[2] * sides[2] - sides[4] * sides[4]}")
+}

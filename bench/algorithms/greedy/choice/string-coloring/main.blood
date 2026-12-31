@@ -1,0 +1,21 @@
+namespace string_coloring
+
+pub fn color_string(text: str) -> str {
+    let colors = ""
+    let last_first: std.text.Char = 'a'
+    let last_second: std.text.Char = 'a'
+
+    for letter in text.chars() {
+        if letter >= last_first {
+            last_first = letter
+            colors.push_byte('0')
+        } else if letter >= last_second {
+            last_second = letter
+            colors.push_byte('1')
+        } else {
+            return ""
+        }
+    }
+
+    colors
+}

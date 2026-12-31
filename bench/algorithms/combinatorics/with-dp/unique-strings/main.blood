@@ -1,0 +1,72 @@
+namespace unique_strings
+
+priv struct Counting {
+    /// The run of ones that is needed and the ones that there can be at all.
+    block: i64
+    most: i64
+    factorials: shared.Factorials
+}
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+priv fn short_runs(own: Counting, ones: i64, zeros: i64) -> i64 {
+    let modulo: i64 = 1_000_000_007
+    let ways: i64 = 0
+    let over: i64 = 0
+
+    while over <= zeros && over * own.block <= ones {
+        let left = ones - over * own.block + zeros - 1
+        let part = own.factorials.choose(zeros, over) * own.factorials.choose(left, zeros - 1) % modulo
+        ways += (if over % 2 == 0 { part } else { modulo - part })
+        over += 1
+    }
+
+    ways % modulo
+}
+
+priv fn with_run(own: Counting, period: i64, times: i64) -> i64 {
+    let modulo: i64 = 1_000_000_007
+    let total: i64 = 0
+
+    for ones in 0..=std.num.min(period, own.most / times) {
+        if ones == period {
+            total += 1
+            continue
+        }
+
+        let zeros = period - ones
+        let marked = period * shared.power(zeros, modulo - 2, modulo) % modulo
+        total += own.factorials.choose(period, ones) - marked * short_runs(own, ones, zeros) % modulo + modulo
+    }
+
+    total % modulo
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (length, block, added) = input.triple()
+    let counting = Counting { block, most: block + added, factorials: shared.Factorials.new(2 * length + 1, modulo) }
+    let total: i64 = 0
+
+    for period in 1..=length {
+        if length % period != 0 {
+            continue
+        }
+
+        let times = length / period
+        let turns: i64 = 0
+
+        for turn in 1..=times {
+            if common(turn, times) == 1 {
+                turns += 1
+            }
+        }
+
+        total = (total + with_run(counting, period, times) * turns) % modulo
+    }
+
+    shared.print("${total * shared.power(length, modulo - 2, modulo) % modulo}")
+}

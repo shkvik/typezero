@@ -1,0 +1,39 @@
+namespace problem_2_coloring
+
+priv fn tips(factorials: shared.Factorials, columns: i64, height: i64, end: i64) -> i64 {
+    let left = factorials.choose(end + height - 1, height)
+    left * factorials.choose(columns - end + height - 1, height - 1) % 998_244_353
+}
+
+priv fn part(factorials: shared.Factorials, rows: i64, width: i64, height: i64) -> i64 {
+    let own = factorials.choose(width + height - 1, height)
+    own * factorials.choose(width + rows - height - 1, rows - height - 1) % 998_244_353
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (rows, columns) = input.pair()
+    let factorials = shared.Factorials.new(rows + columns + 5, modulo)
+    let total: i64 = 0
+
+    for height in 1..rows {
+        let sum: i64 = 0
+
+        for start in 2..=columns {
+            sum = (sum + tips(factorials, columns, height, start - 1)) % modulo
+            total = (total + sum * tips(factorials, columns, rows - height, columns - start + 1)) % modulo
+        }
+    }
+
+    for border in 1..columns {
+        let sum: i64 = 0
+
+        for height in 2..rows {
+            sum = (sum + part(factorials, rows, columns - border, rows - height + 1)) % modulo
+            total = (total + part(factorials, rows, border, height) * sum) % modulo
+        }
+    }
+
+    shared.print("${2 * total % modulo}")
+}

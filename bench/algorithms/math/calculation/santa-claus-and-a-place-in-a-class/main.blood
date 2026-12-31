@@ -1,0 +1,9 @@
+namespace santa_claus_and_a_place_in_a_class
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, desks, number) = input.triple()
+    let place = number - 1
+    let side = if place % 2 == 0 { "L" } else { "R" }
+    shared.print("${place / (2 * desks) + 1} ${place % (2 * desks) / 2 + 1} $side")
+}

@@ -1,0 +1,66 @@
+namespace cutlet
+
+/// The smallest value among those pushed for the last "width" places.
+priv struct Window {
+    width: i64
+    places: Vec<i64>
+    values: Vec<i64>
+    head: u64
+}
+
+priv fn new_window(width: i64) -> Window {
+    Window { width, places: [], values: [], head: 0 }
+}
+
+priv fn push(mut window: Window, place: i64, value: i64) {
+    while window.places.len() > window.head && window.values[window.values.len() - 1] >= value {
+        window.places.truncate(window.places.len() - 1)
+        window.values.truncate(window.values.len() - 1)
+    }
+
+    window.places.push(place)
+    window.values.push(value)
+
+    while window.places[window.head] < place - window.width {
+        window.head += 1
+    }
+}
+
+priv fn smallest(window: Window) -> i64 {
+    window.values[window.head]
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, periods) = input.pair()
+    let never: i64 = 1_000_000_000
+    let best: Vec<i64> = Vec.filled(size.to_u64() + 1, never)
+    best[0] = 0
+
+    for _ in 0..periods {
+        let (from, to) = input.pair()
+        let next = best.clone()
+        let twice = new_window(to - from)
+        let once = new_window(to - from)
+
+        for place in 0..=std.num.min(size, to) {
+            let own = place.to_u64()
+            push(mut twice, place, best[own])
+            next[own] = std.num.min(next[own], smallest(twice) + 2)
+        }
+
+        for other in 0..=to {
+            let place = to - other
+            push(mut once, other, if other <= size { best[other.to_u64()] } else { never })
+
+            if place <= size {
+                next[place.to_u64()] = std.num.min(next[place.to_u64()], smallest(once) + 1)
+            }
+        }
+
+        best = next
+    }
+
+    let flips = best[size.to_u64()]
+    shared.print(if flips >= never { "Hungry" } else { "Full\n$flips" })
+}

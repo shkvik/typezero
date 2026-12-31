@@ -1,0 +1,21 @@
+namespace sysadmin_bob
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let parts = input.text().split("@")
+    let last = parts.len() - 1
+    let is_good = last > 0 && !parts[0].is_empty() && !parts[last].is_empty()
+
+    for index in 1..last {
+        let size = parts[index].len()
+
+        if size < 2 {
+            is_good = false
+            break
+        }
+
+        parts[index] = "${parts[index][0..1]},${parts[index][1..size]}"
+    }
+
+    shared.print(if is_good { std.text.join(parts, "@") } else { "No solution" })
+}

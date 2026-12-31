@@ -1,0 +1,20 @@
+namespace triangles
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_009
+    let levels = input.int()
+    let half: i64 = 2
+    let product: i64 = 1
+    let twos: i64 = 4
+    let level: i64 = 4
+
+    while level <= levels {
+        product = product * (twos - 3 + modulo) % modulo
+        twos = twos * 2 % modulo
+        half = (half + 4 * product) % modulo
+        level += 2
+    }
+
+    shared.print("${2 * (half * half + 1) % modulo}")
+}

@@ -1,0 +1,20 @@
+namespace funky_numbers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let number = input.int()
+    let triangular: Set<i64> = Set.new()
+    let is_funky = false
+    let row: i64 = 1
+
+    while row * (row + 1) / 2 < number {
+        triangular.insert(row * (row + 1) / 2)
+        row += 1
+    }
+
+    for one in triangular.items_view() {
+        is_funky = is_funky || triangular.contains(number - one)
+    }
+
+    shared.print(if is_funky { "YES" } else { "NO" })
+}

@@ -1,0 +1,17 @@
+namespace a_determined_cleanup
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (rest, base) = input.pair()
+    let left = rest
+    let digits: Vec<str> = []
+
+    while left != 0 {
+        let digit = (left % base + base) % base
+        digits.push("$digit")
+        left = -(left - digit) / base
+    }
+
+    shared.print("${digits.len()}")
+    shared.print(std.text.join(digits, " "))
+}

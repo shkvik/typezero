@@ -1,0 +1,78 @@
+namespace making_shapes
+
+priv fn over(bit: u64, limit: u64, before: u64) -> u64 {
+    if bit == limit {
+        return before
+    }
+    if bit > limit { 1 } else { 0 }
+}
+
+/// The sums of a set of vectors: to the right, to the left, up and down.
+@derive(Copy)
+priv struct Sums {
+    right: u64
+    left: u64
+    up: u64
+    down: u64
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (count, size) = input.pair()
+    let side = size.to_u64()
+    let sums: Vec<Sums> = [Sums { right: 0, left: 0, up: 0, down: 0 }]
+
+    for _ in 0..count {
+        let (x, y) = input.pair()
+
+        for index in 0..sums.len() {
+            let own = sums[index]
+            let right = own.right + std.num.max(0, x).to_u64()
+            let left = own.left + std.num.max(0, -x).to_u64()
+            let up = own.up + std.num.max(0, y).to_u64()
+            sums.push(Sums { right, left, up, down: own.down + std.num.max(0, -y).to_u64() })
+        }
+    }
+
+    let all = sums[sums.len() - 1]
+    let b = all.left + 1
+    let c = all.up + 1
+    let d = all.down + 1
+    let cells = (all.right + 1) * b * c * d * 4
+    let ways: Vec<i64> = Vec.filled(cells, 0)
+    ways[0] = 1
+
+    for place in 0u64..30 {
+        let limit = side >> place & 1
+        let next: Vec<i64> = Vec.filled(cells, 0)
+
+        for cell in 0..cells {
+            let own = ways[cell]
+
+            if own == 0 {
+                continue
+            }
+
+            for sum in sums {
+                let r = cell / 4 / d / c / b + sum.right
+                let l = cell / 4 / d / c % b + sum.left
+                let u = cell / 4 / d % c + sum.up
+                let w = cell / 4 % d + sum.down
+
+                if r % 2 != l % 2 || u % 2 != w % 2 {
+                    continue
+                }
+
+                let wide = over(r % 2, limit, cell % 4 / 2)
+                let high = over(u % 2, limit, cell % 2)
+                let goal = (((r / 2 * b + l / 2) * c + u / 2) * d + w / 2) * 4 + wide * 2 + high
+                next[goal] = (next[goal] + own) % modulo
+            }
+        }
+
+        ways = next
+    }
+
+    shared.print("${(ways[0] + modulo - 1) % modulo}")
+}

@@ -1,0 +1,28 @@
+namespace sum_of_remainders
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (number, most) = input.pair()
+    let sum = number % modulo * (most % modulo) % modulo
+    let from: i64 = 1
+
+    while from <= std.num.min(number, most) {
+        let times = number / from
+        let to = std.num.min(most, number / times)
+        let count = to - from + 1
+        let ends = from + to
+
+        if count % 2 == 0 {
+            count /= 2
+        } else {
+            ends /= 2
+        }
+
+        let line = count % modulo * (ends % modulo) % modulo
+        sum = (sum + modulo - line * (times % modulo) % modulo) % modulo
+        from = to + 1
+    }
+
+    shared.print("$sum")
+}

@@ -1,0 +1,32 @@
+namespace polyline
+
+priv fn is_outside(value: i64, one: i64, other: i64) -> bool {
+    value <= std.num.min(one, other) || value >= std.num.max(one, other)
+}
+
+priv fn segments(points: Vec<(i64, i64)>) -> i64 {
+    let (ax, ay) = points[0]
+    let (bx, by) = points[1]
+    let (cx, cy) = points[2]
+
+    if ax == bx && bx == cx || ay == by && by == cy {
+        return 1
+    }
+
+    for index in 0u64..3 {
+        let (x, y) = points[index]
+        let (next_x, next_y) = points[(index + 1) % 3]
+        let (last_x, last_y) = points[(index + 2) % 3]
+
+        if x == next_x && is_outside(last_y, y, next_y) || y == next_y && is_outside(last_x, x, next_x) {
+            return 2
+        }
+    }
+
+    3
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    shared.print("${segments([input.pair(), input.pair(), input.pair()])}")
+}

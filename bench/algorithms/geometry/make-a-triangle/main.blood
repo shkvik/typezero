@@ -1,0 +1,7 @@
+namespace make_a_triangle
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (a, b, c) = input.triple()
+    shared.print("${std.num.max(0, 2 * std.num.max(a, std.num.max(b, c)) - a - b - c + 1)}")
+}

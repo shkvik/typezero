@@ -1,0 +1,25 @@
+namespace point_on_spiral
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (goal_x, goal_y) = input.pair()
+    let x: i64 = 0
+    let y: i64 = 0
+    let turns: i64 = 0
+    let line: i64 = 0
+
+    while x != goal_x || y != goal_y {
+        turns = line
+        let step: i64 = 0
+
+        while step < line / 2 + 1 && (x != goal_x || y != goal_y) {
+            x += (if line % 4 == 0 { 1 } else if line % 4 == 2 { -1 } else { 0 })
+            y += (if line % 4 == 1 { 1 } else if line % 4 == 3 { -1 } else { 0 })
+            step += 1
+        }
+
+        line += 1
+    }
+
+    shared.print("$turns")
+}

@@ -1,0 +1,21 @@
+namespace petr_and_a_combination_lock
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let angles: Set<i64> = Set.new()
+    angles.insert(0)
+
+    for _ in 0..input.int() {
+        let own = input.int()
+        let next: Set<i64> = Set.new()
+
+        for angle in angles.items_view() {
+            next.insert((angle + own) % 360)
+            next.insert((angle - own + 360) % 360)
+        }
+
+        angles = next
+    }
+
+    shared.print(if angles.contains(0) { "YES" } else { "NO" })
+}

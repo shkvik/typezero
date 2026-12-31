@@ -1,0 +1,19 @@
+namespace yellow_cards
+
+priv fn thrown(cards: i64, first: i64, most1: i64, second: i64, most2: i64) -> i64 {
+    let one = std.num.min(first, cards / most1)
+    one + std.num.min(second, (cards - one * most1) / most2)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let first = input.int()
+    let second = input.int()
+    let most1 = input.int()
+    let most2 = input.int()
+    let cards = input.int()
+    let free = first * (most1 - 1) + second * (most2 - 1)
+    let is_first = most1 <= most2
+    let most = if is_first { thrown(cards, first, most1, second, most2) } else { thrown(cards, second, most2, first, most1) }
+    shared.print("${std.num.max(0, cards - free)} $most")
+}

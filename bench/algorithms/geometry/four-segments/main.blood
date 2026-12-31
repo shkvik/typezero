@@ -1,0 +1,31 @@
+namespace four_segments
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let segments: Vec<(i64, i64, i64, i64)> = []
+    let left: i64 = 2_000_000_000
+    let low: i64 = 2_000_000_000
+    let right: i64 = -2_000_000_000
+    let high: i64 = -2_000_000_000
+
+    for _ in 0u64..4 {
+        let ends = input.ints()
+        let x1 = std.num.min(ends[0], ends[2])
+        let y1 = std.num.min(ends[1], ends[3])
+        let x2 = std.num.max(ends[0], ends[2])
+        let y2 = std.num.max(ends[1], ends[3])
+        segments.push((x1, y1, x2, y2))
+        left = std.num.min(left, x1)
+        low = std.num.min(low, y1)
+        right = std.num.max(right, x2)
+        high = std.num.max(high, y2)
+    }
+
+    let is_whole = left < right && low < high
+
+    for side in [(left, low, right, low), (left, high, right, high), (left, low, left, high), (right, low, right, high)] {
+        is_whole = is_whole && segments.contains(side)
+    }
+
+    shared.print(if is_whole { "YES" } else { "NO" })
+}

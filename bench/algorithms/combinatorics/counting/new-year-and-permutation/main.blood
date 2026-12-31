@@ -1,0 +1,21 @@
+namespace new_year_and_permutation
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, modulo) = input.pair()
+    let size = count.to_u64()
+    let factorials: Vec<i64> = [1]
+
+    for factor in 1..=size {
+        factorials.push(factorials[factor - 1] * factor.to_i64() % modulo)
+    }
+
+    let answer: i64 = 0
+
+    for length in 1..=size {
+        let places = size - length + 1
+        answer = (answer + factorials[length] * places.to_i64() % modulo * factorials[places]) % modulo
+    }
+
+    shared.print("$answer")
+}

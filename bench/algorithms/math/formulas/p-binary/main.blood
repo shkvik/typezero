@@ -1,0 +1,29 @@
+namespace p_binary
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (number, shift) = input.pair()
+
+    for count in 1i64..=100 {
+        let rest = number - count * shift
+
+        if rest < count {
+            continue
+        }
+
+        let bits: i64 = 0
+        let left = rest
+
+        while left > 0 {
+            bits += left % 2
+            left /= 2
+        }
+        if bits <= count {
+            shared.print("$count")
+
+            return
+        }
+    }
+
+    shared.print("-1")
+}

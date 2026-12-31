@@ -1,0 +1,7 @@
+namespace the_number_of_positions
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (people, ahead, behind) = input.triple()
+    shared.print("${people - std.num.max(ahead + 1, people - behind) + 1}")
+}

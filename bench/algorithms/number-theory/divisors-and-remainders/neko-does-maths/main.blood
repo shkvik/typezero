@@ -1,0 +1,34 @@
+namespace neko_does_maths
+
+priv fn divisor(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { divisor(b, a % b) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (first, second) = input.pair()
+    let difference = (first - second).abs()
+    let least = first / divisor(first, second) * second
+    let answer: i64 = 0
+    let factor: i64 = 1
+
+    while factor * factor <= difference {
+        if difference % factor == 0 {
+            for common in [factor, difference / factor] {
+                let shift = (common - first % common) % common
+                let one = first + shift
+                let other = second + shift
+                let multiple = one / divisor(one, other) * other
+
+                if multiple < least || multiple == least && shift < answer {
+                    least = multiple
+                    answer = shift
+                }
+            }
+        }
+
+        factor += 1
+    }
+
+    shared.print("$answer")
+}

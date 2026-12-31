@@ -1,0 +1,9 @@
+namespace king_moves
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let place = input.text()
+    let columns: i64 = if "ah".contains(place[0..1]) { 2 } else { 3 }
+    let rows: i64 = if "18".contains(place[1..2]) { 2 } else { 3 }
+    shared.print("${columns * rows - 1}")
+}

@@ -1,0 +1,9 @@
+namespace if_at_first_you_dont_succeed
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let passed = numbers[0] + numbers[1] - numbers[2]
+    let is_fine = numbers[2] <= std.num.min(numbers[0], numbers[1]) && passed < numbers[3]
+    shared.print("${if is_fine { numbers[3] - passed } else { -1 }}")
+}

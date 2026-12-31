@@ -1,0 +1,112 @@
+namespace circles_of_waiting
+
+priv fn inverse(value: i64) -> i64 {
+    shared.power(value, 1_000_000_005, 1_000_000_007)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let numbers = input.ints()
+    let radius = numbers[0]
+    let sum: i64 = 0
+
+    for index in 1..=4u64 {
+        sum += numbers[index]
+    }
+
+    let share = inverse(sum)
+    let chances: Vec<i64> = []
+
+    for index in 1..=4u64 {
+        chances.push(numbers[index] * share % modulo)
+    }
+
+    let width = (2 * radius + 1).to_u64()
+    let places: Vec<i64> = Vec.filled(width * width, -1)
+    let cells: Vec<u64> = []
+
+    for cell in 0..width * width {
+        let x = (cell / width).to_i64() - radius
+        let y = (cell % width).to_i64() - radius
+
+        if x * x + y * y <= radius * radius {
+            places[cell] = cells.len().to_i64()
+            cells.push(cell)
+        }
+    }
+
+    let size = cells.len()
+    let band = width + 1
+    let rows: Vec<Vec<i64>> = Vec.filled(size, Vec.filled(2 * band + 1, 0))
+    let free: Vec<i64> = Vec.filled(size, 1)
+
+    for row in 0..size {
+        let cell = cells[row]
+        let x = cell / width
+        let y = cell % width
+        let goals: Vec<i64> = [-1, -1, -1, -1]
+
+        if x > 0 {
+            goals[0] = places[cell - width]
+        }
+        if y > 0 {
+            goals[1] = places[cell - 1]
+        }
+        if x + 1 < width {
+            goals[2] = places[cell + width]
+        }
+        if y + 1 < width {
+            goals[3] = places[cell + 1]
+        }
+
+        rows[row][band] = 1
+
+        for index in 0..4u64 {
+            if goals[index] >= 0 {
+                rows[row][band + goals[index].to_u64() - row] = modulo - chances[index]
+            }
+        }
+    }
+
+    for row in 0..size {
+        let own = rows[row].clone()
+        let pivot = inverse(own[band])
+
+        for below in row + 1..std.num.min(size, row + band + 1) {
+            let shift = band + row - below
+            let head = rows[below][shift]
+
+            if head == 0 {
+                continue
+            }
+
+            let factor = modulo - head * pivot % modulo
+
+            for step in 0..=band {
+                if own[band + step] != 0 {
+                    rows[below][shift + step] = (rows[below][shift + step] + factor * own[band + step]) % modulo
+                }
+            }
+
+            free[below] = (free[below] + factor * free[row]) % modulo
+        }
+    }
+
+    let values: Vec<i64> = Vec.filled(size, 0)
+    let row = size
+
+    while row > 0 {
+        row -= 1
+        let rest = free[row]
+
+        for step in 1..=std.num.min(band, size - 1 - row) {
+            rest = (rest + (modulo - rows[row][band + step]) * values[row + step]) % modulo
+        }
+
+        values[row] = rest * inverse(rows[row][band]) % modulo
+    }
+
+    let middle = places[radius.to_u64() * (width + 1)]
+    shared.print("${values[middle.to_u64()]}")
+}

@@ -1,0 +1,86 @@
+namespace marek_and_matching_hard_version
+
+priv fn weights_of(chances: Vec<i64>) -> Vec<i64> {
+    let modulo: i64 = 1_000_000_007
+    let share = shared.power(100, modulo - 2, modulo)
+    let weights: Vec<i64> = [1]
+
+    for percent in chances {
+        let own = percent * share % modulo
+        let other = (100 - percent) * share % modulo
+
+        for index in 0..weights.len() {
+            weights.push(weights[index] * own % modulo)
+            weights[index] = weights[index] * other % modulo
+        }
+    }
+
+    weights
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let size = input.int().to_u64()
+    let places: Vec<u64> = []
+    let groups: Vec<Vec<u64>> = []
+
+    for _ in 0..=size {
+        groups.push([])
+    }
+
+    for set in 0..1u64 << size {
+        let count: u64 = 0
+        let rest = set
+
+        while rest > 0 {
+            rest = rest & rest - 1
+            count += 1
+        }
+
+        places.push(groups[count].len())
+        groups[count].push(set)
+    }
+
+    // A state is a set of the sets of columns that can be matched, all of one size.
+    let states: Map<u64, i64> = Map.new()
+    states.insert(1, 1)
+
+    for row in 0..size {
+        let weights = weights_of(input.ints())
+        let next: Map<u64, i64> = Map.new()
+
+        for (state, chance) in states.entries() {
+            let goals: Vec<u64> = [0]
+
+            for place in 0..size {
+                let bit = 1u64 << place
+                let moved: u64 = 0
+
+                for index in 0..groups[row].len() {
+                    let set = groups[row][index]
+
+                    if state >> index & 1 == 1 && set & bit == 0 {
+                        moved |= 1u64 << places[set | bit]
+                    }
+                }
+
+                for index in 0..goals.len() {
+                    goals.push(goals[index] | moved)
+                }
+            }
+
+            for edges in 0..goals.len() {
+                let own = chance * weights[edges] % modulo
+
+                if own != 0 && goals[edges] != 0 {
+                    next.insert(goals[edges], ((next.lookup(goals[edges]) ?? 0) + own) % modulo)
+                }
+            }
+        }
+
+        states = next
+    }
+
+    shared.print("${states.lookup(1) ?? 0}")
+}

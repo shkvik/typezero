@@ -1,0 +1,17 @@
+namespace playing_with_dice
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (first, second) = input.pair()
+    let counts: Vec<i64> = [0, 0, 0]
+
+    for dice in 1i64..=6 {
+        match (dice - first).abs().cmp((dice - second).abs()) {
+            .Less => counts[0] += 1,
+            .Equal => counts[1] += 1,
+            .Greater => counts[2] += 1,
+        }
+    }
+
+    shared.print("${counts[0]} ${counts[1]} ${counts[2]}")
+}

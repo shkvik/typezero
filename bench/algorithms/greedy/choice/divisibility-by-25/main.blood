@@ -1,0 +1,71 @@
+namespace divisibility_by_25
+
+/// Moves a digit to another place, the ones between them shift.
+priv fn carry(mut digits: Vec<u8>, from: u64, to: u64) {
+    let place = from
+
+    while place < to {
+        digits.swap(place, place + 1)
+        place += 1
+    }
+
+    while place > to {
+        digits.swap(place, place - 1)
+        place -= 1
+    }
+}
+
+priv fn moves_for(text: str, ending: str) -> i64 {
+    let digits = std.bytes.of_str(text)
+    let size = digits.len()
+    let moves: u64 = 0
+
+    if size < 2 {
+        return -1
+    }
+
+    for back in 1u64..=2 {
+        let digit = ending.byte(2 - back)
+        let place = size - back
+        let from = place
+
+        while from > 0 && digits[from] != digit {
+            from -= 1
+        }
+        if digits[from] != digit {
+            return -1
+        }
+
+        carry(mut digits, from, place)
+        moves += place - from
+    }
+
+    let lead: u64 = 0
+
+    while lead < size && digits[lead] == '0' {
+        lead += 1
+    }
+    if lead == size {
+        return -1
+    }
+
+    carry(mut digits, lead, 0)
+    let is_divisible = digits[size - 2] == ending.byte(0) && digits[size - 1] == ending.byte(1)
+    if is_divisible { (moves + lead).to_i64() } else { -1 }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let text = input.text()
+    let best: i64 = -1
+
+    for ending in "00 25 50 75".split(" ") {
+        let moves = moves_for(text, ending)
+
+        if moves >= 0 && (best < 0 || moves < best) {
+            best = moves
+        }
+    }
+
+    shared.print("$best")
+}

@@ -1,0 +1,18 @@
+namespace contest
+
+priv fn points(cost: i64, minute: i64) -> i64 {
+    std.num.max(3 * cost / 10, cost - cost / 250 * minute)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let misha = points(numbers[0], numbers[2])
+    let vasya = points(numbers[1], numbers[3])
+
+    if misha == vasya {
+        shared.print("Tie")
+    } else {
+        shared.print(if misha > vasya { "Misha" } else { "Vasya" })
+    }
+}

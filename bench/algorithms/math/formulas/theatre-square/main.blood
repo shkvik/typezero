@@ -1,0 +1,11 @@
+namespace theatre_square
+
+priv fn stones_for(side: i64, stone: i64) -> i64 {
+    (side + stone - 1) / stone
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (width, height, stone) = input.triple()
+    shared.print("${stones_for(width, stone) * stones_for(height, stone)}")
+}

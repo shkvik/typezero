@@ -1,0 +1,23 @@
+namespace magic_box
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (x, y, z) = input.triple()
+    let (x1, y1, z1) = input.triple()
+    let faces = input.ints()
+    let sum: i64 = 0
+    let index: u64 = 0
+
+    for (place, side) in [(y, y1), (z, z1), (x, x1)] {
+        if place < 0 {
+            sum += faces[index]
+        }
+        if place > side {
+            sum += faces[index + 1]
+        }
+
+        index += 2
+    }
+
+    shared.print("$sum")
+}

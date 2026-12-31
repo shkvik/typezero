@@ -1,0 +1,132 @@
+/// What the solutions in Blood share: reading the input, powers modulo a number, binomials.
+namespace shared
+
+/// The input, given out line by line.
+pub struct Input {
+    lines: Vec<str>
+    next: u64
+}
+
+pub fn read_input() -> Input needs { std.sys.Stdio } {
+    let text = (std.sys.Stdio.read_all_bytes(std.u64.MAX) ?? std.bytes.Bytes.new()).to_str() ?? ""
+
+    Input { lines: text.lines(), next: 0 }
+}
+
+pub fn Input.text(mut input: Input) -> str {
+    input.next += 1
+
+    if input.next > input.lines.len() {
+        return ""
+    }
+
+    input.lines[input.next - 1].trim()
+}
+
+pub fn Input.words(mut input: Input) -> Vec<str> {
+    input.text().split(" ").filter { word => !word.is_empty() }
+}
+
+pub fn Input.ints(mut input: Input) -> Vec<i64> {
+    input.words().map { word => std.num.parse_i64(word) ?? 0 }
+}
+
+pub fn Input.int(mut input: Input) -> i64 {
+    at(input.ints(), 0)
+}
+
+pub fn Input.pair(mut input: Input) -> (i64, i64) {
+    let numbers = input.ints()
+
+    (at(numbers, 0), at(numbers, 1))
+}
+
+pub fn Input.triple(mut input: Input) -> (i64, i64, i64) {
+    let numbers = input.ints()
+
+    (at(numbers, 0), at(numbers, 1), at(numbers, 2))
+}
+
+/// Writes one line.
+pub fn print(line: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out("$line\n") ?? ()
+}
+
+/// The number at an index, 0 outside of the list.
+pub fn at(list: Vec<i64>, index: i64) -> i64 {
+    if index < 0 {
+        return 0
+    }
+
+    list.get_cloned(index.to_u64()) ?? 0
+}
+
+pub fn sum_of(list: Vec<i64>) -> i64 {
+    list.fold(0, { sum, number => sum + number })
+}
+
+pub fn power(base: i64, exponent: i64, modulo: i64) -> i64 {
+    let result = 1 % modulo
+    let square = base % modulo
+    let left = exponent
+
+    while left > 0 {
+        if left % 2 == 1 {
+            result = result * square % modulo
+        }
+
+        square = square * square % modulo
+        left /= 2
+    }
+
+    result
+}
+
+pub struct Factorials {
+    direct: Vec<i64>
+    inverse: Vec<i64>
+    modulo: i64
+}
+
+pub fn Factorials.new(size: i64, modulo: i64) -> Factorials {
+    let count = size.to_u64()
+    let direct: Vec<i64> = Vec.filled(count + 1, 1)
+    let inverse: Vec<i64> = Vec.filled(count + 1, 1)
+
+    for index in 1..=count {
+        direct[index] = direct[index - 1] * index.to_i64() % modulo
+    }
+
+    inverse[count] = power(direct[count], modulo - 2, modulo)
+
+    let index = count
+
+    while index > 0 {
+        inverse[index - 1] = inverse[index] * index.to_i64() % modulo
+        index -= 1
+    }
+
+    Factorials { direct, inverse, modulo }
+}
+
+pub fn Factorials.of(all: Factorials, size: i64) -> i64 {
+    all.direct[size.to_u64()]
+}
+
+/// Ways to take some of all the things in order.
+pub fn Factorials.arrange(all: Factorials, size: i64, taken: i64) -> i64 {
+    if taken < 0 || taken > size {
+        return 0
+    }
+
+    all.direct[size.to_u64()] * all.inverse[(size - taken).to_u64()] % all.modulo
+}
+
+/// Ways to take some of all the things in any order.
+pub fn Factorials.choose(all: Factorials, size: i64, taken: i64) -> i64 {
+    if taken < 0 || taken > size {
+        return 0
+    }
+
+    all.arrange(size, taken) * all.inverse[taken.to_u64()] % all.modulo
+}

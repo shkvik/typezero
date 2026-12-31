@@ -1,0 +1,32 @@
+namespace stepans_series
+
+priv fn longest(marks: str) -> u64 {
+    let most: u64 = 0
+    let run: u64 = 0
+
+    for index in 0..marks.len() {
+        run = if marks.byte(index) == 78 { run + 1 } else { 0 }
+        most = std.num.max(most, run)
+    }
+
+    most
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, given) = input.pair()
+    let wanted = given.to_u64()
+    let text = input.text()
+    let can_be = false
+
+    for start in 0..=text.len() - wanted {
+        let middle = text[start..start + wanted].clone()
+
+        if middle.count("Y") == 0 {
+            let marks = "${text[0..start]}${"N".repeat(wanted)}${text[start + wanted..text.len()]}"
+            can_be = can_be || longest(marks) == wanted
+        }
+    }
+
+    shared.print(if can_be { "YES" } else { "NO" })
+}

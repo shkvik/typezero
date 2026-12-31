@@ -1,0 +1,33 @@
+namespace ability_to_convert
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let most: i64 = 1_000_000_000_000_000_000
+    let base = input.int()
+    let text = input.text()
+    let best: Vec<i64> = Vec.filled(text.len() + 1, -1)
+    best[0] = 0
+
+    for end in 1..=text.len() {
+        for start in (if end > 10 { end - 10 } else { 0 })..end {
+            let piece = text[start..end]
+            let digit = std.num.parse_i64(piece) ?? base
+            let before = best[start]
+
+            if before < 0 || digit >= base || piece.len() > 1 && piece.starts_with("0") {
+                continue
+            }
+            if before > (most - digit) / base {
+                continue
+            }
+
+            let value = before * base + digit
+
+            if best[end] < 0 || value < best[end] {
+                best[end] = value
+            }
+        }
+    }
+
+    shared.print("${best[text.len()]}")
+}

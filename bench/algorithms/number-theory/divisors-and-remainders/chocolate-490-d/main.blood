@@ -1,0 +1,73 @@
+namespace chocolate_490_d
+
+priv struct Bar {
+    width: i64
+    height: i64
+}
+
+priv fn times(bar: Bar, factor: i64) -> i64 {
+    let total: i64 = 0
+
+    for side in [bar.width, bar.height] {
+        let left = side
+
+        while left % factor == 0 {
+            left /= factor
+            total += 1
+        }
+    }
+
+    total
+}
+
+priv fn rest(bar: Bar) -> i64 {
+    let area = bar.width * bar.height
+
+    for factor in [2i64, 3] {
+        while area % factor == 0 {
+            area /= factor
+        }
+    }
+
+    area
+}
+
+priv fn reduced(bar: Bar, factor: i64) -> Bar {
+    if bar.width % factor == 0 {
+        Bar { width: bar.width / factor * (factor - 1), height: bar.height }
+    } else {
+        Bar { width: bar.width, height: bar.height / factor * (factor - 1) }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (width, height) = input.pair()
+    let (other_width, other_height) = input.pair()
+    let first = Bar { width, height }
+    let second = Bar { width: other_width, height: other_height }
+
+    if rest(first) != rest(second) {
+        shared.print("-1")
+
+        return
+    }
+
+    let minutes: i64 = 0
+
+    for factor in [3i64, 2] {
+        while times(first, factor) > times(second, factor) {
+            first = reduced(first, factor)
+            minutes += 1
+        }
+
+        while times(second, factor) > times(first, factor) {
+            second = reduced(second, factor)
+            minutes += 1
+        }
+    }
+
+    shared.print("$minutes")
+    shared.print("${first.width} ${first.height}")
+    shared.print("${second.width} ${second.height}")
+}

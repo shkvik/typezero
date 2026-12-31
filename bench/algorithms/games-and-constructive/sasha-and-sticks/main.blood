@@ -1,0 +1,7 @@
+namespace sasha_and_sticks
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (sticks, taken) = input.pair()
+    shared.print(if sticks / taken % 2 == 1 { "YES" } else { "NO" })
+}

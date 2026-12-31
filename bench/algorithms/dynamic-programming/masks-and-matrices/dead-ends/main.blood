@@ -1,0 +1,68 @@
+namespace dead_ends
+
+priv fn ones(mask: u64) -> i64 {
+    let count: i64 = 0
+    let rest = mask
+
+    while rest > 0 {
+        rest = rest & rest - 1
+        count += 1
+    }
+
+    count
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (junctions, roads, ends) = input.triple()
+    let size = junctions.to_u64()
+    let all = 1u64 << size
+    let links: Vec<u64> = Vec.filled(size, 0)
+    // The trees by the set of junctions and the set of the dead ends.
+    let ways: Vec<i64> = Vec.filled(all * all, 0)
+
+    for _ in 0..roads {
+        let (one, other) = input.pair()
+        let first = one.to_u64() - 1
+        let second = other.to_u64() - 1
+        let pair = 1u64 << first | 1u64 << second
+        links[first] |= 1u64 << second
+        links[second] |= 1u64 << first
+        ways[pair * all + pair] = 1
+    }
+
+    for mask in 0..all - 1 {
+        for leaves in 1..all {
+            let count = ways[mask * all + leaves]
+
+            if count == 0 {
+                continue
+            }
+
+            for from in 0..size {
+                if mask >> from & 1 == 0 {
+                    continue
+                }
+
+                for to in 0..size {
+                    let bit = 1u64 << to
+                    let next = leaves - (leaves & 1u64 << from) | bit
+                    // The new dead end has to be the last one, so each tree is built only once.
+                    if mask & bit == 0 && links[from] & bit != 0 && next / bit == 1 {
+                        ways[(mask | bit) * all + next] += count
+                    }
+                }
+            }
+        }
+    }
+
+    let total: i64 = 0
+
+    for leaves in 0..all {
+        if ones(leaves) == ends {
+            total += ways[(all - 1) * all + leaves]
+        }
+    }
+
+    shared.print("$total")
+}

@@ -1,0 +1,13 @@
+namespace sasha_and_his_trip
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (cities, tank) = input.pair()
+    let price = std.num.min(tank, cities - 1)
+
+    for city in 2..=cities - tank {
+        price += city
+    }
+
+    shared.print("$price")
+}

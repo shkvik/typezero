@@ -1,0 +1,28 @@
+namespace moamen_and_xor
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+
+    for _ in 0..input.int() {
+        let (size, bits) = input.pair()
+        let half = shared.power(2, size - 1, modulo)
+
+        if size % 2 == 1 {
+            shared.print("${shared.power(half + 1, bits, modulo)}")
+            continue
+        }
+
+        let same = (half + modulo - 1) % modulo
+        let all = 2 * half % modulo
+        let ways: i64 = 1
+        let free: i64 = 1
+
+        for _ in 0..bits {
+            ways = (same * ways + free) % modulo
+            free = free * all % modulo
+        }
+
+        shared.print("$ways")
+    }
+}

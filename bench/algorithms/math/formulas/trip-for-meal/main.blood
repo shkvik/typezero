@@ -1,0 +1,10 @@
+namespace trip_for_meal
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let visits = input.int()
+    let a = input.int()
+    let b = input.int()
+    let c = input.int()
+    shared.print("${if visits == 1 { 0 } else { std.num.min(a, b) + (visits - 2) * std.num.min(std.num.min(a, b), c) }}")
+}

@@ -1,0 +1,18 @@
+namespace muh_and_sticks
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let counts: Map<i64, i64> = Map.new()
+    let most: i64 = 0
+
+    for length in input.ints() {
+        let count = (counts.lookup(length) ?? 0) + 1
+        counts.insert(length, count)
+        most = std.num.max(most, count)
+    }
+    if most < 4 {
+        shared.print("Alien")
+    } else {
+        shared.print(if most == 6 || most == 4 && counts.len() == 2 { "Elephant" } else { "Bear" })
+    }
+}

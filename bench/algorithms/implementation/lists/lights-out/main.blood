@@ -1,0 +1,26 @@
+namespace lights_out
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let presses: Vec<Vec<i64>> = [input.ints(), input.ints(), input.ints()]
+
+    for row in 0i64..3 {
+        let line = ""
+
+        for column in 0i64..3 {
+            let sum: i64 = 0
+
+            for other in 0i64..3 {
+                for place in 0i64..3 {
+                    if (row - other).abs() + (column - place).abs() <= 1 {
+                        sum += shared.at(presses[other.to_u64()], place)
+                    }
+                }
+            }
+
+            line.push(if sum % 2 == 0 { "1" } else { "0" })
+        }
+
+        shared.print(line)
+    }
+}

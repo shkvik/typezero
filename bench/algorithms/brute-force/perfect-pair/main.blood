@@ -1,0 +1,34 @@
+namespace perfect_pair
+
+priv fn moves(first: i64, second: i64, wanted: i64) -> i64 {
+    let low = std.num.min(first, second)
+    let high = std.num.max(first, second)
+
+    if high >= wanted {
+        return 0
+    }
+    if high <= 0 {
+        return -1
+    }
+
+    let count = if low < 0 { (high - 1 - low) / high } else { 0 }
+    low += count * high
+
+    while std.num.max(low, high) < wanted {
+        if low < high {
+            low += high
+        } else {
+            high += low
+        }
+
+        count += 1
+    }
+
+    count
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (first, second, wanted) = input.triple()
+    shared.print("${moves(first, second, wanted)}")
+}

@@ -1,0 +1,19 @@
+namespace another_filling_the_grid
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (size, most) = input.pair()
+    let factorials = shared.Factorials.new(size, modulo)
+    let none = shared.power(most - 1, size, modulo)
+    let total: i64 = 0
+
+    for bad in 0..=size {
+        let row = shared.power(most, size - bad, modulo) * shared.power(most - 1, bad, modulo) % modulo
+        let good = shared.power((row - none + modulo) % modulo, size, modulo)
+        let part = factorials.choose(size, bad) * good % modulo
+        total += (if bad % 2 == 0 { part } else { modulo - part })
+    }
+
+    shared.print("${total % modulo}")
+}

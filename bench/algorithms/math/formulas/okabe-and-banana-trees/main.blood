@@ -1,0 +1,14 @@
+namespace okabe_and_banana_trees
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (slope, height) = input.pair()
+    let best: i64 = 0
+
+    for y in 0..=height {
+        let x = slope * (height - y)
+        best = std.num.max(best, (x + 1) * (y + 1) * (x + y) / 2)
+    }
+
+    shared.print("$best")
+}

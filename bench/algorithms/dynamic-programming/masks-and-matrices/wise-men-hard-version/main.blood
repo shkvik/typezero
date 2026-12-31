@@ -1,0 +1,172 @@
+namespace wise_men_hard_version
+
+priv fn ones(mask: u64) -> u64 {
+    let count: u64 = 0
+    let rest = mask
+
+    while rest > 0 {
+        rest = rest & rest - 1
+        count += 1
+    }
+
+    count
+}
+
+priv fn key_of(parts: Vec<u64>) -> str {
+    std.text.join(parts.map({ part => "$part" }), " ")
+}
+
+/// For each length of a line and each set of men the lines of men who know their neighbours, inside of the set.
+/// All the sums and products are taken modulo 2^64.
+priv fn groups_of(knows: Vec<u64>, sizes: Vec<u64>) -> Vec<Vec<u64>> {
+    let men = knows.len()
+    let all = sizes.len()
+    let paths: Vec<u64> = Vec.filled(all * men, 0)
+    let groups: Vec<Vec<u64>> = []
+
+    for _ in 0..=men {
+        groups.push(Vec.filled(all, 0))
+    }
+
+    for man in 0..men {
+        paths[(1u64 << man) * men + man] = 1
+    }
+
+    for mask in 1..all {
+        let sum: u64 = 0
+
+        for last in 0..men {
+            let count = paths[mask * men + last]
+
+            if count == 0 {
+                continue
+            }
+
+            sum += count
+
+            for next in 0..men {
+                let bit = 1u64 << next
+
+                if knows[last] & bit != 0 && mask & bit == 0 {
+                    paths[(mask | bit) * men + next] += count
+                }
+            }
+        }
+
+        groups[sizes[mask]][mask] = sum
+    }
+
+    for size in 0..=men {
+        let bit: u64 = 1
+
+        while bit < all {
+            for mask in 0..all {
+                if mask & bit != 0 {
+                    groups[size][mask] = groups[size][mask].wrapping_add(groups[size][mask ^ bit])
+                }
+            }
+
+            bit *= 2
+        }
+    }
+
+    groups
+}
+
+priv struct Lines {
+    men: u64
+    sizes: Vec<u64>
+    groups: Vec<Vec<u64>>
+}
+
+/// Goes over all the ways to split the men into lines, the lengths in order.
+priv fn split(own: Lines, mut totals: Map<str, u64>, mut parts: Vec<u64>, product: Vec<u64>, rest: u64, least: u64) {
+    let sum: u64 = 0
+
+    for mask in 0..product.len() {
+        let value = product[mask].wrapping_mul(own.groups[rest][mask])
+        sum = if (own.men - own.sizes[mask]) % 2 == 0 { sum.wrapping_add(value) } else { sum.wrapping_sub(value) }
+    }
+
+    parts.push(rest)
+    totals.insert(key_of(parts), sum)
+    parts.pop() ?? 0
+
+    for part in least..=rest / 2 {
+        let next: Vec<u64> = []
+
+        for mask in 0..product.len() {
+            next.push(product[mask].wrapping_mul(own.groups[part][mask]))
+        }
+
+        parts.push(part)
+        split(own, mut totals, mut parts, next, rest - part, part)
+        parts.pop() ?? 0
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let men = input.int().to_u64()
+    let all = 1u64 << men
+    let knows: Vec<u64> = []
+
+    for _ in 0..men {
+        let line = input.text()
+        let mask: u64 = 0
+
+        for index in 0..men {
+            if line.byte(index) == 49 {
+                mask |= 1u64 << index
+            }
+        }
+
+        knows.push(mask)
+    }
+
+    let sizes: Vec<u64> = []
+
+    for mask in 0..all {
+        sizes.push(ones(mask))
+    }
+
+    let groups = groups_of(knows, sizes)
+    let lines = Lines { men, sizes, groups }
+    let totals: Map<str, u64> = Map.new()
+    let empty: Vec<u64> = []
+    split(lines, mut totals, mut empty, Vec.filled(all, 1), men, 1)
+    // The lines where the neighbours of the ones know each other, the others may too.
+    let answers: Vec<u64> = []
+
+    for code in 0..all / 2 {
+        let parts: Vec<u64> = []
+        let run: u64 = 1
+
+        for place in 0..men - 1 {
+            if code >> place & 1 == 1 {
+                run += 1
+            } else {
+                parts.push(run)
+                run = 1
+            }
+        }
+
+        parts.push(run)
+        parts.sort()
+        answers.push(totals.lookup(key_of(parts)) ?? 0)
+    }
+
+    let bit: u64 = 1
+
+    while bit < answers.len() {
+        for code in 0..answers.len() {
+            if code & bit == 0 {
+                answers[code] = answers[code].wrapping_sub(answers[code | bit])
+            }
+        }
+
+        bit *= 2
+    }
+
+    shared.print(std.text.join(answers.map({ answer => "$answer" }), " "))
+}

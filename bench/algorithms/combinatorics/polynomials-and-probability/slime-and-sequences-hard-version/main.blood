@@ -1,0 +1,59 @@
+namespace slime_and_sequences_hard_version
+
+priv fn signed(value: i64, index: u64) -> i64 {
+    if index % 2 == 0 { value } else { (998_244_353 - value) % 998_244_353 }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let count = input.int()
+    let length = count.to_u64()
+    let size: u64 = 1
+
+    while size < length + 4 {
+        size *= 2
+    }
+
+    let factorials = shared.Factorials.new(size.to_i64() + 4, modulo)
+    let inverses: Vec<i64> = [1]
+
+    for index in 1..=size + 4 {
+        inverses.push(inverses[index - 1] * shared.power(index.to_i64(), modulo - 2, modulo) % modulo)
+    }
+
+    let field = series.Series.new(2 * size, modulo)
+    let slope: Vec<i64> = []
+    let log: Vec<i64> = []
+    let bend: Vec<i64> = []
+    let share: Vec<i64> = []
+
+    for index in 0..size {
+        slope.push(modulo - inverses[index + 2])
+        log.push(signed(factorials.of(index.to_i64()) * inverses[index + 1] % modulo, index))
+        bend.push(signed(factorials.of(index.to_i64() + 1) * inverses[index + 2] % modulo, index + 1))
+        share.push(signed(1, index))
+    }
+
+    let first = field.inverse(slope, size)
+    let grown = field.power(log, -count - 1, size)
+    let second = field.product(field.product(grown, field.inverse(bend, size), size), share, size)
+    let scaled: Vec<i64> = []
+    let signs: Vec<i64> = []
+
+    for place in 0..=length {
+        let value = first[place + 1] - second[place + 1] - (if place == 0 { 1 } else { 0 })
+        scaled.push((value % modulo + modulo) % modulo * factorials.of(place.to_i64()) % modulo)
+        signs.push(signed(inverses[place], place))
+    }
+
+    scaled.reverse()
+    let moved = field.product(scaled, signs, size)
+    let answers: Vec<str> = []
+
+    for place in 0..length {
+        answers.push("${moved[length - place] * inverses[place] % modulo * factorials.of(count) % modulo}")
+    }
+
+    shared.print(std.text.join(answers, " "))
+}

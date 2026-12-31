@@ -1,0 +1,86 @@
+namespace anya_and_cubes
+
+priv struct Search {
+    cubes: Vec<i64>
+    factorials: Vec<i64>
+    stickers: u64
+    goal: i64
+}
+
+/// The ways of the first half by the sum and the number of stickers: a sum has a slot of 27 cells.
+priv struct Found {
+    slots: Map<i64, u64>
+    counts: Vec<i64>
+}
+
+priv fn factorial(value: i64, goal: i64) -> i64 {
+    if value > 18 {
+        return goal + 1
+    }
+
+    let product: i64 = 1
+
+    for factor in 1..=value {
+        product *= factor
+    }
+
+    product
+}
+
+priv fn collect(own: Search, mut found: Found, index: u64, sum: i64, used: u64) {
+    if sum > own.goal || used > own.stickers {
+        return
+    }
+    if index == own.cubes.len() / 2 {
+        let slot = found.slots.lookup(sum) ?? found.slots.len()
+
+        if slot == found.slots.len() {
+            found.slots.insert(sum, slot)
+
+            for _ in 0u64..27 {
+                found.counts.push(0)
+            }
+        }
+
+        found.counts[slot * 27 + used] += 1
+
+        return
+    }
+
+    collect(own, mut found, index + 1, sum, used)
+    collect(own, mut found, index + 1, sum + own.cubes[index], used)
+    collect(own, mut found, index + 1, sum + own.factorials[index], used + 1)
+}
+
+priv fn matches(own: Search, found: Found, index: u64, sum: i64, used: u64) -> i64 {
+    if sum > own.goal || used > own.stickers {
+        return 0
+    }
+    if index == own.cubes.len() {
+        let slot = found.slots.lookup(own.goal - sum) ?? found.slots.len()
+
+        return if slot == found.slots.len() { 0 } else { found.counts[slot * 27 + own.stickers - used] }
+    }
+
+    let still = matches(own, found, index + 1, sum, used)
+    let taken = matches(own, found, index + 1, sum + own.cubes[index], used)
+    still + taken + matches(own, found, index + 1, sum + own.factorials[index], used + 1)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, stickers, goal) = input.triple()
+    let cubes = input.ints()
+    let factorials = cubes.map { cube => factorial(cube, goal) }
+    let search = Search { cubes, factorials, stickers: stickers.to_u64(), goal }
+    let found = Found { slots: Map.new(), counts: [] }
+    collect(search, mut found, 0, 0, 0)
+
+    for place in 1..found.counts.len() {
+        if place % 27 != 0 {
+            found.counts[place] += found.counts[place - 1]
+        }
+    }
+
+    shared.print("${matches(search, found, search.cubes.len() / 2, 0, 0)}")
+}

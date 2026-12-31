@@ -1,0 +1,44 @@
+namespace baby_ehab_partitions_again
+
+priv fn lowest(value: i64) -> i64 {
+    let bit: i64 = 1
+
+    while value / bit % 2 == 0 {
+        bit *= 2
+    }
+
+    bit
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let numbers = input.ints()
+    let sum = shared.sum_of(numbers).to_u64()
+    let reached: Vec<bool> = Vec.filled(sum + 1, false)
+    reached[0] = true
+    let best: u64 = 0
+
+    for index in 0..numbers.len() {
+        let value = numbers[index].to_u64()
+
+        for back in 0..=sum - value {
+            let total = sum - back
+
+            if reached[total - value] {
+                reached[total] = true
+            }
+        }
+        if lowest(numbers[index]) < lowest(numbers[best]) {
+            best = index
+        }
+    }
+    if sum % 2 == 1 || !reached[sum / 2] {
+        shared.print("0")
+
+        return
+    }
+
+    shared.print("1")
+    shared.print("${best + 1}")
+}

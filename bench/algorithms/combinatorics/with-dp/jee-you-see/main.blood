@@ -1,0 +1,46 @@
+namespace jee_you_see
+
+/// The arrays with the given xor and a sum up to the limit, bit after bit from the highest one.
+priv fn up_to(factorials: shared.Factorials, count: i64, xor: i64, limit: i64) -> i64 {
+    let most = 2 * count + 2
+    let ways: Vec<i64> = Vec.filled(most.to_u64() + 1, 0)
+    ways[0] = 1
+    let bit: i64 = 60
+
+    while bit >= 0 {
+        let next: Vec<i64> = Vec.filled(most.to_u64() + 1, 0)
+
+        for left in 0..=most {
+            let way = ways[left.to_u64()]
+
+            if way == 0 {
+                continue
+            }
+
+            let room = std.num.min(most, 2 * left + (limit >> bit & 1))
+            let ones = xor >> bit & 1
+
+            while ones <= std.num.min(room, count) {
+                let place = (room - ones).to_u64()
+                next[place] = (next[place] + way * factorials.choose(count, ones)) % 1_000_000_007
+                ones += 2
+            }
+        }
+
+        ways = next
+        bit -= 1
+    }
+
+    shared.sum_of(ways) % 1_000_000_007
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let numbers = input.ints()
+    let count = numbers[0]
+    let factorials = shared.Factorials.new(count, modulo)
+    let high = up_to(factorials, count, numbers[3], numbers[2])
+    let low = up_to(factorials, count, numbers[3], numbers[1] - 1)
+    shared.print("${(high - low + modulo) % modulo}")
+}

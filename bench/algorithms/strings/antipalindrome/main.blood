@@ -1,0 +1,16 @@
+namespace antipalindrome
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let letters = input.text()
+    let size = letters.len()
+    let is_palindrome = true
+    let is_same = true
+
+    for index in 0..size {
+        is_palindrome = is_palindrome && letters.byte(index) == letters.byte(size - 1 - index)
+        is_same = is_same && letters.byte(index) == letters.byte(0)
+    }
+
+    shared.print("${if is_same { 0 } else if is_palindrome { size - 1 } else { size }}")
+}

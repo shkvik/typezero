@@ -1,0 +1,40 @@
+namespace the_golden_age
+
+priv fn powers_of(base: i64, high: i64) -> Vec<i64> {
+    let last: i64 = 1
+    let list: Vec<i64> = [1]
+
+    while last <= high / base {
+        last *= base
+        list.push(last)
+    }
+
+    list
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let low = numbers[2]
+    let high = numbers[3]
+    let unlucky: Vec<i64> = [low - 1, high + 1]
+
+    for first in powers_of(numbers[0], high) {
+        for second in powers_of(numbers[1], high) {
+            let year = first + second
+
+            if year >= low && year <= high {
+                unlucky.push(year)
+            }
+        }
+    }
+
+    unlucky.sort()
+    let best: i64 = 0
+
+    for index in 1..unlucky.len() {
+        best = std.num.max(best, unlucky[index] - unlucky[index - 1] - 1)
+    }
+
+    shared.print("$best")
+}

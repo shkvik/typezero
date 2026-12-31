@@ -1,0 +1,28 @@
+namespace cutting
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, budget) = input.pair()
+    let numbers = input.ints()
+    let prices: Vec<i64> = []
+    let balance: i64 = 0
+
+    for index in 0..numbers.len() - 1 {
+        balance += if numbers[index] % 2 == 0 { 1 } else { -1 }
+
+        if balance == 0 {
+            prices.push((numbers[index] - numbers[index + 1]).abs())
+        }
+    }
+
+    prices.sort()
+    let left = budget
+    let cuts: u64 = 0
+
+    while cuts < prices.len() && prices[cuts] <= left {
+        left -= prices[cuts]
+        cuts += 1
+    }
+
+    shared.print("$cuts")
+}

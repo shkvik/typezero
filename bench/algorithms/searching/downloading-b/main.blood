@@ -1,0 +1,56 @@
+namespace downloading_b
+
+@derive(Copy)
+priv struct Pack {
+    size: i64
+    pace: i64
+    price: i64
+}
+
+priv fn cheapest(given: (i64, i64, i64), first: Pack, second: Pack) -> i64 {
+    let bytes = given.0
+    let pace = given.2
+    let best = std.i64.MAX
+    let count: i64 = 0
+
+    while true {
+        let loaded = std.num.min(bytes, count * first.size)
+        let left = bytes - loaded
+        let rest = given.1 - loaded * first.pace
+        let paid = count * first.price
+
+        if rest < 0 {
+            break
+        }
+
+        let gain = pace - second.pace
+
+        if left * pace <= rest {
+            best = std.num.min(best, paid)
+        } else if gain > 0 {
+            let needed = (left * pace - rest + gain - 1) / gain
+
+            if needed <= left {
+                best = std.num.min(best, paid + (needed + second.size - 1) / second.size * second.price)
+            }
+        }
+        if left == 0 {
+            break
+        }
+
+        count += 1
+    }
+
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let given = input.triple()
+    let a = input.triple()
+    let b = input.triple()
+    let one = Pack { size: a.0, pace: a.1, price: a.2 }
+    let other = Pack { size: b.0, pace: b.1, price: b.2 }
+    let best = std.num.min(cheapest(given, one, other), cheapest(given, other, one))
+    shared.print("${if best == std.i64.MAX { -1 } else { best }}")
+}

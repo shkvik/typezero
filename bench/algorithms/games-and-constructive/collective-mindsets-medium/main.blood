@@ -1,0 +1,13 @@
+namespace collective_mindsets_medium
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let people = input.int()
+    let safe: i64 = 1
+
+    while people % 2 == 0 && safe * 2 <= people {
+        safe *= 2
+    }
+
+    shared.print("${(people - safe) / 2}")
+}

@@ -1,0 +1,16 @@
+namespace uncowed_forces
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let minutes = input.ints()
+    let wrong = input.ints()
+    let (good, bad) = input.pair()
+    let score = 100 * good - 50 * bad
+
+    for index in 0i64..5 {
+        let points = 500 * (index + 1)
+        score += std.num.max(3 * points / 10, points - shared.at(minutes, index) * points / 250 - 50 * shared.at(wrong, index))
+    }
+
+    shared.print("$score")
+}

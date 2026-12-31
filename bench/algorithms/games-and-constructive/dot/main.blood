@@ -1,0 +1,34 @@
+namespace dot
+
+priv fn is_won(vectors: Vec<(i64, i64)>, mut known: Map<(i64, i64), bool>, limit: i64, x: i64, y: i64) -> bool {
+    if x * x + y * y > limit * limit {
+        return true
+    }
+    if known.contains((x, y)) {
+        return known.lookup((x, y)) ?? false
+    }
+
+    let result = false
+
+    for (dx, dy) in vectors {
+        if !result {
+            result = !is_won(vectors, mut known, limit, x + dx, y + dy)
+        }
+    }
+
+    known.insert((x, y), result)
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let vectors: Vec<(i64, i64)> = []
+
+    for _ in 0..numbers[2] {
+        vectors.push(input.pair())
+    }
+
+    let known: Map<(i64, i64), bool> = Map.new()
+    shared.print(if is_won(vectors, mut known, numbers[3], numbers[0], numbers[1]) { "Anton" } else { "Dasha" })
+}

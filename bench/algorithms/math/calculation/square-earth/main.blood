@@ -1,0 +1,19 @@
+namespace square_earth
+
+priv fn place(side: i64, x: i64, y: i64) -> i64 {
+    if y == 0 {
+        return x
+    }
+    if x == side {
+        return side + y
+    }
+    if y == side { 3 * side - x } else { 4 * side - y }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let side = numbers[0]
+    let distance = (place(side, numbers[1], numbers[2]) - place(side, numbers[3], numbers[4])).abs()
+    shared.print("${std.num.min(distance, 4 * side - distance)}")
+}

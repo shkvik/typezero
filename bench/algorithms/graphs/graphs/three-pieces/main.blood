@@ -1,0 +1,92 @@
+namespace three_pieces
+
+/// The knight, the bishop and the rook.
+priv fn can_move(piece: u64, rows: i64, columns: i64) -> bool {
+    if piece == 0 {
+        return rows * columns == 2
+    }
+    if piece == 1 { rows == columns } else { rows == 0 || columns == 0 }
+}
+
+/// A move costs this much and a change of the piece one more, so that both fit into one number.
+priv fn move_cost() -> i64 {
+    1_000_000
+}
+
+/// The least costs between all the squares with all the pieces.
+priv fn distances(size: i64) -> Vec<Vec<i64>> {
+    let never: i64 = 1_000_000_000_000
+    let all = (size * size * 3).to_u64()
+    let table: Vec<Vec<i64>> = Vec.filled(all, Vec.filled(all, never))
+
+    for from in 0..all {
+        for to in 0..all {
+            let square = (from / 3).to_i64()
+            let other = (to / 3).to_i64()
+            let rows = (square / size - other / size).abs()
+            let columns = (square % size - other % size).abs()
+
+            if from == to {
+                table[from][to] = 0
+            } else if square == other {
+                table[from][to] = move_cost() + 1
+            } else if from % 3 == to % 3 && can_move(from % 3, rows, columns) {
+                table[from][to] = move_cost()
+            }
+        }
+    }
+
+    for middle in 0..all {
+        for from in 0..all {
+            let first = table[from][middle]
+
+            if first == never {
+                continue
+            }
+
+            for to in 0..all {
+                table[from][to] = std.num.min(table[from][to], first + table[middle][to])
+            }
+        }
+    }
+
+    table
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int()
+    let places: Vec<u64> = Vec.filled((size * size).to_u64(), 0)
+
+    for row in 0..size {
+        let column = (row * size).to_u64()
+
+        for value in input.ints() {
+            places[(value - 1).to_u64()] = column
+            column += 1
+        }
+    }
+
+    let table = distances(size)
+    let costs: Vec<i64> = [0, 0, 0]
+
+    for index in 1..places.len() {
+        let next: Vec<i64> = []
+
+        for piece in 0u64..3 {
+            let to = places[index] * 3 + piece
+            let best = std.i64.MAX
+
+            for before in 0u64..3 {
+                best = std.num.min(best, costs[before] + table[places[index - 1] * 3 + before][to])
+            }
+
+            next.push(best)
+        }
+
+        costs = next
+    }
+
+    let cost = std.num.min(costs[0], std.num.min(costs[1], costs[2]))
+    shared.print("${cost / move_cost()} ${cost % move_cost()}")
+}

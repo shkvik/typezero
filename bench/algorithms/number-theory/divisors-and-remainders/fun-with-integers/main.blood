@@ -1,0 +1,13 @@
+namespace fun_with_integers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let limit = input.int()
+    let score: i64 = 0
+
+    for factor in 2..=limit / 2 {
+        score += factor * (limit / factor - 1)
+    }
+
+    shared.print("${4 * score}")
+}

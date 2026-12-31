@@ -1,0 +1,35 @@
+namespace maximize_sum_of_digits
+
+priv fn digit_sum(value: i64) -> i64 {
+    let sum: i64 = 0
+    let rest = value
+
+    while rest > 0 {
+        sum += rest % 10
+        rest /= 10
+    }
+
+    sum
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let number = input.int()
+    let best = number
+    let unit: i64 = 10
+
+    while unit <= number {
+        let other = number / unit * unit - 1
+
+        if digit_sum(other) > digit_sum(best) {
+            best = other
+        }
+        if unit >= 1_000_000_000_000_000_000 {
+            break
+        }
+
+        unit *= 10
+    }
+
+    shared.print("$best")
+}

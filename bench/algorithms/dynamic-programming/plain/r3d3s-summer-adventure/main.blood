@@ -1,0 +1,82 @@
+namespace r3d3s_summer_adventure
+
+priv fn most() -> i64 {
+    2_000_000_000
+}
+
+priv fn choose(all: i64, taken: i64) -> i64 {
+    let result: i64 = 1
+
+    for index in 0..taken {
+        result = result * (all - index) / (index + 1)
+
+        if result > most() {
+            return most()
+        }
+    }
+
+    result
+}
+
+/// The prices of the two letters.
+@derive(Copy)
+priv struct Prices {
+    small: i64
+    large: i64
+}
+
+priv fn nodes(prices: Prices, limit: i64) -> i64 {
+    let count: i64 = 0
+    let level: i64 = 0
+
+    while level * prices.large <= limit && count < most() {
+        count += choose((limit - level * prices.large) / prices.small + level + 1, level + 1)
+        level += 1
+    }
+
+    count
+}
+
+priv fn cost(prices: Prices, limit: i64) -> i64 {
+    let sum: i64 = 0
+    let level: i64 = 0
+
+    while level * prices.large <= limit {
+        let smalls = (limit - level * prices.large) / prices.small
+        let count = choose(smalls + level + 1, level + 1)
+        sum += count * smalls / (level + 2) * (level + 1) * prices.small
+        sum += count * (level * prices.large + prices.small + prices.large)
+        level += 1
+    }
+
+    sum
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (letters, zero, one) = input.triple()
+    let prices = Prices { small: std.num.min(zero, one), large: std.num.max(zero, one) }
+    let inner = letters - 1
+
+    if prices.small == 0 {
+        shared.print("${prices.large * inner}")
+
+        return
+    }
+
+    let low: i64 = -1
+    let high = prices.small * inner + 1
+
+    while high - low > 1 {
+        let middle = low + (high - low) / 2
+
+        if nodes(prices, middle) <= inner {
+            low = middle
+        } else {
+            high = middle
+        }
+    }
+
+    let rest = inner - nodes(prices, low)
+    shared.print("${cost(prices, low) + rest * (low + 1 + prices.small + prices.large)}")
+}

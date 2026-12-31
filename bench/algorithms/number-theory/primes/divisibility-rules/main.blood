@@ -1,0 +1,60 @@
+namespace divisibility_rules
+
+/// How many last digits tell if a number is divisible; 0 if any count is not enough.
+priv fn digits_for(base: i64, part: i64) -> i64 {
+    let rest: i64 = 1
+
+    for count in 1i64..=10 {
+        rest = rest * base % part
+
+        if rest == 0 {
+            return count
+        }
+    }
+
+    0
+}
+
+priv fn type_of(base: i64, part: i64) -> str {
+    if digits_for(base, part) > 0 {
+        return "2-type"
+    }
+    if (base - 1) % part == 0 {
+        return "3-type"
+    }
+    if (base + 1) % part == 0 { "11-type" } else { "7-type" }
+}
+
+priv fn is_mixed(base: i64, divisor: i64) -> bool {
+    let rest = divisor
+
+    for factor in 2..=divisor {
+        let part: i64 = 1
+
+        while rest % factor == 0 {
+            rest /= factor
+            part *= factor
+        }
+        if part > 1 && type_of(base, part) == "7-type" {
+            return false
+        }
+    }
+
+    true
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (base, divisor) = input.pair()
+    let kind = type_of(base, divisor)
+
+    if kind == "7-type" && is_mixed(base, divisor) {
+        kind = "6-type"
+    }
+
+    shared.print(kind)
+
+    if kind == "2-type" {
+        shared.print("${digits_for(base, divisor)}")
+    }
+}

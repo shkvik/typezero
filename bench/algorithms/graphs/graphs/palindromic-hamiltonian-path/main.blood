@@ -1,0 +1,139 @@
+namespace palindromic_hamiltonian_path
+
+priv struct Search {
+    near: Vec<u64>
+    letters: i64
+    /// The vertices that stand at the same distance from the ends of the path.
+    lefts: Vec<u64>
+    rights: Vec<u64>
+    good: Set<u64>
+    total: i64
+}
+
+priv fn Search.linked(own: Search, one: u64, other: u64) -> bool {
+    own.near[one] >> other & 1 == 1
+}
+
+priv fn Search.split(mut own: Search, free: u64) {
+    if free == 0 {
+        if own.is_walkable() {
+            own.merge(0, 0, 0, 1)
+        }
+
+        return
+    }
+
+    let left: u64 = 0
+
+    while free >> left & 1 == 0 {
+        left += 1
+    }
+
+    for right in left + 1..own.near.len() {
+        if free >> right & 1 == 1 {
+            own.lefts.push(left)
+            own.rights.push(right)
+            own.split(free ^ (1u64 << left) ^ (1u64 << right))
+            own.lefts.pop() ?? 0
+            own.rights.pop() ?? 0
+        }
+    }
+}
+
+/// The pairs that can stand next to this one.
+priv fn Search.links(own: Search, pair: u64) -> u64 {
+    let left = own.lefts[pair]
+    let right = own.rights[pair]
+    let result: u64 = 0
+
+    for index in 0..own.lefts.len() {
+        let first = own.lefts[index]
+        let second = own.rights[index]
+        let straight = own.linked(left, first) && own.linked(right, second)
+        let across = own.linked(left, second) && own.linked(right, first)
+
+        if straight || across {
+            result |= 1u64 << index
+        }
+    }
+
+    result
+}
+
+priv fn Search.is_walkable(own: Search) -> bool {
+    let size = own.lefts.len()
+    let all = 1u64 << size
+    let ends: Vec<u64> = Vec.filled(all, 0)
+    let links: Vec<u64> = []
+
+    for index in 0..size {
+        links.push(own.links(index))
+
+        if own.linked(own.lefts[index], own.rights[index]) {
+            ends[1u64 << index] = 1u64 << index
+        }
+    }
+
+    for mask in 1..all {
+        let next: u64 = 0
+
+        for index in 0..size {
+            if ends[mask] >> index & 1 == 1 {
+                next |= links[index]
+            }
+        }
+
+        for index in 0..size {
+            let bit = 1u64 << index
+
+            if next & bit != 0 && mask & bit == 0 {
+                ends[mask | bit] |= bit
+            }
+        }
+    }
+
+    ends[all - 1] != 0
+}
+
+/// Gives letters to the pairs: some of the known ones or a new one.
+priv fn Search.merge(mut own: Search, pair: u64, classes: i64, code: u64, ways: i64) {
+    if pair == own.lefts.len() {
+        if !own.good.contains(code) {
+            own.good.insert(code)
+            own.total += ways
+        }
+
+        return
+    }
+
+    let left = 3 * own.lefts[pair]
+    let right = 3 * own.rights[pair]
+
+    for kind in 0..=classes {
+        let next = code | kind.to_u64() << left | kind.to_u64() << right
+
+        if kind < classes {
+            own.merge(pair + 1, classes, next, ways)
+        } else if classes < own.letters {
+            own.merge(pair + 1, classes + 1, next, ways * (own.letters - classes))
+        }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, edges, letters) = input.triple()
+    let near: Vec<u64> = Vec.filled(size.to_u64(), 0)
+
+    for _ in 0..edges {
+        let (from, to) = input.pair()
+        let one = (from - 1).to_u64()
+        let other = (to - 1).to_u64()
+        near[one] |= 1u64 << other
+        near[other] |= 1u64 << one
+    }
+
+    let search = Search { near, letters, lefts: [], rights: [], good: Set.new(), total: 0 }
+    search.split((1u64 << size.to_u64()) - 1)
+    shared.print("${search.total}")
+}

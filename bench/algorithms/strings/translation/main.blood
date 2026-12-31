@@ -1,0 +1,9 @@
+namespace translation
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let word = std.bytes.of_str(input.text())
+    let other = std.bytes.of_str(input.text())
+    other.reverse()
+    shared.print(if word == other { "YES" } else { "NO" })
+}

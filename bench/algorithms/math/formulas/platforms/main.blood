@@ -1,0 +1,20 @@
+namespace platforms
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let jump = numbers[1]
+    let place: i64 = 0
+
+    for index in 0..numbers[0] {
+        let start = index * numbers[2]
+
+        if place < start {
+            break
+        }
+
+        place = std.num.max(place, ((start + numbers[3]) / jump + 1) * jump)
+    }
+
+    shared.print("$place")
+}

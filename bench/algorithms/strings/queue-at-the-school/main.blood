@@ -1,0 +1,13 @@
+namespace queue_at_the_school
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, seconds) = input.pair()
+    let queue = input.text()
+
+    for _ in 0..seconds {
+        queue = queue.replace("BG", "GB")
+    }
+
+    shared.print(queue)
+}

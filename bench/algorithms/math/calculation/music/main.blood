@@ -1,0 +1,15 @@
+namespace music
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (duration, loaded, rate) = input.triple()
+    let ready = loaded
+    let starts: i64 = 0
+
+    while ready < duration {
+        ready *= rate
+        starts += 1
+    }
+
+    shared.print("$starts")
+}

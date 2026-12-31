@@ -1,0 +1,7 @@
+namespace phone_numbers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let cards = input.int().to_u64()
+    shared.print("${std.num.min(cards / 11, input.text().count("8"))}")
+}

@@ -1,0 +1,8 @@
+namespace maxim_buys_an_apartment
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (apartments, inhabited) = input.pair()
+    let free = apartments - inhabited
+    shared.print("${std.num.min(1, std.num.min(free, inhabited))} ${std.num.min(2 * inhabited, free)}")
+}

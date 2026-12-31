@@ -1,0 +1,39 @@
+namespace common_number
+
+/// How many numbers have the value on their paths.
+priv fn paths(size: i64, value: i64) -> i64 {
+    let low = value
+    let high = value | 1
+    let count: i64 = 0
+
+    while low <= size {
+        count += std.num.min(size, high) - low + 1
+        low *= 2
+        high = 2 * high + 1
+    }
+
+    count
+}
+
+priv fn largest(size: i64, wanted: i64, parity: i64) -> i64 {
+    let low: i64 = 0
+    let high = size / 2 + 1
+
+    while high - low > 1 {
+        let middle = (low + high) / 2
+
+        if paths(size, 2 * middle + parity) >= wanted {
+            low = middle
+        } else {
+            high = middle
+        }
+    }
+
+    2 * low + parity
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, wanted) = input.pair()
+    shared.print("${std.num.max(largest(size, wanted, 0), largest(size, wanted, 1))}")
+}

@@ -1,0 +1,7 @@
+namespace partition
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    shared.print("${input.ints().fold(0, { sum, own => sum + own.abs() })}")
+}

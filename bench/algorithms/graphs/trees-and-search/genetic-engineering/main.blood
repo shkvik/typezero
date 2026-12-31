@@ -1,0 +1,111 @@
+namespace genetic_engineering
+
+priv fn is_end(text: str, word: str) -> bool {
+    let letters = std.bytes.of_str(text)
+    let own = std.bytes.of_str(word)
+
+    if own.len() > letters.len() {
+        return false
+    }
+
+    for index in 0..own.len() {
+        if letters[letters.len() - own.len() + index] != own[index] {
+            return false
+        }
+    }
+
+    true
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_009
+    let most: u64 = 10
+    let (length, count) = input.pair()
+    let words: Vec<str> = []
+    let prefixes: Vec<str> = [""]
+
+    for _ in 0..count {
+        let word = input.text()
+        let prefix = ""
+
+        for letter in std.bytes.of_str(word) {
+            prefix.push_byte(letter)
+            let own = prefix.clone()
+
+            if !prefixes.contains(own) {
+                prefixes.push(own)
+            }
+        }
+
+        words.push(word)
+    }
+
+    let goals: Vec<Vec<u64>> = []
+    let covers: Vec<u64> = []
+
+    for prefix in prefixes {
+        let row: Vec<u64> = []
+
+        for letter in ["A", "C", "G", "T"] {
+            // The longest known end of the text.
+            let text = "$prefix$letter"
+            let goal: u64 = 0
+
+            for node in 0..prefixes.len() {
+                if prefixes[node].len() > prefixes[goal].len() && is_end(text, prefixes[node]) {
+                    goal = node
+                }
+            }
+
+            row.push(goal)
+        }
+
+        let cover: u64 = 0
+
+        for word in words {
+            if is_end(prefix, word) {
+                cover = std.num.max(cover, word.len())
+            }
+        }
+
+        goals.push(row)
+        covers.push(cover)
+    }
+
+    // The ways by the known end and the number of the last letters that are not covered yet.
+    let ways: Vec<Vec<i64>> = Vec.filled(prefixes.len(), Vec.filled(most + 1, 0))
+    ways[0][0] = 1
+
+    for _ in 0..length {
+        let next: Vec<Vec<i64>> = Vec.filled(prefixes.len(), Vec.filled(most + 1, 0))
+
+        for node in 0..prefixes.len() {
+            for open in 0..=most {
+                let own = ways[node][open] % modulo
+
+                if own == 0 {
+                    continue
+                }
+
+                for goal in goals[node] {
+                    if covers[goal] > open {
+                        next[goal][0] += own
+                    } else if open < most {
+                        next[goal][open + 1] += own
+                    }
+                }
+            }
+        }
+
+        ways = next
+    }
+
+    let total: i64 = 0
+
+    for row in ways {
+        total += row[0] % modulo
+    }
+
+    shared.print("${total % modulo}")
+}

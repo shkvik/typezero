@@ -1,0 +1,47 @@
+namespace ucyhf
+
+priv fn reversed(value: u64) -> u64 {
+    let left = value
+    let result: u64 = 0
+
+    while left > 0 {
+        result = result * 10 + left % 10
+        left /= 10
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size: u64 = 1_000_000
+    let is_composite: Vec<bool> = Vec.filled(size, false)
+    is_composite[1] = true
+
+    for prime in 2u64..1000 {
+        if is_composite[prime] {
+            continue
+        }
+
+        let place = prime * prime
+
+        while place < size {
+            is_composite[place] = true
+            place += prime
+        }
+    }
+
+    let left = input.int()
+    let value: u64 = 1
+
+    while left > 0 {
+        value += 1
+        let other = reversed(value)
+
+        if !is_composite[value] && other != value && !is_composite[other] {
+            left -= 1
+        }
+    }
+
+    shared.print("$value")
+}

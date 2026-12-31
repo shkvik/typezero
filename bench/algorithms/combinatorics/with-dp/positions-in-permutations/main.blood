@@ -1,0 +1,53 @@
+namespace positions_in_permutations
+
+priv fn add_to(mut counts: Vec<Vec<i64>>, state: u64, good: u64, count: i64) {
+    counts[state][good] = (counts[state][good] + count) % 1_000_000_007
+}
+
+priv fn empty(size: u64) -> Vec<Vec<i64>> {
+    [Vec.filled(size + 2, 0), Vec.filled(size + 2, 0), Vec.filled(size + 2, 0), Vec.filled(size + 2, 0)]
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (length, wanted) = input.pair()
+    let factorials = shared.Factorials.new(length, modulo)
+    let size = length.to_u64()
+    // The ways to fill some good places; bit 1 of a state is the value of the place, bit 0 is the next one.
+    let ways = empty(size)
+    ways[0][0] = 1
+
+    for place in 1..=size {
+        let next = empty(size)
+
+        for state in 0u64..4 {
+            let shifted = state % 2 * 2
+
+            for good in 0..place {
+                let count = ways[state][good]
+                add_to(mut next, shifted, good, count)
+
+                if place > 1 && state < 2 {
+                    add_to(mut next, shifted, good + 1, count)
+                }
+                if place < size {
+                    add_to(mut next, shifted + 1, good + 1, count)
+                }
+            }
+        }
+
+        ways = next
+    }
+
+    let result: i64 = 0
+
+    for good in wanted..=length {
+        let place = good.to_u64()
+        let chosen = ways[0][place] + ways[1][place] + ways[2][place] + ways[3][place]
+        let part = chosen % modulo * factorials.of(length - good) % modulo * factorials.choose(good, wanted) % modulo
+        result += (if (good - wanted) % 2 == 0 { part } else { modulo - part })
+    }
+
+    shared.print("${result % modulo}")
+}

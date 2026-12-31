@@ -1,0 +1,14 @@
+namespace squares_and_segments
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let squares = input.int()
+    let side: i64 = 0
+
+    while (side + 1) * (side + 1) <= squares {
+        side += 1
+    }
+
+    let rest = squares - side * side
+    shared.print("${2 * side + (if rest == 0 { 0 } else if rest <= side { 1 } else { 2 })}")
+}

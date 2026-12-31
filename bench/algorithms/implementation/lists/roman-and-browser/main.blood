@@ -1,0 +1,22 @@
+namespace roman_and_browser
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, step) = input.pair()
+    let tabs = input.ints()
+    let most: i64 = 0
+
+    for start in 0..step {
+        let sum: i64 = 0
+
+        for index in 0..size {
+            if index % step != start {
+                sum += shared.at(tabs, index)
+            }
+        }
+
+        most = std.num.max(most, sum.abs())
+    }
+
+    shared.print("$most")
+}

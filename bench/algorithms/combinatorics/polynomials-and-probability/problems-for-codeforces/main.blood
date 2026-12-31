@@ -1,0 +1,31 @@
+namespace problems_for_codeforces
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (length, limit) = input.pair()
+    let size: u64 = 1
+
+    while size.to_i64() <= length + 1 {
+        size *= 2
+    }
+
+    let under: Vec<i64> = [1, (modulo - (limit + 1) / 2 % modulo) % modulo]
+
+    for degree in 0..=length - 2 {
+        let all = (limit + degree) / 2
+        let top = (all + 1) % modulo * ((all - degree) % modulo + modulo) % modulo
+        let ratio = top * shared.power((degree + 1) * (degree + 2), modulo - 2, modulo) % modulo
+        under.push((modulo - under[degree.to_u64()]) * ratio % modulo)
+    }
+
+    let over: Vec<i64> = []
+
+    for degree in 0..under.len() {
+        over.push((modulo - under[degree]) * degree.to_i64() % modulo)
+    }
+
+    let field = series.Series.new(2 * size, modulo)
+    let traces = field.product(over, field.inverse(under, size), size)
+    shared.print("${traces[length.to_u64()]}")
+}

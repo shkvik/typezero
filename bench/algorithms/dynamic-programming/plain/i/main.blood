@@ -1,0 +1,70 @@
+namespace i
+
+/// A suit in a state has 0 before its nine is laid, then how far it goes both ways.
+priv fn moves(owners: Vec<u64>, state: u64, player: u64) -> Vec<u64> {
+    let found: Vec<u64> = []
+    let step: u64 = 1
+
+    for suit in 0u64..4 {
+        let own = state / step % 25
+
+        if own == 0 {
+            if owners[suit * 9 + 3] == player {
+                found.push(state + step)
+            }
+        } else {
+            let low = (own - 1) / 6
+            let high = (own - 1) % 6
+
+            if low < 3 && owners[suit * 9 + 2 - low] == player {
+                found.push(state + 6 * step)
+            }
+            if high < 5 && owners[suit * 9 + 4 + high] == player {
+                found.push(state + step)
+            }
+        }
+
+        step *= 25
+    }
+
+    found
+}
+
+/// If the player to move wins; the known answers are 1 and 0, -1 is for the others.
+priv fn wins(owners: Vec<u64>, mut known: Vec<i64>, state: u64, player: u64, own: i64, other: i64) -> bool {
+    if other == 0 {
+        return false
+    }
+
+    let place = 2 * state + player
+
+    if known[place] >= 0 {
+        return known[place] == 1
+    }
+
+    let next = moves(owners, state, player)
+    let is_won = next.is_empty() && !wins(owners, mut known, state, 1 - player, other, own)
+
+    for goal in next {
+        if !is_won {
+            is_won = !wins(owners, mut known, goal, 1 - player, other, own - 1)
+        }
+    }
+
+    known[place] = if is_won { 1 } else { 0 }
+    is_won
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let owners: Vec<u64> = Vec.filled(36, 1)
+
+    for card in input.words() {
+        let suit = "CDSH".find(card[1..2]) ?? 0
+        let rank = "6789TJQKA".find(card[0..1]) ?? 0
+        owners[suit * 9 + rank] = 0
+    }
+
+    let known: Vec<i64> = Vec.filled(781250, -1)
+    shared.print(if wins(owners, mut known, 0, 0, 18, 18) { "Alice" } else { "Bob" })
+}

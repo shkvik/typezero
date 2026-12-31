@@ -1,0 +1,68 @@
+namespace the_unbearable_lightness_of_weights
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let count = input.int().to_u64()
+    let amounts: Vec<u64> = Vec.filled(101, 0)
+    let different: i64 = 0
+
+    for mass in input.ints() {
+        if amounts[mass.to_u64()] == 0 {
+            different += 1
+        }
+
+        amounts[mass.to_u64()] += 1
+    }
+    if different <= 2 {
+        shared.print("$count")
+
+        return
+    }
+
+    // The sets of so many weights with such a sum; two are the same as many.
+    let most = 100 * count
+    let width = most + 1
+    let ways: Vec<i64> = Vec.filled((count + 1) * width, 0)
+    ways[0] = 1
+
+    for mass in 1u64..=100 {
+        let amount = amounts[mass]
+
+        if amount == 0 {
+            continue
+        }
+
+        let taken = count
+
+        while taken >= 1 {
+            let sum = most
+
+            while sum >= mass {
+                let total = ways[taken * width + sum]
+                let same: u64 = 1
+
+                while same <= std.num.min(amount, taken) && same * mass <= sum && total < 2 {
+                    total += ways[(taken - same) * width + sum - same * mass]
+                    same += 1
+                }
+
+                ways[taken * width + sum] = std.num.min(2, total)
+                sum -= 1
+            }
+
+            taken -= 1
+        }
+    }
+
+    let best: u64 = 0
+
+    for mass in 1u64..=100 {
+        for taken in 1..=amounts[mass] {
+            if ways[taken * width + taken * mass] == 1 {
+                best = std.num.max(best, taken)
+            }
+        }
+    }
+
+    shared.print("$best")
+}

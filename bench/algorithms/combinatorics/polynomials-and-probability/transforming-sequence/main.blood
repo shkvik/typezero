@@ -1,0 +1,163 @@
+namespace transforming_sequence
+
+/// The number theoretic transform; 3 is a primitive root of all the primes.
+priv fn transform(mut values: Vec<i64>, root: i64, prime: i64) {
+    let size = values.len()
+    let reversed: u64 = 0
+
+    for index in 1..size {
+        let bit = size / 2
+
+        while reversed & bit != 0 {
+            reversed -= bit
+            bit /= 2
+        }
+
+        reversed += bit
+
+        if index < reversed {
+            values.swap(index, reversed)
+        }
+    }
+
+    let half: u64 = 1
+
+    while half < size {
+        let step = shared.power(root, (prime - 1) / (half * 2).to_i64(), prime)
+        let start: u64 = 0
+
+        while start < size {
+            let factor: i64 = 1
+
+            for index in start..start + half {
+                let even = values[index]
+                let odd = values[index + half] * factor % prime
+                values[index] = (even + odd) % prime
+                values[index + half] = (even - odd + prime) % prime
+                factor = factor * step % prime
+            }
+
+            start += half * 2
+        }
+
+        half *= 2
+    }
+}
+
+priv fn spectrum(list: Vec<i64>, size: u64, prime: i64) -> Vec<i64> {
+    let values: Vec<i64> = Vec.filled(size, 0)
+
+    for index in 0..list.len() {
+        values[index] = list[index] % prime
+    }
+
+    transform(mut values, 3, prime)
+    values
+}
+
+priv fn multiply(first: Vec<i64>, second: Vec<i64>, size: u64, prime: i64) -> Vec<i64> {
+    let result = spectrum(first, size, prime)
+    let other = spectrum(second, size, prime)
+
+    for index in 0..size {
+        result[index] = result[index] * other[index] % prime
+    }
+
+    transform(mut result, shared.power(3, prime - 2, prime), prime)
+    let inverse = shared.power(size.to_i64(), prime - 2, prime)
+    result.map { value => value * inverse % prime }
+}
+
+/// The exact products are found from their rests modulo three primes.
+priv fn convolved(first: Vec<i64>, second: Vec<i64>) -> Vec<i64> {
+    let modulo: i64 = 1_000_000_007
+    let one: i64 = 998_244_353
+    let two: i64 = 167_772_161
+    let three: i64 = 469_762_049
+    let size: u64 = 1
+
+    while size < first.len() + second.len() {
+        size *= 2
+    }
+
+    let parts_a = multiply(first, second, size, one)
+    let parts_b = multiply(first, second, size, two)
+    let parts_c = multiply(first, second, size, three)
+    let inverse_two = shared.power(one, two - 2, two)
+    let inverse_three = shared.power(one * two % three, three - 2, three)
+    let result: Vec<i64> = []
+
+    for index in 0..first.len() {
+        let a = parts_a[index]
+        let b = ((parts_b[index] - a) % two + two) * inverse_two % two
+        let low = a + b * one
+        let c = ((parts_c[index] - low) % three + three) * inverse_three % three
+        result.push((low + c * (one * two % modulo)) % modulo)
+    }
+
+    result
+}
+
+/// The sequences of both lengths, one after the other.
+priv fn join(first: Vec<i64>, second: Vec<i64>, steps: i64) -> Vec<i64> {
+    let modulo: i64 = 1_000_000_007
+    let shift = shared.power(2, steps, modulo)
+    let factor: i64 = 1
+    let scaled: Vec<i64> = []
+
+    for value in first {
+        scaled.push(value * factor % modulo)
+        factor = factor * shift % modulo
+    }
+
+    convolved(scaled, second)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (length, bits) = input.pair()
+
+    if length > bits {
+        shared.print("0")
+
+        return
+    }
+
+    let factorials = shared.Factorials.new(bits, modulo)
+    let single: Vec<i64> = [0]
+
+    for index in 1..=bits {
+        single.push(shared.power(factorials.of(index), modulo - 2, modulo))
+    }
+
+    let current = single.clone()
+    let steps: i64 = 1
+    let bit: i64 = 1
+
+    while bit * 2 <= length {
+        bit *= 2
+    }
+
+    bit /= 2
+
+    while bit > 0 {
+        current = join(current, current, steps)
+        steps *= 2
+
+        if length & bit != 0 {
+            current = join(current, single, 1)
+            steps += 1
+        }
+
+        bit /= 2
+    }
+
+    let total: i64 = 0
+
+    for index in 0..=bits {
+        total = (total + current[index.to_u64()] * factorials.arrange(bits, index)) % modulo
+    }
+
+    shared.print("$total")
+}

@@ -1,0 +1,72 @@
+namespace game_with_strings
+
+priv fn value_of(letter: u64) -> i64 {
+    if letter == 0 {
+        return 1
+    }
+    if letter == 1 { -1 } else { 0 }
+}
+
+/// The best score that is still to come, if the word can end now in any of the rows;
+/// the letters are sets of rows for each diagonal.
+priv fn best(letters: Vec<Vec<u64>>, mut known: Map<u64, i64>, diagonal: u64, mask: u64) -> i64 {
+    if diagonal + 1 == letters.len() {
+        return 0
+    }
+
+    let key = mask * 64 + diagonal
+    let saved = known.lookup(key) ?? 1000
+
+    if saved != 1000 {
+        return saved
+    }
+
+    let is_first = diagonal % 2 == 1
+    let result: i64 = 1000
+
+    for letter in 0u64..26 {
+        let next = letters[diagonal + 1][letter] & (mask | mask * 2)
+
+        if next == 0 {
+            continue
+        }
+
+        let value = value_of(letter) + best(letters, mut known, diagonal + 1, next)
+
+        if result == 1000 || is_first && value > result || !is_first && value < result {
+            result = value
+        }
+    }
+
+    known.insert(key, result)
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int().to_u64()
+    let letters: Vec<Vec<u64>> = []
+
+    for _ in 0..2 * size - 1 {
+        letters.push(Vec.filled(26, 0))
+    }
+
+    let score: i64 = 0
+
+    for row in 0..size {
+        let line = input.text()
+
+        for column in 0..size {
+            let letter = line.byte(column).to_u64() - 97
+            letters[row + column][letter] |= 1u64 << row
+
+            if row + column == 0 {
+                score = value_of(letter)
+            }
+        }
+    }
+
+    let known: Map<u64, i64> = Map.new()
+    score += best(letters, mut known, 0, 1)
+    shared.print(if score > 0 { "FIRST" } else if score < 0 { "SECOND" } else { "DRAW" })
+}

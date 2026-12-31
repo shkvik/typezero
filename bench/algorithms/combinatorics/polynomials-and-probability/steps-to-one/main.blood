@@ -1,0 +1,32 @@
+namespace steps_to_one
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let most = input.int()
+    let size = most.to_u64()
+    let mobius: Vec<i64> = Vec.filled(size + 1, 0)
+    mobius[1] = 1
+    let result: i64 = 1
+
+    for divisor in 1..=size {
+        let sign = mobius[divisor]
+
+        if sign == 0 {
+            continue
+        }
+
+        let place = 2 * divisor
+
+        while place <= size {
+            mobius[place] -= sign
+            place += divisor
+        }
+        if divisor > 1 {
+            let count = most / divisor.to_i64()
+            result += modulo - sign * (count * shared.power(most - count, modulo - 2, modulo) % modulo)
+        }
+    }
+
+    shared.print("${result % modulo}")
+}

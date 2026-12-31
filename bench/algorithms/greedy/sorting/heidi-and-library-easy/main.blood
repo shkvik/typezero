@@ -1,0 +1,42 @@
+namespace heidi_and_library_easy
+
+priv fn next_use(requests: Vec<i64>, start: u64, book: i64) -> u64 {
+    let day = start
+
+    while day < requests.len() && requests[day] != book {
+        day += 1
+    }
+
+    day
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, capacity) = input.pair()
+    let requests = input.ints()
+    let shelf: Vec<i64> = []
+    let cost: i64 = 0
+
+    for day in 0..requests.len() {
+        if shelf.contains(requests[day]) {
+            continue
+        }
+        if shelf.len() == capacity.to_u64() {
+            let farthest: u64 = 0
+
+            for place in 1..shelf.len() {
+                if next_use(requests, day, shelf[place]) > next_use(requests, day, shelf[farthest]) {
+                    farthest = place
+                }
+            }
+
+            shelf[farthest] = requests[day]
+        } else {
+            shelf.push(requests[day])
+        }
+
+        cost += 1
+    }
+
+    shared.print("$cost")
+}

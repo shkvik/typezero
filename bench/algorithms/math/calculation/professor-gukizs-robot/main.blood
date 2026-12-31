@@ -1,0 +1,8 @@
+namespace professor_gukizs_robot
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (x1, y1) = input.pair()
+    let (x2, y2) = input.pair()
+    shared.print("${std.num.max((x1 - x2).abs(), (y1 - y2).abs())}")
+}

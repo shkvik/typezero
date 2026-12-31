@@ -1,0 +1,13 @@
+namespace buy_a_shovel
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (price, coin) = input.pair()
+    let count: i64 = 1
+
+    while count * price % 10 != 0 && count * price % 10 != coin {
+        count += 1
+    }
+
+    shared.print("$count")
+}

@@ -1,0 +1,15 @@
+namespace beautiful_matrix
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+
+    for row in 0i64..5 {
+        let line = input.ints()
+
+        for column in 0i64..5 {
+            if shared.at(line, column) == 1 {
+                shared.print("${(row - 2).abs() + (column - 2).abs()}")
+            }
+        }
+    }
+}

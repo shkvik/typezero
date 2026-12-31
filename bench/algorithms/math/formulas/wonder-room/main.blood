@@ -1,0 +1,41 @@
+namespace wonder_room
+
+priv fn best_room(students: i64, first: i64, second: i64) -> (i64, i64) {
+    let needed = 6 * students
+
+    if first * second >= needed {
+        return (first, second)
+    }
+    if first > second {
+        let (other, one) = best_room(students, second, first)
+
+        return (one, other)
+    }
+
+    let best_one = first
+    let best_other = needed
+    let one = first
+
+    while true {
+        let other = std.num.max(second, (needed + one - 1) / one)
+
+        if one * other < best_one * best_other {
+            best_one = one
+            best_other = other
+        }
+        if one * one >= needed {
+            break
+        }
+
+        one += 1
+    }
+
+    (best_one, best_other)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (students, a, b) = input.triple()
+    let (one, other) = best_room(students, a, b)
+    shared.print("${one * other}\n$one $other")
+}

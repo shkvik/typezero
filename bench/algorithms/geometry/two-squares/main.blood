@@ -1,0 +1,29 @@
+namespace two_squares
+
+priv fn least(points: Vec<i64>, axis: u64) -> i64 {
+    std.num.min(std.num.min(points[axis], points[axis + 2]), std.num.min(points[axis + 4], points[axis + 6]))
+}
+
+priv fn largest(points: Vec<i64>, axis: u64) -> i64 {
+    std.num.max(std.num.max(points[axis], points[axis + 2]), std.num.max(points[axis + 4], points[axis + 6]))
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let first = input.ints()
+    let second = input.ints()
+    let middle = (least(second, 0) + largest(second, 0)) / 2
+    let height = (least(second, 1) + largest(second, 1)) / 2
+    let radius = largest(second, 0) - middle
+    let is_common = false
+
+    for x in least(first, 0)..=largest(first, 0) {
+        for y in least(first, 1)..=largest(first, 1) {
+            if (x - middle).abs() + (y - height).abs() <= radius {
+                is_common = true
+            }
+        }
+    }
+
+    shared.print(if is_common { "YES" } else { "NO" })
+}

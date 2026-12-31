@@ -1,0 +1,41 @@
+namespace hexagons
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let moves = input.int()
+    let low: i64 = 0
+    let high: i64 = 1_000_000_000
+
+    while low < high {
+        let ring = (low + high + 1) / 2
+
+        if 3 * ring * (ring + 1) <= moves {
+            low = ring
+        } else {
+            high = ring - 1
+        }
+    }
+
+    let ring = low + 1
+    let left = moves - 3 * low * (low + 1)
+    let x = 2 * low
+    let y: i64 = 0
+    let legs: Vec<Vec<i64>> = [
+        [1, 2, 1],
+        [-1, 2, ring - 1],
+        [-2, 0, ring],
+        [-1, -2, ring],
+        [1, -2, ring],
+        [2, 0, ring],
+        [1, 2, ring],
+    ]
+
+    for leg in legs {
+        let taken = std.num.min(leg[2], left)
+        x += leg[0] * taken
+        y += leg[1] * taken
+        left -= taken
+    }
+
+    shared.print("$x $y")
+}

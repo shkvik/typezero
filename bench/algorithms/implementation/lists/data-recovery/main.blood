@@ -1,0 +1,19 @@
+namespace data_recovery
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let least = numbers[2]
+    let most = numbers[3]
+    let temperatures = input.ints()
+    let is_inside = temperatures.all({ own => own >= least && own <= most })
+    let missing: i64 = 0
+
+    for own in [least, most] {
+        if !temperatures.contains(own) {
+            missing += 1
+        }
+    }
+
+    shared.print(if is_inside && numbers[0] - numbers[1] >= missing { "Correct" } else { "Incorrect" })
+}

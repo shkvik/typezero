@@ -1,0 +1,12 @@
+namespace rewards
+
+priv fn shelves_for(rewards: i64, room: i64) -> i64 {
+    (rewards + room - 1) / room
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let cups = shelves_for(shared.sum_of(input.ints()), 5)
+    let medals = shelves_for(shared.sum_of(input.ints()), 10)
+    shared.print(if cups + medals <= input.int() { "YES" } else { "NO" })
+}

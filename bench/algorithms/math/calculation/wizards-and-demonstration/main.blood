@@ -1,0 +1,7 @@
+namespace wizards_and_demonstration
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (people, wizards, percent) = input.triple()
+    shared.print("${std.num.max(0, (people * percent + 99) / 100 - wizards)}")
+}

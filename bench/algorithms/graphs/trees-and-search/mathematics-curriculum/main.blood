@@ -1,0 +1,67 @@
+namespace mathematics_curriculum
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let limits = input.ints()
+    let size = limits[0].to_u64()
+    let wanted = limits[2].to_u64()
+    let modulo = limits[3]
+    let width = size / 2 + 2
+
+    if wanted >= width {
+        shared.print("0")
+
+        return
+    }
+
+    let choose: Vec<Vec<i64>> = Vec.filled(size + 1, Vec.filled(size + 1, 0))
+
+    for row in 0..=size {
+        choose[row][0] = 1 % modulo
+
+        for taken in 1..=row {
+            choose[row][taken] = (choose[row - 1][taken - 1] + choose[row - 1][taken]) % modulo
+        }
+    }
+
+    // The orders of so many numbers, by the numbers on the level.
+    let ways: Vec<Vec<i64>> = Vec.filled(size + 1, Vec.filled(width, 0))
+    let factorial = 1 % modulo
+    ways[0][0] = factorial
+
+    for length in 1..=size {
+        factorial = factorial * length.to_i64() % modulo
+        ways[length][1] = factorial
+    }
+
+    for _ in 1..limits[1] {
+        let next: Vec<Vec<i64>> = Vec.filled(size + 1, Vec.filled(width, 0))
+        next[0][0] = 1 % modulo
+
+        for length in 1..=size {
+            for left in 0..length {
+                let right = length - 1 - left
+
+                for some in 0..=(left + 1) / 2 {
+                    let first = ways[left][some] * choose[length - 1][left] % modulo
+
+                    if first == 0 {
+                        continue
+                    }
+
+                    for other in 0..=std.num.min((right + 1) / 2, width - 1 - some) {
+                        next[length][some + other] += first * ways[right][other] % modulo
+                    }
+                }
+            }
+
+            for count in 0..width {
+                next[length][count] %= modulo
+            }
+        }
+
+        ways = next
+    }
+
+    shared.print("${ways[size][wanted]}")
+}

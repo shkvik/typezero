@@ -1,0 +1,21 @@
+namespace new_year_and_old_property
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (from, to) = input.pair()
+    let years: i64 = 0
+
+    for length in 2i64..=61 {
+        let whole = (1i64 << length) - 1
+
+        for bit in 0i64..length - 1 {
+            let year = whole - (1i64 << bit)
+
+            if year >= from && year <= to {
+                years += 1
+            }
+        }
+    }
+
+    shared.print("$years")
+}

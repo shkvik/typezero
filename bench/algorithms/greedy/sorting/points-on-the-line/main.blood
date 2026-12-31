@@ -1,0 +1,14 @@
+namespace points_on_the_line
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, diameter) = input.pair()
+    let points = input.ints()
+    let most: u64 = 0
+
+    for low in points {
+        most = std.num.max(most, points.filter({ point => point >= low && point <= low + diameter }).len())
+    }
+
+    shared.print("${points.len() - most}")
+}

@@ -1,0 +1,14 @@
+namespace polycarps_pockets
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let coins = input.ints()
+    let most: u64 = 0
+
+    for coin in coins {
+        most = std.num.max(most, coins.filter({ other => other == coin }).len())
+    }
+
+    shared.print("$most")
+}

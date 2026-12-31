@@ -1,0 +1,34 @@
+namespace alice_bob_oranges_and_apples
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (oranges, apples) = input.pair()
+
+    if common(oranges, apples) != 1 {
+        shared.print("Impossible")
+
+        return
+    }
+
+    let first = oranges
+    let second = apples
+    let cards: Vec<str> = []
+
+    while first != second {
+        if first > second {
+            let count = (first - 1) / second
+            cards.push("${count}A")
+            first -= count * second
+        } else {
+            let count = (second - 1) / first
+            cards.push("${count}B")
+            second -= count * first
+        }
+    }
+
+    shared.print(std.text.join(cards, ""))
+}

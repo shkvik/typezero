@@ -1,0 +1,191 @@
+namespace evacuation
+
+priv fn is_room(letter: u8) -> bool {
+    letter >= '0' && letter <= '9'
+}
+
+priv fn count_of(letter: u8) -> i64 {
+    if is_room(letter) { (letter - '0').to_i64() } else { 0 }
+}
+
+priv struct Laboratory {
+    size: u64
+    people: Vec<u8>
+}
+
+priv fn Laboratory.near(own: Laboratory, cell: u64) -> Vec<u64> {
+    let size = own.size
+    let list: Vec<u64> = []
+
+    if cell >= size {
+        list.push(cell - size)
+    }
+    if cell + size < own.people.len() {
+        list.push(cell + size)
+    }
+    if cell % size > 0 {
+        list.push(cell - 1)
+    }
+    if cell % size + 1 < size {
+        list.push(cell + 1)
+    }
+
+    list.filter { other => is_room(own.people[other]) }
+}
+
+/// When the danger comes to each cell.
+priv fn Laboratory.infected(own: Laboratory) -> Vec<i64> {
+    let far: i64 = 1000
+    let times: Vec<i64> = Vec.filled(own.people.len(), far)
+    let queue: Vec<u64> = []
+    let head: u64 = 0
+
+    for cell in 0..own.people.len() {
+        if own.people[cell] == 'Z' {
+            queue.push(cell)
+            times[cell] = 0
+        }
+    }
+
+    while head < queue.len() {
+        let cell = queue[head]
+        head += 1
+
+        for next in own.near(cell) {
+            if times[next] == far {
+                times[next] = times[cell] + 1
+                queue.push(next)
+            }
+        }
+    }
+
+    times
+}
+
+/// The cells that a person from this one can get to alive.
+priv fn Laboratory.reachable(own: Laboratory, start: u64, time: i64, infected: Vec<i64>) -> Vec<u64> {
+    let steps: Vec<i64> = Vec.filled(own.people.len(), -1)
+    let queue: Vec<u64> = [start]
+    let head: u64 = 0
+    steps[start] = 0
+
+    while head < queue.len() {
+        let cell = queue[head]
+        let step = steps[cell] + 1
+        head += 1
+
+        if step > time || step > infected[cell] {
+            continue
+        }
+
+        for next in own.near(cell) {
+            if steps[next] < 0 && step <= infected[next] {
+                steps[next] = step
+                queue.push(next)
+            }
+        }
+    }
+
+    queue
+}
+
+/// People of a cell go to its goals; to take a full one, somebody has to go from it to another.
+priv struct Rescue {
+    goals: Vec<Vec<u64>>
+    room: Vec<i64>
+    flows: Vec<Vec<i64>>
+}
+
+priv fn Rescue.rescue(mut own: Rescue, start: u64) -> bool {
+    let cells = own.goals.len()
+    let none = cells
+    let from: Vec<u64> = Vec.filled(cells, none)
+    let back: Vec<u64> = Vec.filled(cells, none)
+    let queue: Vec<u64> = [start]
+    let head: u64 = 0
+    back[start] = start
+
+    while head < queue.len() {
+        let cell = queue[head]
+        head += 1
+
+        for index in 0..own.goals[cell].len() {
+            let goal = own.goals[cell][index]
+
+            if from[goal] != none {
+                continue
+            }
+
+            from[goal] = cell
+
+            if own.room[goal] > 0 {
+                own.room[goal] -= 1
+                let place = goal
+
+                while from[place] != start {
+                    let other = from[place]
+                    own.flows[other][place] += 1
+                    place = back[other]
+                    own.flows[other][place] -= 1
+                }
+
+                own.flows[start][place] += 1
+
+                return true
+            }
+
+            for other in 0..cells {
+                if back[other] == none && own.flows[other][goal] > 0 {
+                    back[other] = goal
+                    queue.push(other)
+                }
+            }
+        }
+    }
+
+    false
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, time) = input.pair()
+    let people: Vec<u8> = []
+    let room: Vec<i64> = []
+
+    for _ in 0..size {
+        for letter in std.bytes.of_str(input.text()) {
+            people.push(letter)
+        }
+    }
+
+    input.text()
+
+    for _ in 0..size {
+        for letter in std.bytes.of_str(input.text()) {
+            room.push(count_of(letter))
+        }
+    }
+
+    let laboratory = Laboratory { size: size.to_u64(), people }
+    let cells = laboratory.people.len()
+    let infected = laboratory.infected()
+    let goals: Vec<Vec<u64>> = []
+
+    for cell in 0..cells {
+        goals.push(if is_room(laboratory.people[cell]) { laboratory.reachable(cell, time, infected) } else { [] })
+    }
+
+    let rescue = Rescue { goals, room, flows: Vec.filled(cells, Vec.filled(cells, 0)) }
+    let saved: i64 = 0
+
+    for cell in 0..cells {
+        let left = count_of(laboratory.people[cell])
+
+        while left > 0 && rescue.rescue(cell) {
+            left -= 1
+            saved += 1
+        }
+    }
+
+    shared.print("$saved")
+}

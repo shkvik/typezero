@@ -1,0 +1,86 @@
+namespace long_binary_string
+
+/// Polynomials over two values, each bit is a coefficient, taken modulo one of them.
+priv struct Field {
+    polynomial: i64
+    degree: i64
+}
+
+priv fn shifted(field: Field, value: i64) -> i64 {
+    let next = value * 2
+    if next >> field.degree & 1 == 1 { next ^ field.polynomial } else { next }
+}
+
+priv fn multiply(field: Field, first: i64, second: i64) -> i64 {
+    let result: i64 = 0
+    let bit = field.degree
+
+    while bit >= 0 {
+        result = shifted(field, result) ^ first * (second >> bit & 1)
+        bit -= 1
+    }
+
+    result
+}
+
+/// The first power of x that gives 1: small steps are kept, then giant ones look for them.
+priv fn order_of(polynomial: i64) -> i64 {
+    if polynomial == 1 {
+        return 1
+    }
+
+    let steps: i64 = 262144
+    let degree: i64 = 0
+
+    while polynomial >> degree + 1 != 0 {
+        degree += 1
+    }
+
+    let field = Field { polynomial, degree }
+    let small: Map<i64, i64> = Map.new()
+    let value: i64 = 1
+
+    for step in 0..steps {
+        small.insert(value, step)
+        value = shifted(field, value)
+    }
+
+    let giant = value
+    let step: i64 = 1
+
+    while !small.contains(value) {
+        value = multiply(field, value, giant)
+        step += 1
+    }
+
+    step * steps - (small.lookup(value) ?? 0)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let text = input.text()
+    let polynomial: i64 = 0
+    let first: u64 = 0
+    let last: u64 = 0
+
+    for index in 0..text.len() {
+        if text.byte(index) == 49 {
+            if last == 0 {
+                first = index + 1
+            }
+
+            last = index + 1
+        }
+    }
+    if last == 0 {
+        shared.print("-1")
+
+        return
+    }
+
+    for index in first - 1..last {
+        polynomial = polynomial * 2 + (if text.byte(index) == 49 { 1 } else { 0 })
+    }
+
+    shared.print("$first ${first.to_i64() + order_of(polynomial)}")
+}

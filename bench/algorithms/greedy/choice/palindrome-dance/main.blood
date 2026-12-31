@@ -1,0 +1,25 @@
+namespace palindrome_dance
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, white, black) = input.triple()
+    let suits = input.ints()
+    let cost: i64 = 0
+    let is_possible = true
+
+    for left in 0..(count + 1) / 2 {
+        let right = count - 1 - left
+        let one = shared.at(suits, left)
+        let other = shared.at(suits, right)
+
+        if one != 2 && other != 2 {
+            is_possible = is_possible && one == other
+        } else if one == 2 && other == 2 {
+            cost += std.num.min(white, black) * (if left == right { 1 } else { 2 })
+        } else {
+            cost += if std.num.min(one, other) == 0 { white } else { black }
+        }
+    }
+
+    shared.print("${if is_possible { cost } else { -1 }}")
+}

@@ -1,0 +1,80 @@
+namespace crossword
+
+/// Writes a word into the field; false if another letter is already there.
+priv fn write(mut field: Vec<Vec<u8>>, word: str, y: u64, x: u64, is_down: bool) -> bool {
+    for index in 0..word.len() {
+        let row = if is_down { y + index } else { y }
+        let column = if is_down { x } else { x + index }
+
+        if field[row][column] != '.' && field[row][column] != word.byte(index) {
+            return false
+        }
+
+        field[row][column] = word.byte(index)
+    }
+
+    true
+}
+
+/// The words: top, left, middle, center, right and low.
+priv fn crossword(words: Vec<str>, order: Vec<u64>) -> str {
+    let top = words[order[0]].clone()
+    let left = words[order[1]].clone()
+    let middle = words[order[2]].clone()
+    let center = words[order[3]].clone()
+    let right = words[order[4]].clone()
+    let low = words[order[5]].clone()
+    let row = left.len() - 1
+    let column = top.len() - 1
+
+    if middle.len() != column + low.len() || center.len() != row + right.len() {
+        return ""
+    }
+
+    let field: Vec<Vec<u8>> = Vec.filled(center.len(), Vec.filled(middle.len(), '.'))
+    let first = write(mut field, top, 0, 0, false) && write(mut field, left, 0, 0, true)
+    let second = first && write(mut field, middle, row, 0, false) && write(mut field, center, 0, column, true)
+    let third = second && write(mut field, right, row, middle.len() - 1, true)
+
+    if !third || !write(mut field, low, center.len() - 1, column, false) {
+        return ""
+    }
+
+    let lines = field.map { line => line.to_str() ?? "" }
+    std.text.join(lines, "\n")
+}
+
+priv fn arrange(words: Vec<str>, mut order: Vec<u64>, mut found: Vec<str>) {
+    if order.len() == 6 {
+        let text = crossword(words, order)
+
+        if !text.is_empty() {
+            found.push(text)
+        }
+
+        return
+    }
+
+    for index in 0..6u64 {
+        if !order.contains(index) {
+            order.push(index)
+            arrange(words, mut order, mut found)
+            order.truncate(order.len() - 1)
+        }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let words: Vec<str> = []
+
+    for _ in 0..6u64 {
+        words.push(input.text())
+    }
+
+    let order: Vec<u64> = []
+    let found: Vec<str> = ["a"]
+    arrange(words, mut order, mut found)
+    found.sort()
+    shared.print(if found.len() == 1 { "Impossible" } else { found[0] })
+}

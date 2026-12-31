@@ -1,0 +1,17 @@
+namespace keyboard
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let keys = "qwertyuiopasdfghjkl;zxcvbnm,./"
+    let is_right = input.text() == "R"
+    let typed = input.text()
+    let text = ""
+
+    for index in 0..typed.len() {
+        let place = keys.find(typed[index..index + 1]) ?? 0
+        let own = if is_right { place - 1 } else { place + 1 }
+        text.push(keys[own..own + 1])
+    }
+
+    shared.print(text)
+}

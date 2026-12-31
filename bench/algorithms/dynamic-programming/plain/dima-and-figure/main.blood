@@ -1,0 +1,73 @@
+namespace dima_and_figure
+
+priv fn table(size: u64) -> Vec<Vec<i64>> {
+    let result: Vec<Vec<i64>> = []
+
+    for _ in 0..size {
+        result.push(Vec.filled(size, 0))
+    }
+
+    result
+}
+
+/// The sums of a table, so any rectangle of it is taken at once.
+priv fn sums(values: Vec<Vec<i64>>) -> Vec<Vec<i64>> {
+    let result = table(values.len())
+
+    for left in 1..values.len() {
+        let line: i64 = 0
+
+        for right in 1..values.len() {
+            line += values[left][right]
+            result[left][right] = (result[left - 1][right] + line) % 1_000_000_007
+        }
+    }
+
+    result
+}
+
+priv fn part(sums: Vec<Vec<i64>>, left1: u64, left2: u64, right1: u64, right2: u64) -> i64 {
+    if left1 > left2 || right1 > right2 {
+        return 0
+    }
+
+    sums[left2][right2] - sums[left2][right1 - 1] - sums[left1 - 1][right2] + sums[left1 - 1][right1 - 1]
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (rows, width) = input.pair()
+    let columns = width.to_u64()
+    // The figures that end with a segment: both sides may still go apart, only one of them, or none.
+    let tables = [table(columns + 2), table(columns + 2), table(columns + 2), table(columns + 2)]
+    let total: i64 = 0
+
+    for _ in 0..rows {
+        let both = sums(tables[0])
+        let left = sums(tables[1])
+        let right = sums(tables[2])
+        let none = sums(tables[3])
+
+        for l in 1..=columns {
+            for r in l..=columns {
+                let first = 1 + part(both, l, r, l, r)
+                let second = part(left, 1, l, l, r) + part(both, 1, l - 1, l, r)
+                let third = part(right, l, r, r, columns) + part(both, l, r, r + 1, columns)
+                let fourth = part(none, 1, l, r, columns) + part(right, 1, l - 1, r, columns)
+                fourth += part(left, 1, l, r + 1, columns) + part(both, 1, l - 1, r + 1, columns)
+                let own: Vec<i64> = [first, second, third, fourth]
+
+                for index in 0u64..4 {
+                    let ways = (own[index] % modulo + modulo) % modulo
+                    tables[index][l][r] = ways
+                    total += ways
+                }
+            }
+        }
+
+        total %= modulo
+    }
+
+    shared.print("$total")
+}

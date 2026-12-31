@@ -1,0 +1,31 @@
+namespace obtaining_the_string
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let letters = std.bytes.of_str(input.text())
+    let goal = std.bytes.of_str(input.text())
+    let moves: Vec<str> = []
+
+    for place in 0..goal.len() {
+        let step = place
+
+        while step < letters.len() && letters[step] != goal[place] {
+            step += 1
+        }
+        if step == letters.len() {
+            shared.print("-1")
+
+            return
+        }
+
+        while step > place {
+            moves.push("$step")
+            letters.swap(step, step - 1)
+            step -= 1
+        }
+    }
+
+    shared.print("${moves.len()}")
+    shared.print(std.text.join(moves, " "))
+}

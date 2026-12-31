@@ -1,0 +1,97 @@
+namespace crime_management
+
+priv fn product(one: Vec<Vec<i64>>, other: Vec<Vec<i64>>) -> Vec<Vec<i64>> {
+    let size = other.len()
+    let result: Vec<Vec<i64>> = []
+
+    for row in 0..one.len() {
+        let line: Vec<i64> = Vec.filled(size, 0)
+
+        for middle in 0..size {
+            let value = one[row][middle]
+
+            if value == 0 {
+                continue
+            }
+
+            for column in 0..size {
+                line[column] = (line[column] + value * other[middle][column]) % 12345
+            }
+        }
+
+        result.push(line)
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (crimes, conditions) = input.pair()
+    let kinds: Map<str, Vec<u64>> = Map.new()
+
+    for _ in 0..conditions {
+        let words = input.words()
+        kinds.push_entry(words[0].clone(), std.num.parse_u64(words[1]) ?? 1)
+    }
+
+    // A state is the number of crimes of each kind modulo the product of its conditions.
+    let groups: Vec<Vec<u64>> = []
+    let cycles: Vec<u64> = []
+    let size: u64 = 1
+
+    for list in kinds.values_view() {
+        let cycle = list.fold(1u64, { product, times => product * times })
+        groups.push(list.clone())
+        cycles.push(cycle)
+        size *= cycle
+    }
+
+    let square: Vec<Vec<i64>> = []
+
+    for state in 0..size {
+        let line: Vec<i64> = Vec.filled(size, 0)
+        let unit: u64 = 1
+
+        for cycle in cycles {
+            let own = state / unit % cycle
+            line[if own == cycle - 1 { state - own * unit } else { state + unit }] += 1
+            unit *= cycle
+        }
+
+        square.push(line)
+    }
+
+    let row: Vec<Vec<i64>> = [Vec.filled(size, 0)]
+    row[0][0] = 1
+    let left = crimes
+
+    while left > 0 {
+        if left % 2 == 1 {
+            row = product(row, square)
+        }
+        if left > 1 {
+            square = product(square, square)
+        }
+
+        left /= 2
+    }
+
+    let total: i64 = 0
+
+    for state in 0..size {
+        let rest = state
+        let is_free = true
+
+        for index in 0..cycles.len() {
+            let own = rest % cycles[index]
+            rest /= cycles[index]
+            is_free = is_free && groups[index].any({ times => own % times == 0 })
+        }
+        if is_free {
+            total += row[0][state]
+        }
+    }
+
+    shared.print("${total % 12345}")
+}

@@ -1,0 +1,32 @@
+namespace once_again
+
+priv fn largest(list: Vec<i64>, size: u64) -> i64 {
+    let best: i64 = 0
+
+    for index in 0..size {
+        best = std.num.max(best, list[index])
+    }
+
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, times) = input.pair()
+    let numbers = input.ints()
+    let rounds = std.num.min(size, times)
+    let lengths: Vec<i64> = Vec.filled(301, 0)
+    let counts: Vec<i64> = Vec.filled(301, 0)
+
+    for _ in 0..rounds {
+        for number in numbers {
+            lengths[number.to_u64()] = largest(lengths, number.to_u64() + 1) + 1
+        }
+    }
+
+    for number in numbers {
+        counts[number.to_u64()] += 1
+    }
+
+    shared.print("${largest(lengths, 301) + (times - rounds) * largest(counts, 301)}")
+}

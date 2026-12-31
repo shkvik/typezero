@@ -1,0 +1,9 @@
+namespace got_any_grapes
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (x, y, z) = input.triple()
+    let (green, purple, black) = input.triple()
+    let is_enough = green >= x && green - x + purple >= y && green + purple + black >= x + y + z
+    shared.print(if is_enough { "YES" } else { "NO" })
+}

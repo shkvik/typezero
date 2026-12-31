@@ -1,0 +1,17 @@
+namespace disturbed_people
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let lights = input.ints()
+    let turned: i64 = 0
+
+    for index in 1..lights.len() - 1 {
+        if lights[index - 1] == 1 && lights[index] == 0 && lights[index + 1] == 1 {
+            lights[index + 1] = 0
+            turned += 1
+        }
+    }
+
+    shared.print("$turned")
+}

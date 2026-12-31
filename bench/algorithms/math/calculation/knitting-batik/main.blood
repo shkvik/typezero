@@ -1,0 +1,10 @@
+namespace knitting_batik
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let sizes = input.ints()
+    let places = input.ints()
+    let is_same = places[0] == places[2] && places[1] == places[3]
+    let covered = if is_same { 0 } else { sizes[3] * sizes[4] }
+    shared.print("${shared.power(sizes[2], sizes[0] * sizes[1] - covered, 1_000_000_007)}")
+}

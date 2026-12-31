@@ -1,0 +1,37 @@
+namespace chess
+
+@derive(Copy)
+priv struct Place {
+    column: i64
+    row: i64
+}
+
+priv fn place_of(text: str) -> Place {
+    Place { column: text.byte(0).to_i64() - 'a', row: text.byte(1).to_i64() - '1' }
+}
+
+priv fn is_near(one: Place, other: Place) -> bool {
+    let wide = (one.column - other.column).abs()
+    let high = (one.row - other.row).abs()
+    wide * high == 2 || wide + high == 0
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let rook = place_of(input.text())
+    let knight = place_of(input.text())
+    let ways: i64 = 0
+
+    for column in 0i64..8 {
+        for row in 0i64..8 {
+            let place = Place { column, row }
+            let is_beaten = column == rook.column || row == rook.row
+
+            if !is_beaten && !is_near(place, rook) && !is_near(place, knight) {
+                ways += 1
+            }
+        }
+    }
+
+    shared.print("$ways")
+}

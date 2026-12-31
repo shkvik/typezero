@@ -1,0 +1,16 @@
+namespace dima_and_friends
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let friends = input.int()
+    let fingers = input.ints().fold(0, { sum, count => sum + count })
+    let ways: i64 = 0
+
+    for own in 1i64..=5 {
+        if (fingers + own) % (friends + 1) != 1 {
+            ways += 1
+        }
+    }
+
+    shared.print("$ways")
+}

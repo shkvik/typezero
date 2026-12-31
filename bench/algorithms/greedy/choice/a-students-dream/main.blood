@@ -1,0 +1,13 @@
+namespace a_students_dream
+
+priv fn is_comfortable(girl: i64, boy: i64) -> bool {
+    boy >= girl - 1 && boy <= 2 * (girl + 1)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (girl_left, girl_right) = input.pair()
+    let (boy_left, boy_right) = input.pair()
+    let is_good = is_comfortable(girl_left, boy_right) || is_comfortable(girl_right, boy_left)
+    shared.print(if is_good { "YES" } else { "NO" })
+}

@@ -1,0 +1,129 @@
+namespace serval_and_brain_power
+
+priv fn twice(letters: Vec<u64>) -> u64 {
+    let size = letters.len()
+    let best: u64 = 0
+
+    for middle in 1..size {
+        let common: Vec<Vec<u64>> = Vec.filled(middle + 1, Vec.filled(size - middle + 1, 0))
+
+        for i in 1..=middle {
+            for j in 1..=size - middle {
+                let is_same = letters[i - 1] == letters[middle + j - 1]
+                common[i][j] = if is_same { common[i - 1][j - 1] + 1 } else { std.num.max(common[i - 1][j], common[i][j - 1]) }
+            }
+        }
+
+        best = std.num.max(best, common[middle][size - middle])
+    }
+
+    2 * best
+}
+
+priv fn common_of_three(letters: Vec<u64>, first: u64, second: u64) -> u64 {
+    let width = second - first + 1
+    let depth = letters.len() - second + 1
+    let row = width * depth
+    let cells: Vec<u64> = Vec.filled((first + 1) * row, 0)
+
+    for i in 1..=first {
+        let letter = letters[i - 1]
+
+        for j in 1..width {
+            let is_pair = letter == letters[first + j - 1]
+
+            for k in 1..depth {
+                let cell = i * row + j * depth + k
+
+                if is_pair && letter == letters[second + k - 1] {
+                    cells[cell] = cells[cell - row - depth - 1] + 1
+                } else {
+                    cells[cell] = std.num.max(std.num.max(cells[cell - row], cells[cell - depth]), cells[cell - 1])
+                }
+            }
+        }
+    }
+
+    cells[cells.len() - 1]
+}
+
+priv fn thrice(letters: Vec<u64>) -> u64 {
+    let size = letters.len()
+    let best: u64 = 0
+
+    for first in 1..size {
+        for second in first + 1..size {
+            if std.num.min(std.num.min(first, second - first), size - second) > best {
+                best = std.num.max(best, common_of_three(letters, first, second))
+            }
+        }
+    }
+
+    3 * best
+}
+
+/// How many times a word can be taken from the text; "later" has the next place of each letter.
+priv fn repeats(word: Vec<u64>, later: Vec<Vec<u64>>) -> u64 {
+    let place: u64 = 0
+    let count: u64 = 0
+
+    while true {
+        for letter in word {
+            place = later[place][letter] + 1
+
+            if place >= later.len() {
+                return count
+            }
+        }
+
+        count += 1
+    }
+
+    count
+}
+
+priv fn many(letters: Vec<u64>) -> u64 {
+    let size = letters.len()
+    let later: Vec<Vec<u64>> = Vec.filled(size + 1, Vec.filled(26, size))
+    let place = size
+
+    while place > 0 {
+        place -= 1
+        later[place] = later[place + 1].clone()
+        later[place][letters[place]] = place
+    }
+
+    let best: u64 = 0
+    let start: u64 = 0
+    let word: Vec<u64> = []
+
+    while start < size {
+        let length = std.num.min(16, size - start)
+
+        for mask in 1u64..1 << length {
+            word.clear()
+
+            for index in 0..length {
+                if mask >> index & 1 == 1 {
+                    word.push(letters[start + index])
+                }
+            }
+
+            let count = repeats(word, later)
+
+            if count >= 2 {
+                best = std.num.max(best, count * word.len())
+            }
+        }
+
+        start += 16
+    }
+
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let letters = std.bytes.of_str(input.text()).map { letter => (letter - 'a').to_u64() }
+    shared.print("${std.num.max(std.num.max(twice(letters), thrice(letters)), many(letters))}")
+}

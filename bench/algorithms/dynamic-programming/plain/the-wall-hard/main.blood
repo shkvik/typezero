@@ -1,0 +1,49 @@
+namespace the_wall_hard
+
+/// The even or the odd coefficients of a product.
+priv fn product(one: Vec<i64>, other: Vec<i64>, shift: u64) -> Vec<i64> {
+    let result: Vec<i64> = Vec.filled((one.len() + other.len()) / 2, 0)
+
+    for first in 0..one.len() {
+        let second = (first + shift) % 2
+
+        while second < other.len() {
+            let place = (first + second) / 2
+            result[place] = (result[place] + one[first] * other[second]) % 1_000_003
+            second += 2
+        }
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_003
+    let (width, widest, highest) = input.triple()
+    // The walls of each width are a fraction of two polynomials.
+    let upper: Vec<i64> = [1]
+    let lower: Vec<i64> = [1]
+    let ways: i64 = 1
+
+    for _ in 0..=widest {
+        lower.push(modulo - ways)
+        ways = ways * highest % modulo
+    }
+
+    let left = width.to_u64() + 1
+
+    while left > 0 {
+        let mirror: Vec<i64> = []
+
+        for index in 0..lower.len() {
+            mirror.push(if index % 2 == 0 { lower[index] } else { modulo - lower[index] })
+        }
+
+        upper = product(upper, mirror, left % 2)
+        lower = product(lower, mirror, 0)
+        left /= 2
+    }
+
+    shared.print("${upper[0] * shared.power(lower[0], modulo - 2, modulo) % modulo}")
+}

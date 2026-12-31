@@ -1,0 +1,16 @@
+namespace many_equal_substrings
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, count) = input.pair()
+    let text = input.text()
+    let size = text.len()
+    let border = size - 1
+
+    while text[0..border] != text[size - border..size] {
+        border -= 1
+    }
+
+    let tail = text[border..size].clone()
+    shared.print("$text${tail.repeat((count - 1).to_u64())}")
+}

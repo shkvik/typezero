@@ -1,0 +1,28 @@
+namespace bear_and_compressing
+
+pub fn count_strings(length: i64, operations: Vec<Vec<str>>) -> i64 {
+    let ways: Map<str, i64> = Map.new()
+    let total: i64 = 0
+
+    ways.insert("a", 1)
+
+    for _ in 1..length {
+        let next: Map<str, i64> = Map.new()
+
+        for operation in operations {
+            let first = operation[0][0..1]
+            let known = next.lookup_str(first) ?? 0
+            let added = ways.lookup_str(operation[1]) ?? 0
+
+            next.insert_str_view(first, known + added)
+        }
+
+        ways = next
+    }
+
+    for count in ways.values_view() {
+        total += count
+    }
+
+    total
+}

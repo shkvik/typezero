@@ -1,0 +1,14 @@
+namespace random_teams
+
+priv fn pairs(count: i64) -> i64 {
+    count * (count - 1) / 2
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (people, teams) = input.pair()
+    let size = people / teams
+    let extra = people % teams
+    let least = extra * pairs(size + 1) + (teams - extra) * pairs(size)
+    shared.print("$least ${pairs(people - teams + 1)}")
+}

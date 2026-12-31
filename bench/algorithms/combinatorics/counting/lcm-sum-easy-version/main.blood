@@ -1,0 +1,27 @@
+namespace lcm_sum_easy_version
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+
+    for _ in 0..input.int() {
+        let (low, high) = input.pair()
+        let size = high - low + 1
+        let last = high.to_u64()
+        let divisors: Vec<i64> = Vec.filled(last + 1, 0)
+        let bad: i64 = 0
+
+        for divisor in low.to_u64()..=last {
+            let number = 2 * divisor
+
+            while number <= last {
+                bad += divisors[number]
+                divisors[number] += 1
+                number += divisor
+            }
+        }
+
+        bad += std.num.max(0, high / 6 - (low + 2) / 3 + 1)
+        bad += std.num.max(0, high / 15 - (low + 5) / 6 + 1)
+        shared.print("${size * (size - 1) * (size - 2) / 6 - bad}")
+    }
+}

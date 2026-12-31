@@ -1,0 +1,16 @@
+namespace plant
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let years = input.int()
+
+    if years == 0 {
+        shared.print("1")
+
+        return
+    }
+
+    let half = shared.power(2, years - 1, modulo)
+    shared.print("${half * ((2 * half + 1) % modulo) % modulo}")
+}

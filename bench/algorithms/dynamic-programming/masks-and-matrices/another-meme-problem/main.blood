@@ -1,0 +1,92 @@
+namespace another_meme_problem
+
+priv fn common(a: u64, b: u64) -> u64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+/// For each last digit the scales of the factor that give it.
+priv fn marks(factor: u64, scales: u64) -> Vec<u64> {
+    let result: Vec<u64> = Vec.filled(10, 0)
+
+    for scale in 1..=scales {
+        result[factor * scale] |= 1u64 << scale - 1
+    }
+
+    result
+}
+
+/// The pairs with one ratio, digit after digit from the last one.
+priv fn fractions(digits: Vec<u64>, x: u64, y: u64) -> i64 {
+    let scales = 9 / y
+    let masks = 1u64 << scales
+    let marks_x = marks(x, scales)
+    let marks_y = marks(y, scales)
+    let cells = x * y * masks * masks * 2
+    let ways: Vec<i64> = Vec.filled(cells, 0)
+    ways[0] = 1
+
+    for back in 1..=digits.len() {
+        let limit = digits[digits.len() - back]
+        let next: Vec<i64> = Vec.filled(cells, 0)
+
+        for cell in 0..cells {
+            let count = ways[cell]
+
+            if count == 0 {
+                continue
+            }
+
+            let mask_y = cell / 2 % masks
+            let mask_x = cell / 2 / masks % masks
+            let carries = cell / 2 / masks / masks
+
+            for digit in 0u64..10 {
+                let own_x = carries / y + digit * x
+                let own_y = carries % y + digit * y
+                let next_x = mask_x | marks_x[own_x % 10]
+                let next_y = mask_y | marks_y[own_y % 10]
+                let last = own_y % 10
+                let over = if last == limit { cell % 2 } else if last > limit { 1 } else { 0 }
+                let place = (((own_x / 10 * y + own_y / 10) * masks + next_x) * masks + next_y) * 2 + over
+                next[place] = (next[place] + count) % 998_244_353
+            }
+        }
+
+        ways = next
+    }
+
+    let total: i64 = 0
+
+    for mask_x in 0..masks {
+        for mask_y in 0..masks {
+            if mask_x & mask_y != 0 {
+                total += ways[(mask_x * masks + mask_y) * 2]
+            }
+        }
+    }
+
+    total % 998_244_353
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let text = input.text()
+    let digits: Vec<u64> = []
+    let total: i64 = 0
+
+    for index in 0..text.len() {
+        let digit = text.byte(index).to_u64() - 48
+        digits.push(digit)
+        total = (total * 10 + digit.to_i64()) % 998_244_353
+    }
+
+    for y in 2u64..=9 {
+        for x in 1..y {
+            if common(x, y) == 1 {
+                total = (total + 2 * fractions(digits, x, y)) % 998_244_353
+            }
+        }
+    }
+
+    shared.print("$total")
+}

@@ -1,0 +1,68 @@
+namespace karen_and_neighborhood
+
+/// How many people settle at least at a distance from the others on a free part of the street.
+priv fn settled(size: i64, distance: i64, mut known: Map<i64, i64>) -> i64 {
+    let middle = (size + 1) / 2
+
+    if middle < distance || size <= 0 {
+        return 0
+    }
+    if known.lookup(size) is .Some(ready) {
+        return ready
+    }
+
+    let own = 1 + settled(middle - 1, distance, mut known) + settled(size - middle, distance, mut known)
+    known.insert(size, own)
+    own
+}
+
+priv fn count_of(length: i64, distance: i64) -> i64 {
+    let known: Map<i64, i64> = Map.new()
+    settled(length, distance, mut known)
+}
+
+priv fn find_house(houses: i64, person: i64) -> i64 {
+    if person <= 2 {
+        return if person == 1 { 1 } else { houses }
+    }
+
+    let wanted = person - 2
+    let low: i64 = 1
+    let high = houses
+
+    while high - low > 1 {
+        let middle = low + (high - low) / 2
+
+        if count_of(houses - 2, middle) >= wanted {
+            low = middle
+        } else {
+            high = middle
+        }
+    }
+
+    let rank = wanted - count_of(houses - 2, low + 1)
+    let left: i64 = 1
+    let length = houses - 2
+    let middle = (length + 1) / 2
+
+    while middle > low {
+        let first = count_of(middle - 1, low) - count_of(middle - 1, low + 1)
+
+        if rank <= first {
+            length = middle - 1
+        } else {
+            rank -= first
+            left += middle
+            length -= middle
+        }
+
+        middle = (length + 1) / 2
+    }
+    if low == 1 { left + rank } else { left + middle }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (houses, person) = input.pair()
+    shared.print("${find_house(houses, person)}")
+}

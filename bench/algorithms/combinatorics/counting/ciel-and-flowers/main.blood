@@ -1,0 +1,13 @@
+namespace ciel_and_flowers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (red, green, blue) = input.triple()
+    let best: i64 = 0
+
+    for mixed in 0..=std.num.min(2, std.num.min(red, std.num.min(green, blue))) {
+        best = std.num.max(best, mixed + (red - mixed) / 3 + (green - mixed) / 3 + (blue - mixed) / 3)
+    }
+
+    shared.print("$best")
+}

@@ -1,0 +1,54 @@
+namespace abnormal_permutation_pairs_easy_version
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, modulo) = input.pair()
+    let size = count.to_u64()
+    let middle = size * (size - 1) / 2 + size
+    let width = 2 * middle + 1
+    // The pairs of permutations by the difference of their inversions; the middle is no difference.
+    let counts: Vec<i64> = Vec.filled(width, 0)
+    counts[middle] = 1 % modulo
+    let answer: i64 = 0
+
+    for length in 2..=size {
+        let reach = (length - 1) * (length - 2) / 2
+        let most = length * (length - 1) / 2
+        let above: i64 = 0
+        let sum: i64 = 0
+        let gap = reach
+
+        while gap >= 1 {
+            if gap < length {
+                sum = (sum + (length - gap).to_i64() * above) % modulo
+            }
+
+            above = (above + counts[middle + gap]) % modulo
+            gap -= 1
+        }
+
+        answer = (answer * length.to_i64() + sum) % modulo
+        let first: Vec<i64> = Vec.filled(width, 0)
+        let next: Vec<i64> = Vec.filled(width, 0)
+        let window: i64 = 0
+
+        for place in middle - reach..=middle + most {
+            window = (window + counts[place] - counts[place - length] + modulo) % modulo
+            first[place] = window
+        }
+
+        window = 0
+        let place = middle + most
+
+        while place >= middle - most {
+            let last = if place + length < width { first[place + length] } else { 0 }
+            window = (window + first[place] - last + modulo) % modulo
+            next[place] = window
+            place -= 1
+        }
+
+        counts = next
+    }
+
+    shared.print("$answer")
+}

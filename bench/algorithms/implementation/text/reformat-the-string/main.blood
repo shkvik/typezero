@@ -1,0 +1,30 @@
+namespace reformat_the_string
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let result = ""
+    let is_start = true
+    let needs_space = false
+
+    for symbol in std.bytes.of_str(input.text().lower()) {
+        if !std.text.is_ascii_alpha(symbol) {
+            needs_space = true
+
+            if symbol != ' ' {
+                result.push_byte(symbol)
+                is_start = symbol == '.'
+            }
+
+            continue
+        }
+        if needs_space && !result.is_empty() {
+            result.push(" ")
+        }
+
+        result.push_byte(if is_start { std.text.ascii_upper(symbol) } else { symbol })
+        is_start = false
+        needs_space = false
+    }
+
+    shared.print(result)
+}

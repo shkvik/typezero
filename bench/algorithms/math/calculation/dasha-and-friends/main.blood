@@ -1,0 +1,17 @@
+namespace dasha_and_friends
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, length) = input.pair()
+    let first = input.ints()
+    let second = input.ints()
+    let is_same = false
+
+    for shift in 0..length {
+        let moved = second.map { place => (place + shift) % length }
+        moved.sort()
+        is_same = is_same || moved == first
+    }
+
+    shared.print(if is_same { "YES" } else { "NO" })
+}

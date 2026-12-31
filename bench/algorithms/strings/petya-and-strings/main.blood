@@ -1,0 +1,8 @@
+namespace petya_and_strings
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let first = input.text().lower()
+    let second = input.text().lower()
+    shared.print(if first == second { "0" } else if first < second { "-1" } else { "1" })
+}

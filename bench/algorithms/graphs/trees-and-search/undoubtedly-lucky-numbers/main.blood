@@ -1,0 +1,31 @@
+namespace undoubtedly_lucky_numbers
+
+/// All the numbers up to the limit that are written with two digits.
+priv fn collect(mut lucky: Set<i64>, limit: i64, value: i64, first: i64, second: i64) {
+    if value > limit {
+        return
+    }
+    if value != 0 {
+        lucky.insert(value)
+    }
+
+    for digit in [first, second] {
+        if value != 0 || digit != 0 {
+            collect(mut lucky, limit, value * 10 + digit, first, second)
+        }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let limit = input.int()
+    let lucky: Set<i64> = Set.new()
+
+    for first in 0i64..=9 {
+        for second in first + 1..=9 {
+            collect(mut lucky, limit, 0, first, second)
+        }
+    }
+
+    shared.print("${lucky.len()}")
+}

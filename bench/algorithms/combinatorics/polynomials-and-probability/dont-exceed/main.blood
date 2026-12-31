@@ -1,0 +1,119 @@
+namespace dont_exceed
+
+priv fn micros_of(text: str) -> i64 {
+    let parts = text.split(".")
+    let part = if parts.len() > 1 { "${parts[1]}000000" } else { "000000" }
+    std.num.parse_i64("${parts[0]}${part[0..6]}") ?? 0
+}
+
+priv fn integral(poly: Vec<i64>, inverses: Vec<i64>) -> Vec<i64> {
+    let result: Vec<i64> = [0]
+
+    for degree in 0..poly.len() {
+        result.push(poly[degree] * inverses[degree + 1] % 998_244_353)
+    }
+
+    result
+}
+
+priv fn value_at(poly: Vec<i64>, place: i64) -> i64 {
+    let value: i64 = 0
+    let degree = poly.len()
+
+    while degree > 0 {
+        degree -= 1
+        value = (value * place + poly[degree]) % 998_244_353
+    }
+
+    value
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let unit: i64 = 1_000_000
+    let count = input.int().to_u64()
+    let limits: Vec<i64> = []
+    let offsets: Vec<i64> = [0]
+
+    for _ in 0..count {
+        let limit = micros_of(input.text())
+        limits.push(limit)
+        offsets.push(limit % unit)
+    }
+
+    offsets.sort()
+    offsets.dedup()
+    let parts = offsets.len()
+    let segments = count * parts
+    let inverses: Vec<i64> = [0]
+
+    for index in 1..=count.to_i64() + 2 {
+        inverses.push(shared.power(index, modulo - 2, modulo))
+    }
+
+    let share = shared.power(unit, modulo - 2, modulo)
+    let starts: Vec<i64> = []
+
+    for index in 0..=segments {
+        starts.push((index / parts).to_i64() * unit + offsets[index % parts])
+    }
+
+    let widths: Vec<i64> = []
+
+    for index in 0..segments {
+        widths.push((starts[index + 1] - starts[index]) * share % modulo)
+    }
+
+    // The density of the sum is a polynomial on each of the segments.
+    let density: Vec<Vec<i64>> = []
+
+    for index in 0..segments {
+        density.push(if index < parts && starts[index + 1] <= limits[0] { [1] } else { [] })
+    }
+
+    for step in 1..count {
+        let sums = density.map { poly => integral(poly, inverses) }
+        let wholes: Vec<i64> = []
+
+        for index in 0..segments {
+            wholes.push(value_at(sums[index], widths[index]))
+        }
+
+        let next: Vec<Vec<i64>> = []
+
+        for index in 0..segments {
+            let result: Vec<i64> = []
+
+            if starts[index + 1] <= limits[step] {
+                result = sums[index].clone()
+
+                if index >= parts {
+                    for degree in 0..sums[index - parts].len() {
+                        if degree == result.len() {
+                            result.push(0)
+                        }
+
+                        result[degree] = (result[degree] + modulo - sums[index - parts][degree]) % modulo
+                    }
+                }
+
+                for other in std.num.max(index, parts) - parts..index {
+                    result[0] = (result[0] + wholes[other]) % modulo
+                }
+            }
+
+            next.push(result)
+        }
+
+        density = next
+    }
+
+    let total: i64 = 0
+
+    for index in 0..segments {
+        total += value_at(integral(density[index], inverses), widths[index])
+    }
+
+    shared.print("${total % modulo}")
+}

@@ -1,0 +1,29 @@
+namespace koa_and_the_beach_easy_version
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+
+    for _ in 0..input.int() {
+        let (_, tide, most) = input.triple()
+        let period = 2 * tide.to_u64()
+        // The moments of the tide when one can stand in the place.
+        let is_dry: Vec<bool> = Vec.filled(period, true)
+
+        for depth in input.ints() {
+            let next: Vec<bool> = Vec.filled(period, false)
+
+            for round in 0..2 * period {
+                let time = round % period
+                let before = (time + period - 1) % period
+
+                if depth + std.num.min(time, period - time).to_i64() <= most && (is_dry[before] || next[before]) {
+                    next[time] = true
+                }
+            }
+
+            is_dry = next
+        }
+
+        shared.print(if is_dry.contains(true) { "Yes" } else { "No" })
+    }
+}

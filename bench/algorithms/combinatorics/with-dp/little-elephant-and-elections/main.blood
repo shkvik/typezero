@@ -1,0 +1,63 @@
+namespace little_elephant_and_elections
+
+/// The numbers up to the limit by the count of lucky digits.
+priv fn collect(digits: str, mut counts: Vec<i64>, place: u64, lucky: u64) {
+    if place == digits.len() {
+        counts[lucky] += 1
+
+        return
+    }
+
+    let rest = digits.len() - place - 1
+    let limit = digits.byte(place).to_u64() - 48
+
+    for digit in 0..=limit {
+        let now = lucky + (if digit == 4 || digit == 7 { 1 } else { 0 })
+
+        if digit == limit {
+            collect(digits, mut counts, place + 1, now)
+            continue
+        }
+
+        let ways: i64 = 1
+
+        for more in 0..=rest {
+            counts[now + more] += ways << (3 * (rest - more)).to_i64()
+            ways = ways * 2 * (rest - more).to_i64() / (more.to_i64() + 1)
+        }
+    }
+}
+
+priv fn assign(mut counts: Vec<i64>, party: i64, left: u64) -> i64 {
+    if party == 6 {
+        return 1
+    }
+
+    let total: i64 = 0
+
+    for lucky in 0..=left {
+        let count = counts[lucky]
+
+        if count > 0 {
+            counts[lucky] -= 1
+            total = (total + count % 1_000_000_007 * assign(mut counts, party + 1, left - lucky)) % 1_000_000_007
+            counts[lucky] += 1
+        }
+    }
+
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let counts: Vec<i64> = Vec.filled(11, 0)
+    collect(input.text(), mut counts, 0, 0)
+    counts[0] -= 1
+    let answer: i64 = 0
+
+    for lucky in 1u64..=10 {
+        answer = (answer + counts[lucky] % 1_000_000_007 * assign(mut counts, 0, lucky - 1)) % 1_000_000_007
+    }
+
+    shared.print("$answer")
+}

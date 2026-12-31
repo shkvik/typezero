@@ -1,0 +1,17 @@
+namespace reversing_encryption
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let length = input.int().to_u64()
+    let letters = std.bytes.of_str(input.text())
+
+    for size in 1..=length {
+        if length % size == 0 {
+            for index in 0..size / 2 {
+                letters.swap(index, size - 1 - index)
+            }
+        }
+    }
+
+    shared.print(letters.to_str() ?? "")
+}

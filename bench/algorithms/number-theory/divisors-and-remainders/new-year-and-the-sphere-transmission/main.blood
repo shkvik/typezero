@@ -1,0 +1,26 @@
+namespace new_year_and_the_sphere_transmission
+
+priv fn value_of(people: i64, step: i64) -> i64 {
+    let touched = people / step
+    touched * (2 + (touched - 1) * step) / 2
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let people = input.int()
+    let values: Vec<i64> = []
+    let step: i64 = 1
+
+    while step * step <= people {
+        if people % step == 0 {
+            values.push(value_of(people, step))
+            values.push(value_of(people, people / step))
+        }
+
+        step += 1
+    }
+
+    values.sort()
+    values.dedup()
+    shared.print(std.text.join(values.map({ value => "$value" }), " "))
+}

@@ -1,0 +1,14 @@
+namespace malek_dance_club
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let bits = input.text()
+    let value: i64 = 0
+
+    for index in 0..bits.len() {
+        value = (value * 2 + bits.byte(index).to_i64() - 48) % modulo
+    }
+
+    shared.print("${value * shared.power(2, bits.len().to_i64() - 1, modulo) % modulo}")
+}

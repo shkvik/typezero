@@ -1,0 +1,27 @@
+namespace subsequences_easy_version
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (length, wanted) = input.pair()
+    let queue: Vec<str> = [input.text()]
+    let seen: Set<str> = Set.new()
+    let cost: i64 = 0
+    let head: u64 = 0
+    seen.insert(queue[0].clone())
+
+    while head < queue.len() && head < wanted.to_u64() {
+        let text = queue[head].clone()
+        cost += length - text.len().to_i64()
+        head += 1
+
+        for place in 0..text.len() {
+            let shorter = "${text[0..place]}${text[place + 1..text.len()]}"
+
+            if seen.insert(shorter.clone()) {
+                queue.push(shorter)
+            }
+        }
+    }
+
+    shared.print("${if queue.len() >= wanted.to_u64() { cost } else { -1 }}")
+}

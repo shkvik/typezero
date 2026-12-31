@@ -1,0 +1,52 @@
+namespace bears_and_juice
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+/// The ways to choose some of the bears modulo 2^32: the divisors are taken out before.
+priv fn choices(bears: i64, taken: i64) -> i64 {
+    let factors: Vec<i64> = []
+
+    for index in 0..taken {
+        factors.push(bears - index)
+    }
+
+    for divisor in 2..=taken {
+        let rest = divisor
+
+        for index in 0..factors.len() {
+            let own = common(factors[index], rest)
+            factors[index] /= own
+            rest /= own
+        }
+    }
+
+    factors.fold(1i64, { value, factor => value * factor & 4294967295 })
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (bears, places, scenarios) = input.triple()
+    let ways: Vec<i64> = []
+
+    for taken in 0..=std.num.min(places, bears - 1) {
+        ways.push(choices(bears, taken))
+    }
+
+    let answer: i64 = 0
+
+    for nights in 1..=scenarios {
+        let barrels: i64 = 0
+        let taken = ways.len()
+
+        while taken > 0 {
+            taken -= 1
+            barrels = barrels * nights + ways[taken] & 4294967295
+        }
+
+        answer = answer ^ barrels * nights & 4294967295
+    }
+
+    shared.print("$answer")
+}

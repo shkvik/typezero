@@ -1,0 +1,13 @@
+namespace im_bored_with_life
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (first, second) = input.pair()
+    let product: i64 = 1
+
+    for factor in 1..=std.num.min(first, second) {
+        product *= factor
+    }
+
+    shared.print("$product")
+}

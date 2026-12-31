@@ -1,0 +1,50 @@
+namespace polandball_and_polygon
+
+priv fn add(mut sums: Vec<i64>, place: i64) {
+    let at = place
+
+    while at < sums.len().to_i64() {
+        sums[at.to_u64()] += 1
+        at += at & -at
+    }
+}
+
+priv fn up_to(sums: Vec<i64>, place: i64) -> i64 {
+    let total: i64 = 0
+    let at = place
+
+    while at > 0 {
+        total += sums[at.to_u64()]
+        at -= at & -at
+    }
+
+    total
+}
+
+pub fn count_sections(count: i64, step: i64) -> Vec<i64> {
+    let shift = std.num.min(step, count - step)
+    let sums: Vec<i64> = Vec.filled(count.to_u64() + 1, 0)
+    let answers: Vec<i64> = []
+    let sections: i64 = 1
+    let from: i64 = 1
+
+    for _ in 0..count {
+        let to = from + shift
+        let crossed: i64 = 0
+
+        if to > count {
+            to -= count
+            crossed = up_to(sums, count) - up_to(sums, from) + up_to(sums, to - 1)
+        } else {
+            crossed = up_to(sums, to - 1) - up_to(sums, from)
+        }
+
+        sections += crossed + 1
+        answers.push(sections)
+        add(mut sums, from)
+        add(mut sums, to)
+        from = to
+    }
+
+    answers
+}

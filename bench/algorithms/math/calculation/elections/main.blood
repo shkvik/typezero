@@ -1,0 +1,15 @@
+namespace elections
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let students = input.int()
+    let total: i64 = 0
+    let most: i64 = 0
+
+    for vote in input.ints() {
+        total += vote
+        most = std.num.max(most, vote)
+    }
+
+    shared.print("${std.num.max(most, 2 * total / students + 1)}")
+}

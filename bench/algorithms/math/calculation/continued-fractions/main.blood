@@ -1,0 +1,27 @@
+namespace continued_fractions
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (over, under) = input.pair()
+    input.int()
+    let parts = input.ints()
+    let last = parts.len() - 1
+
+    if last > 0 && parts[last] == 1 {
+        parts.truncate(last)
+        parts[last - 1] += 1
+    }
+
+    let own: Vec<i64> = []
+    let first = over
+    let second = under
+
+    while second > 0 {
+        let rest = first % second
+        own.push(first / second)
+        first = second
+        second = rest
+    }
+
+    shared.print(if own == parts { "YES" } else { "NO" })
+}

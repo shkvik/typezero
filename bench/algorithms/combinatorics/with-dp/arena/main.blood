@@ -1,0 +1,38 @@
+namespace arena
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (heroes, health) = input.pair()
+    let factorials = shared.Factorials.new(heroes, modulo)
+    let ways: Vec<Vec<i64>> = []
+
+    for alive in 0..=heroes {
+        ways.push(Vec.filled(health.to_u64() + 1, if alive == 0 { 1 } else { 0 }))
+    }
+
+    for alive in 2..=heroes {
+        let hits = alive - 1
+        let deaths: Vec<i64> = []
+
+        for left in 0..=alive {
+            deaths.push(factorials.choose(alive, left) * shared.power(hits, alive - left, modulo) % modulo)
+        }
+
+        for most in 1..=health {
+            let sum: i64 = 0
+
+            if most <= hits {
+                sum = shared.power(most, alive, modulo)
+            } else {
+                for left in 0..deaths.len() {
+                    sum = (sum + deaths[left] * ways[left][(most - hits).to_u64()]) % modulo
+                }
+            }
+
+            ways[alive.to_u64()][most.to_u64()] = sum
+        }
+    }
+
+    shared.print("${ways[heroes.to_u64()][health.to_u64()]}")
+}

@@ -1,0 +1,69 @@
+namespace fibonacci_suffix
+
+priv fn occurrences(text: str, part: str) -> i64 {
+    let count: i64 = 0
+
+    for place in 0..text.len() {
+        if text.matches_at(place, part) {
+            count += 1
+        }
+    }
+
+    count
+}
+
+priv fn count(words: Vec<str>, number: u64, part: str) -> i64 {
+    let direct = words.map { word => occurrences(word, part) }
+
+    if number <= 16 {
+        return direct[number]
+    }
+
+    let cross: Vec<i64> = [direct[16] - direct[15] - direct[14], direct[15] - direct[14] - direct[13]]
+    let before = direct[15]
+    let last = direct[16]
+
+    for index in 17..=number {
+        let next = before + last + cross[index % 2]
+        before = last
+        last = std.num.min(next, 2_000_000_000_000_000_000)
+    }
+
+    last
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (number, order, limit) = input.triple()
+    let words: Vec<str> = ["0", "1"]
+
+    while words.len() <= 16 {
+        let size = words.len()
+        words.push("${words[size - 2]}${words[size - 1]}")
+    }
+
+    let whole = words[std.num.min(number.to_u64(), 16)].clone()
+    let rest = order
+    let result = ""
+
+    while result.len() < limit.to_u64() {
+        if !result.is_empty() && whole.ends_with(result) {
+            rest -= 1
+
+            if rest == 0 {
+                break
+            }
+        }
+
+        let zeros = count(words, number.to_u64(), "${result}0")
+
+        if rest <= zeros {
+            result.push("0")
+        } else {
+            rest -= zeros
+            result.push("1")
+        }
+    }
+
+    shared.print(result)
+}

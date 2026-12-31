@@ -1,0 +1,7 @@
+namespace calculating_function
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let last = input.int()
+    shared.print("${if last % 2 == 0 { last / 2 } else { -(last + 1) / 2 }}")
+}

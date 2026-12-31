@@ -1,0 +1,17 @@
+namespace gabriel_and_caterpillar
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (start, apple) = input.pair()
+    let (up, down) = input.pair()
+    let left = apple - start - 8 * up
+
+    if left <= 0 {
+        shared.print("0")
+    } else if up <= down {
+        shared.print("-1")
+    } else {
+        let day = 12 * (up - down)
+        shared.print("${(left + day - 1) / day}")
+    }
+}

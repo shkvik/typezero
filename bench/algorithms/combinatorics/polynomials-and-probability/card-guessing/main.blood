@@ -1,0 +1,48 @@
+namespace card_guessing
+
+priv fn squared(values: Vec<i64>) -> Vec<i64> {
+    let result: Vec<i64> = Vec.filled(values.len() * 2 - 1, 0)
+
+    for first in 0..values.len() {
+        for second in 0..values.len() {
+            result[first + second] = (result[first + second] + values[first] * values[second]) % 998_244_353
+        }
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (suit, memory) = input.pair()
+    let cards = 4 * suit
+    let factorials = shared.Factorials.new(cards, modulo)
+    let smallest: Vec<i64> = Vec.filled(cards.to_u64() + 1, 0)
+
+    for least in 1..=suit {
+        let choices: Vec<i64> = []
+
+        for taken in least..=suit {
+            choices.push(factorials.choose(suit, taken))
+        }
+
+        let ways = squared(squared(choices))
+
+        for extra in 0..ways.len() {
+            smallest[(4 * least).to_u64() + extra] += ways[extra]
+        }
+    }
+
+    let total: i64 = 0
+
+    for known in 0..=std.num.min(memory, cards - 1) {
+        let inverse = shared.power(factorials.choose(cards, known), modulo - 2, modulo)
+        let expected = smallest[known.to_u64()] % modulo * inverse % modulo
+        let chance = (suit - expected + modulo) * shared.power(cards - known, modulo - 2, modulo) % modulo
+        let times = if known == memory { cards - memory } else { 1 }
+        total = (total + chance * times) % modulo
+    }
+
+    shared.print("$total")
+}

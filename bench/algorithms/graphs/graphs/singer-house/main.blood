@@ -1,0 +1,46 @@
+namespace singer_house
+
+/// The ways to choose one path in a house of such a height.
+priv fn paths_in(height: u64) -> i64 {
+    let modulo: i64 = 1_000_000_007
+    // The ways to choose so many paths that do not touch.
+    let ways: Vec<i64> = [1, 1]
+
+    for level in 2..=height {
+        let most = height - level + 2
+        let both: Vec<i64> = Vec.filled(most + 1, 0)
+
+        for left in 0..ways.len() {
+            for right in 0..ways.len() {
+                if left + right > most {
+                    break
+                }
+
+                both[left + right] += ways[left] * ways[right] % modulo
+            }
+        }
+
+        let next: Vec<i64> = Vec.filled(most + 2, 0)
+
+        for count in 0..=most {
+            let pairs = both[count] % modulo
+            let size = count.to_i64()
+            next[count] += pairs * (2 * size + 1)
+            next[count + 1] += pairs
+
+            if count > 0 {
+                next[count - 1] += pairs * (size * (size - 1) % modulo)
+            }
+        }
+
+        next.pop() ?? 0
+        ways = next.map { value => value % modulo }
+    }
+
+    ways[1]
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    shared.print("${paths_in(input.int().to_u64())}")
+}

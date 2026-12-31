@@ -1,0 +1,31 @@
+namespace help_vasilisa_the_wise_2
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (first_row, second_row) = input.pair()
+    let (first_column, second_column) = input.pair()
+    let (main, side) = input.pair()
+
+    for gem in 1i64..10 {
+        let right = first_row - gem
+        let lower = first_column - gem
+        let last = main - gem
+        let fits = true
+        let different: Set<i64> = Set.new()
+
+        for own in [gem, right, lower, last] {
+            fits = fits && own > 0 && own < 10
+            different.insert(own)
+        }
+
+        let rows = lower + last == second_row && right + last == second_column
+
+        if fits && different.len() == 4 && rows && right + lower == side {
+            shared.print("$gem $right\n$lower $last")
+
+            return
+        }
+    }
+
+    shared.print("-1")
+}

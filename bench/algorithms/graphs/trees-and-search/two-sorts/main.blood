@@ -1,0 +1,130 @@
+namespace two_sorts
+
+priv fn near(value: i64) -> i64 {
+    let modulo: i64 = 998_244_353
+    (value % modulo + modulo) % modulo
+}
+
+/// Numbers of one length: how many digits the longest numbers that stand before them have.
+priv struct Range {
+    tens: Vec<i64>
+    length: u64
+    most: u64
+    base: i64
+}
+
+/// The place in the order of texts without the value, up to a constant.
+priv fn Range.slope(range: Range, value: i64) -> i64 {
+    let sum = -value
+    let rest = value
+
+    for _ in 0..range.length {
+        sum += rest
+        rest /= 10
+    }
+
+    for other in range.length + 1..=range.most {
+        sum += value * range.tens[other - range.length]
+    }
+
+    sum
+}
+
+priv fn Range.direct(range: Range, from: i64, to: i64) -> i64 {
+    let sum: i64 = 0
+    let value = from
+
+    while value <= to {
+        sum += near(range.slope(value) + range.base)
+        value += 1
+    }
+
+    sum % 1_000_000_007
+}
+
+/// How many numbers of a sorted list are smaller.
+priv fn smaller(list: Vec<i64>, wanted: i64) -> i64 {
+    let low: u64 = 0
+    let high = list.len()
+
+    while low < high {
+        let middle = (low + high) / 2
+
+        if list[middle] < wanted {
+            low = middle + 1
+        } else {
+            high = middle
+        }
+    }
+
+    low.to_i64()
+}
+
+priv fn Range.sum(range: Range, from: i64, to: i64) -> i64 {
+    let inner: i64 = 998_244_353
+    let outer: i64 = 1_000_000_007
+    let block: i64 = 1_000_000
+    let first = (from + block - 1) / block
+    let end = (to + 1) / block
+
+    if first >= end {
+        return range.direct(from, to)
+    }
+
+    let list: Vec<i64> = []
+
+    for value in 0..block {
+        list.push(near(range.slope(value)))
+    }
+
+    list.sort()
+    let all = shared.sum_of(list) % outer
+    let total = range.direct(from, first * block - 1) + range.direct(end * block, to)
+
+    for index in first..end {
+        let own = near(range.slope(index * block) + range.base)
+        let over = block - smaller(list, inner - own)
+        total = (total + own * block + all - over * inner % outer) % outer
+    }
+
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let outer: i64 = 1_000_000_007
+    let last = input.int()
+    let tens: Vec<i64> = [1]
+
+    for index in 0u64..13 {
+        tens.push(tens[index] * 10)
+    }
+
+    let digits: u64 = 0
+    let ones: i64 = 0
+
+    while tens[digits] <= last {
+        ones += tens[digits]
+        digits += 1
+    }
+
+    let total: i64 = 0
+
+    for length in 1..=digits {
+        let from = tens[length - 1]
+        let to = std.num.min(last, tens[length] - 1)
+        let base = length.to_i64() - ones
+        let low = Range { tens: tens.clone(), length, most: digits, base }
+
+        if length == digits {
+            total += low.sum(from, to)
+            continue
+        }
+
+        let middle = (last + 1) / tens[digits - length]
+        let high = Range { tens: tens.clone(), length, most: digits - 1, base: base + last + 1 }
+        total += low.sum(from, std.num.min(to, middle)) + high.sum(std.num.max(from, middle + 1), to)
+    }
+
+    shared.print("${(total % outer + outer) % outer}")
+}

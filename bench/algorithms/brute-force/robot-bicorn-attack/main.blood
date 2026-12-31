@@ -1,0 +1,30 @@
+namespace robot_bicorn_attack
+
+priv fn points(part: str) -> i64 {
+    if part.len() > 7 || part.len() > 1 && part.starts_with("0") {
+        return -1
+    }
+
+    let value = std.num.parse_i64(part) ?? -1
+    if value <= 1_000_000 { value } else { -1 }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let text = input.text()
+    let most: i64 = -1
+
+    for first in 1..text.len() {
+        for second in first + 1..text.len() {
+            let a = points(text[0..first])
+            let b = points(text[first..second])
+            let c = points(text[second..text.len()])
+
+            if std.num.min(a, std.num.min(b, c)) >= 0 {
+                most = std.num.max(most, a + b + c)
+            }
+        }
+    }
+
+    shared.print("$most")
+}

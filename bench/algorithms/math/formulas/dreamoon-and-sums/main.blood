@@ -1,0 +1,10 @@
+namespace dreamoon_and_sums
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (limit, divisor) = input.pair()
+    let rests = divisor * (divisor - 1) / 2 % modulo
+    let factors = limit * (limit + 1) / 2 % modulo
+    shared.print("${rests * ((factors * divisor + limit) % modulo) % modulo}")
+}

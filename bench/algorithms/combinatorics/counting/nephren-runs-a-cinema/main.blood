@@ -1,0 +1,144 @@
+namespace nephren_runs_a_cinema
+
+priv fn inverse(value: i64, modulo: i64) -> i64 {
+    let a = value
+    let b = modulo
+    let x: i64 = 1
+    let y: i64 = 0
+
+    while b != 0 {
+        let share = a / b
+        let rest = a - share * b
+        let next = x - share * y
+        a = b
+        b = rest
+        x = y
+        y = next
+    }
+
+    (x % modulo + modulo) % modulo
+}
+
+/// A prime factor of the modulo with its powers and its exponents in the factorials.
+priv struct Prime {
+    value: i64
+    powers: Vec<i64>
+    exponents: Vec<u64>
+}
+
+/// Binomials modulo any number: the primes of the modulo are kept apart from the factorials.
+priv struct Binomials {
+    modulo: i64
+    primes: Vec<Prime>
+    direct: Vec<i64>
+    turned: Vec<i64>
+}
+
+priv fn new_prime(value: i64, modulo: i64, count: u64) -> Prime {
+    let powers: Vec<i64> = [1 % modulo]
+
+    for index in 0..count {
+        powers.push(powers[index] * value % modulo)
+    }
+
+    Prime { value, powers, exponents: [0] }
+}
+
+priv fn primes_of(modulo: i64, count: u64) -> Vec<Prime> {
+    let primes: Vec<Prime> = []
+    let left = modulo
+    let factor: i64 = 2
+
+    while factor * factor <= left {
+        if left % factor == 0 {
+            primes.push(new_prime(factor, modulo, count))
+        }
+
+        while left % factor == 0 {
+            left /= factor
+        }
+
+        factor += 1
+    }
+    if left > 1 {
+        primes.push(new_prime(left, modulo, count))
+    }
+
+    primes
+}
+
+priv fn new_binomials(modulo: i64, count: u64) -> Binomials {
+    let primes = primes_of(modulo, count)
+    let direct: Vec<i64> = [1 % modulo]
+    let rests: Vec<i64> = [1]
+
+    for number in 1..=count {
+        let rest = number.to_i64()
+
+        for index in 0..primes.len() {
+            let times = primes[index].exponents[number - 1]
+
+            while rest % primes[index].value == 0 {
+                rest /= primes[index].value
+                times += 1
+            }
+
+            primes[index].exponents.push(times)
+        }
+
+        rests.push(rest % modulo)
+        direct.push(direct[number - 1] * rests[number] % modulo)
+    }
+
+    let turned: Vec<i64> = Vec.filled(count + 1, inverse(direct[count], modulo))
+    let number = count
+
+    while number > 0 {
+        turned[number - 1] = turned[number] * rests[number] % modulo
+        number -= 1
+    }
+
+    Binomials { modulo, primes, direct, turned }
+}
+
+priv fn choose(own: Binomials, all: i64, taken: i64) -> i64 {
+    if taken < 0 || taken > all {
+        return 0
+    }
+
+    let whole = all.to_u64()
+    let part = taken.to_u64()
+    let rest = whole - part
+    let result = own.direct[whole] * own.turned[part] % own.modulo * own.turned[rest] % own.modulo
+
+    for index in 0..own.primes.len() {
+        let exponent = own.primes[index].exponents[whole] - own.primes[index].exponents[part] - own.primes[index].exponents[rest]
+        result = result * own.primes[index].powers[exponent] % own.modulo
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let count = numbers[0]
+    let modulo = numbers[1]
+    let low = numbers[2]
+    let binomials = new_binomials(modulo, count.to_u64())
+    let answer: i64 = 0
+
+    for paying in 0..=count {
+        let top = std.num.min(numbers[3], paying)
+        let from = low + (paying - low & 1)
+        let to = top - (paying - top & 1)
+
+        if from <= to {
+            let first = choose(binomials, paying, (paying - from) / 2)
+            let second = choose(binomials, paying, (paying - to) / 2 - 1)
+            answer = (answer + choose(binomials, count, paying) * ((first - second + modulo) % modulo)) % modulo
+        }
+    }
+
+    shared.print("${answer % modulo}")
+}

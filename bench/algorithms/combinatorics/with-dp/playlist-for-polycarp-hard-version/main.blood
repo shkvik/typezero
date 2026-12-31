@@ -1,0 +1,95 @@
+namespace playlist_for_polycarp_hard_version
+
+/// Puts one more song into the sets of so many songs with such times; the cells go by the sum of the times.
+priv fn take(mut cells: Vec<i64>, to: u64, from: u64, time: u64, width: u64) {
+    for sum in time..width {
+        cells[to + sum] = (cells[to + sum] + cells[from + sum - time]) % 1_000_000_007
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (songs, limit) = input.pair()
+    let total = limit.to_u64()
+    let lists: Vec<Vec<u64>> = [[], [], []]
+
+    for _ in 0..songs {
+        let (time, genre) = input.pair()
+        lists[genre.to_u64() - 1].push(time.to_u64())
+    }
+
+    let a = lists[0].len() + 1
+    let b = lists[1].len() + 1
+    let c = lists[2].len() + 1
+    let width = total + 1
+    let both: Vec<i64> = Vec.filled(a * b * width, 0)
+    let alone: Vec<i64> = Vec.filled(c * width, 0)
+    both[0] = 1
+    alone[0] = 1
+
+    for time in lists[0] {
+        for back in 1..a {
+            let row = a - back
+            take(mut both, row * b * width, (row - 1) * b * width, time, width)
+        }
+    }
+
+    for time in lists[1] {
+        for row in 0..a {
+            for back in 1..b {
+                let cell = (row * b + b - back) * width
+                take(mut both, cell, cell - width, time, width)
+            }
+        }
+    }
+
+    for time in lists[2] {
+        for back in 1..c {
+            let cell = (c - back) * width
+            take(mut alone, cell, cell - width, time, width)
+        }
+    }
+
+    // The orders of so many songs of each genre by the genre of the last one, where no neighbours are the same.
+    let orders: Vec<i64> = Vec.filled(a * b * c * 3, 0)
+    let steps: Vec<u64> = [b * c * 3, c * 3, 3]
+    let factorials = shared.Factorials.new(songs, modulo)
+    let answer: i64 = 0
+
+    for x in 0..a {
+        for y in 0..b {
+            for z in 0..c {
+                let cell = ((x * b + y) * c + z) * 3
+                let counts: Vec<u64> = [x, y, z]
+                let own: i64 = 0
+
+                for last in 0u64..3 {
+                    if counts[last] == 0 {
+                        continue
+                    }
+
+                    let before = cell - steps[last]
+                    let others = orders[before + (last + 1) % 3] + orders[before + (last + 2) % 3]
+                    orders[cell + last] = if x + y + z == 1 { 1 } else { others % modulo }
+                    own += orders[cell + last]
+                }
+                if own == 0 {
+                    continue
+                }
+
+                let ways: i64 = 0
+
+                for sum in 0..=total {
+                    ways = (ways + both[(x * b + y) * width + sum] * alone[z * width + total - sum]) % modulo
+                }
+
+                let mixed = factorials.of(x.to_i64()) * factorials.of(y.to_i64()) % modulo
+                let arranged = mixed * factorials.of(z.to_i64()) % modulo
+                answer = (answer + own % modulo * arranged % modulo * ways) % modulo
+            }
+        }
+    }
+
+    shared.print("$answer")
+}

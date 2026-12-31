@@ -1,0 +1,27 @@
+namespace pasha_maximizes
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let words = input.words()
+    let digits = std.bytes.of_str(words[0])
+    let left = std.num.parse_u64(words[1]) ?? 0
+
+    for place in 0..digits.len() {
+        let best = place
+
+        for other in place..std.num.min(digits.len(), place + left + 1) {
+            if digits[other] > digits[best] {
+                best = other
+            }
+        }
+
+        left -= best - place
+
+        while best > place {
+            digits.swap(best, best - 1)
+            best -= 1
+        }
+    }
+
+    shared.print(digits.to_str() ?? "")
+}

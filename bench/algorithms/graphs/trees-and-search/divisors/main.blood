@@ -1,0 +1,68 @@
+namespace divisors
+
+/// A number that is being unfolded: how many steps are left and which divisor goes next.
+@derive(Copy)
+priv struct Frame {
+    place: u64
+    left: i64
+    next: u64
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let most: u64 = 100_000
+    let (number, steps) = input.pair()
+    let divisors: Vec<i64> = []
+    let divisor: i64 = 1
+
+    while divisor * divisor <= number {
+        if number % divisor == 0 {
+            divisors.push(divisor)
+
+            if divisor * divisor != number {
+                divisors.push(number / divisor)
+            }
+        }
+
+        divisor += 1
+    }
+
+    divisors.sort()
+    let found: Vec<str> = []
+
+    if number > 1 && steps >= most.to_i64() {
+        found = Vec.filled(most, "1")
+    }
+
+    // The places of the divisors of each divisor, when they were needed.
+    let known: Vec<Vec<u64>> = Vec.filled(divisors.len(), [])
+    let stack: Vec<Frame> = [Frame { place: divisors.len() - 1, left: steps, next: 0 }]
+
+    while stack.len() > 0 && found.len() < most {
+        let top = stack.len() - 1
+        let frame = stack[top]
+        let value = divisors[frame.place]
+
+        if frame.left == 0 || value == 1 {
+            found.push("$value")
+            stack.truncate(top)
+            continue
+        }
+        if known[frame.place].is_empty() {
+            for index in 0..=frame.place {
+                if value % divisors[index] == 0 {
+                    known[frame.place].push(index)
+                }
+            }
+        }
+        if frame.next == known[frame.place].len() {
+            stack.truncate(top)
+            continue
+        }
+
+        stack[top].next += 1
+        stack.push(Frame { place: known[frame.place][frame.next], left: frame.left - 1, next: 0 })
+    }
+
+    shared.print(std.text.join(found, " "))
+}

@@ -1,0 +1,7 @@
+namespace integer_sequence_dividing
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let rest = input.int() % 4
+    shared.print(if rest == 1 || rest == 2 { "1" } else { "0" })
+}

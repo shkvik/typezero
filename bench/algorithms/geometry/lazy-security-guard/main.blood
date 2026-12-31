@@ -1,0 +1,13 @@
+namespace lazy_security_guard
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let blocks = input.int()
+    let side: i64 = 1
+
+    while side * side < blocks {
+        side += 1
+    }
+
+    shared.print("${if side * (side - 1) >= blocks { 4 * side - 2 } else { 4 * side }}")
+}

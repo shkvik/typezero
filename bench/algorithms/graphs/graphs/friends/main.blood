@@ -1,0 +1,26 @@
+namespace friends
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let friends: Vec<Vec<bool>> = Vec.filled(6, Vec.filled(6, false))
+
+    for _ in 0..input.int() {
+        let (first, second) = input.pair()
+        friends[first.to_u64()][second.to_u64()] = true
+        friends[second.to_u64()][first.to_u64()] = true
+    }
+
+    let has_trio = false
+
+    for a in 1u64..=5 {
+        for b in a + 1..=5 {
+            for c in b + 1..=5 {
+                if friends[a][b] == friends[b][c] && friends[b][c] == friends[a][c] {
+                    has_trio = true
+                }
+            }
+        }
+    }
+
+    shared.print(if has_trio { "WIN" } else { "FAIL" })
+}

@@ -1,0 +1,17 @@
+namespace fraction
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let sum = input.int()
+    let over = (sum - 1) / 2
+
+    while common(over, sum - over) != 1 {
+        over -= 1
+    }
+
+    shared.print("$over ${sum - over}")
+}

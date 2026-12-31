@@ -1,0 +1,42 @@
+namespace bear_and_tower_of_cubes
+
+priv fn cube(side: i64) -> i64 {
+    side * side * side
+}
+
+/// The most blocks and the largest volume with them, if the volume is not above the given one.
+priv fn build(most: i64) -> (i64, i64) {
+    if most == 0 {
+        return (0, 0)
+    }
+
+    let low: i64 = 0
+    let high: i64 = 100_001
+
+    while high - low > 1 {
+        let middle = (low + high) / 2
+
+        if cube(middle) <= most {
+            low = middle
+        } else {
+            high = middle
+        }
+    }
+
+    let (blocks, volume) = build(most - cube(low))
+    let whole = volume + cube(low)
+
+    if low == 1 {
+        return (blocks + 1, whole)
+    }
+
+    let (others, rest) = build(cube(low) - 1 - cube(low - 1))
+    let other = rest + cube(low - 1)
+    if others > blocks || others == blocks && other > whole { (others + 1, other) } else { (blocks + 1, whole) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (blocks, volume) = build(input.int())
+    shared.print("$blocks $volume")
+}

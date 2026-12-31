@@ -1,0 +1,28 @@
+namespace hobbits_party
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let hobbits = input.int().to_u64()
+    let days: u64 = 1
+
+    while days * (days + 1) / 2 <= hobbits {
+        days += 1
+    }
+
+    let guests: Vec<Vec<str>> = Vec.filled(days, Vec.new())
+    let hobbit: i64 = 1
+
+    for first in 0..days {
+        for second in first + 1..days {
+            guests[first].push("$hobbit")
+            guests[second].push("$hobbit")
+            hobbit += 1
+        }
+    }
+
+    shared.print("$days")
+
+    for list in guests {
+        shared.print(std.text.join(list, " "))
+    }
+}

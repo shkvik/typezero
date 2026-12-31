@@ -1,0 +1,28 @@
+namespace maximum_element
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (size, patience) = input.pair()
+    let factorials = shared.Factorials.new(size, modulo)
+    // The orders of each length where the search does not stop, over all the orders.
+    let shares: Vec<i64> = [1]
+    let window: i64 = 1
+    let good: i64 = 1
+
+    for length in 1..size {
+        let share = window * shared.power(length, modulo - 2, modulo) % modulo
+        shares.push(share)
+        good = (good + share) % modulo
+        window += share
+
+        if length >= patience {
+            window += modulo - shares[(length - patience).to_u64()]
+        }
+
+        window %= modulo
+    }
+
+    let right = good * factorials.of(size - 1) % modulo
+    shared.print("${(factorials.of(size) - right + modulo) % modulo}")
+}

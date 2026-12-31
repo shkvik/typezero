@@ -1,0 +1,56 @@
+namespace square_tiling
+
+/// The cells have a frame around, so that every cell has four neighbors.
+priv fn smallest(cells: Vec<Vec<u8>>, row: u64, column: u64, has_left: bool) -> u8 {
+    let left: u8 = if has_left { cells[row][column - 1] } else { '#' }
+    let letter: u8 = 'A'
+
+    while cells[row - 1][column] == letter || cells[row][column + 1] == letter || left == letter {
+        letter += 1
+    }
+
+    letter
+}
+
+priv fn paint_square(mut cells: Vec<Vec<u8>>, row: u64, column: u64) {
+    let letter = smallest(cells, row, column, true)
+    let size: u64 = 1
+
+    while cells[row + size][column] == ' ' && cells[row][column + size] == ' ' {
+        if smallest(cells, row, column + size, false) != letter {
+            break
+        }
+
+        size += 1
+    }
+
+    for down in row..row + size {
+        for right in column..column + size {
+            cells[down][right] = letter
+        }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (height, width) = input.pair()
+    let rows = height.to_u64()
+    let columns = width.to_u64()
+    let cells: Vec<Vec<u8>> = Vec.filled(rows + 2, Vec.filled(columns + 2, '#'))
+
+    for row in 1..=rows {
+        for column in 1..=columns {
+            cells[row][column] = ' '
+        }
+    }
+
+    for row in 1..=rows {
+        for column in 1..=columns {
+            if cells[row][column] == ' ' {
+                paint_square(mut cells, row, column)
+            }
+        }
+
+        shared.print(cells[row].slice(1, columns + 1).to_str() ?? "")
+    }
+}

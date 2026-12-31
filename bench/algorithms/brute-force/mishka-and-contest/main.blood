@@ -1,0 +1,19 @@
+namespace mishka_and_contest
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, skill) = input.pair()
+    let problems = input.ints()
+    let first: u64 = 0
+    let last = problems.len()
+
+    while first < last && problems[first] <= skill {
+        first += 1
+    }
+
+    while last > first && problems[last - 1] <= skill {
+        last -= 1
+    }
+
+    shared.print("${problems.len() - (last - first)}")
+}

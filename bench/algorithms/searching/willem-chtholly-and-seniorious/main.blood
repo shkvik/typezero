@@ -1,0 +1,117 @@
+namespace willem_chtholly_and_seniorious
+
+@derive(Copy)
+priv struct Part {
+    from: i64
+    value: i64
+}
+
+priv fn draw(mut state: i64, limit: i64) -> i64 {
+    let value = state
+    state = (value * 7 + 13) % 1_000_000_007
+    value % limit + 1
+}
+
+/// The parts have equal values; the last one has the end of the row.
+priv fn split(mut parts: Vec<Part>, place: i64) -> u64 {
+    let low: u64 = 0
+    let high = parts.len()
+
+    while high - low > 1 {
+        let middle = (low + high) / 2
+
+        if parts[middle].from <= place {
+            low = middle
+        } else {
+            high = middle
+        }
+    }
+    if parts[low].from == place {
+        return low
+    }
+
+    parts.insert(low + 1, Part { from: place, value: parts[low].value }) ?? ()
+    low + 1
+}
+
+priv fn length_of(parts: Vec<Part>, index: u64) -> i64 {
+    parts[index + 1].from - parts[index].from
+}
+
+priv fn assign(mut parts: Vec<Part>, from: u64, to: u64, value: i64) {
+    let rest = parts.slice(to, parts.len())
+    parts[from].value = value
+    parts.truncate(from + 1)
+    parts.append_move(move rest)
+}
+
+priv fn smallest(parts: Vec<Part>, from: u64, to: u64, rank: i64) -> i64 {
+    let found: Vec<Part> = []
+
+    for index in from..to {
+        found.push(Part { from: length_of(parts, index), value: parts[index].value })
+    }
+
+    found.sort_by { a, b => a.value.cmp(b.value) }
+    let left = rank
+
+    for part in found {
+        left -= part.from
+
+        if left <= 0 {
+            return part.value
+        }
+    }
+
+    0
+}
+
+priv fn sum(parts: Vec<Part>, from: u64, to: u64, exponent: i64, modulo: i64) -> i64 {
+    let total: i64 = 0
+
+    for index in from..to {
+        let own = shared.power(parts[index].value % modulo, exponent, modulo)
+        total = (total + own * length_of(parts, index)) % modulo
+    }
+
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let size = numbers[0]
+    let state = numbers[2]
+    let most = numbers[3]
+    let parts: Vec<Part> = []
+
+    for place in 1..=size {
+        parts.push(Part { from: place, value: draw(mut state, most) })
+    }
+
+    parts.push(Part { from: size + 1, value: 0 })
+
+    for _ in 0..numbers[1] {
+        let kind = draw(mut state, 4)
+        let one = draw(mut state, size)
+        let other = draw(mut state, size)
+        let left = std.num.min(one, other)
+        let right = std.num.max(one, other)
+        let x = draw(mut state, if kind == 3 { right - left + 1 } else { most })
+        let y = if kind == 4 { draw(mut state, most) } else { 1 }
+        let from = split(mut parts, left)
+        let to = split(mut parts, right + 1)
+
+        if kind == 1 {
+            for index in from..to {
+                parts[index].value += x
+            }
+        } else if kind == 2 {
+            assign(mut parts, from, to, x)
+        } else if kind == 3 {
+            shared.print("${smallest(parts, from, to, x)}")
+        } else {
+            shared.print("${sum(parts, from, to, x, y)}")
+        }
+    }
+}

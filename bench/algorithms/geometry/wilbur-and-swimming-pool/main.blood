@@ -1,0 +1,19 @@
+namespace wilbur_and_swimming_pool
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let left: i64 = 1000
+    let right: i64 = -1000
+    let low: i64 = 1000
+    let high: i64 = -1000
+
+    for _ in 0..input.int() {
+        let (x, y) = input.pair()
+        left = std.num.min(left, x)
+        right = std.num.max(right, x)
+        low = std.num.min(low, y)
+        high = std.num.max(high, y)
+    }
+
+    shared.print("${if left < right && low < high { (right - left) * (high - low) } else { -1 }}")
+}

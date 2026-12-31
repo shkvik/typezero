@@ -1,0 +1,19 @@
+namespace kitchen_utensils
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (left, guests) = input.pair()
+    let counts: Map<i64, i64> = Map.new()
+
+    for kind in input.ints() {
+        counts.insert(kind, (counts.lookup(kind) ?? 0) + 1)
+    }
+
+    let dishes: i64 = 0
+
+    for count in counts.values_view() {
+        dishes = std.num.max(dishes, (count + guests - 1) / guests)
+    }
+
+    shared.print("${counts.len().to_i64() * dishes * guests - left}")
+}

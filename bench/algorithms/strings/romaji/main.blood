@@ -1,0 +1,18 @@
+namespace romaji
+
+priv fn is_vowel(letter: str) -> bool {
+    "aouie".contains(letter)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let letters = "${input.text()}b"
+    let is_fine = true
+
+    for index in 0..letters.len() - 1 {
+        let letter = letters[index..index + 1]
+        is_fine = is_fine && (is_vowel(letter) || letter == "n" || is_vowel(letters[index + 1..index + 2]))
+    }
+
+    shared.print(if is_fine { "YES" } else { "NO" })
+}

@@ -1,0 +1,55 @@
+namespace vasyas_function
+
+priv fn divisor(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { divisor(b, a % b) }
+}
+
+priv fn factors(value: i64) -> Vec<i64> {
+    let result: Vec<i64> = []
+    let left = value
+    let factor: i64 = 2
+
+    while factor * factor <= left {
+        if left % factor == 0 {
+            result.push(factor)
+        }
+
+        while left % factor == 0 {
+            left /= factor
+        }
+
+        factor += 1
+    }
+    if left > 1 {
+        result.push(left)
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (first, second) = input.pair()
+    let x = first
+    let y = second
+    let primes = factors(x)
+    let answer: i64 = 0
+
+    while y > 0 {
+        let common = divisor(x, y)
+        x /= common
+        y /= common
+        let step = y
+
+        for prime in primes {
+            if x % prime == 0 {
+                step = std.num.min(step, y % prime)
+            }
+        }
+
+        answer += step
+        y -= step
+    }
+
+    shared.print("$answer")
+}

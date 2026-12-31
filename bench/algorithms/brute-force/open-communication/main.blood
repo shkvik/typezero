@@ -1,0 +1,59 @@
+namespace open_communication
+
+@derive(Copy)
+priv struct Couple {
+    one: i64
+    other: i64
+}
+
+priv fn couples(numbers: Vec<i64>) -> Vec<Couple> {
+    let list: Vec<Couple> = []
+
+    for index in 0..numbers.len() / 2 {
+        list.push(Couple { one: numbers[2 * index], other: numbers[2 * index + 1] })
+    }
+
+    list
+}
+
+priv fn seen(own: Couple, others: Vec<Couple>) -> Set<i64> {
+    let found: Set<i64> = Set.new()
+
+    for couple in others {
+        let has_one = couple.one == own.one || couple.other == own.one
+        let has_other = couple.one == own.other || couple.other == own.other
+
+        if has_one != has_other {
+            found.insert(if has_one { own.one } else { own.other })
+        }
+    }
+
+    found
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.pair()
+    let first = couples(input.ints())
+    let second = couples(input.ints())
+    let known: Set<i64> = Set.new()
+    let is_clear = true
+
+    for own in first {
+        let found = seen(own, second)
+        is_clear = is_clear && found.len() <= 1
+
+        for number in found.items_view() {
+            known.insert(number)
+        }
+    }
+
+    for own in second {
+        is_clear = is_clear && seen(own, first).len() <= 1
+    }
+    if known.len() == 1 {
+        shared.print("${known.items_view()[0]}")
+    } else {
+        shared.print(if is_clear { "0" } else { "-1" })
+    }
+}

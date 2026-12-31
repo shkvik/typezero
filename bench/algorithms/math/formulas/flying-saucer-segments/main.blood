@@ -1,0 +1,7 @@
+namespace flying_saucer_segments
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (aliens, modulo) = input.pair()
+    shared.print("${(shared.power(3, aliens, modulo) + modulo - 1) % modulo}")
+}

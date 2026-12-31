@@ -1,0 +1,13 @@
+namespace cave_painting
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (number, limit) = input.pair()
+    let divisor: i64 = 1
+
+    while divisor <= limit && number % divisor == divisor - 1 {
+        divisor += 1
+    }
+
+    shared.print(if divisor > limit { "Yes" } else { "No" })
+}

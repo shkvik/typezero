@@ -1,0 +1,31 @@
+namespace months_and_years
+
+priv fn is_same(wanted: Vec<i64>, start: u64, leap: u64) -> bool {
+    let year: Vec<i64> = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+    for index in 0..wanted.len() {
+        let month = start + index
+        let extra = if month / 12 == leap && month % 12 == 1 { 1 } else { 0 }
+
+        if year[month % 12] + extra != wanted[index] {
+            return false
+        }
+    }
+
+    true
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let wanted = input.ints()
+    let is_possible = false
+
+    for start in 0..12u64 {
+        for leap in 0..5u64 {
+            is_possible = is_possible || is_same(wanted, start, leap)
+        }
+    }
+
+    shared.print(if is_possible { "Yes" } else { "No" })
+}

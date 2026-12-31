@@ -1,0 +1,51 @@
+namespace permutations
+
+priv fn difference(numbers: Vec<str>, order: Vec<u64>) -> i64 {
+    let least = std.i64.MAX
+    let most: i64 = 0
+
+    for number in numbers {
+        let value: i64 = 0
+
+        for place in order {
+            value = value * 10 + number.byte(place).to_i64() - 48
+        }
+
+        least = std.num.min(least, value)
+        most = std.num.max(most, value)
+    }
+
+    most - least
+}
+
+/// The least difference over all the orders of the digits that begin with the given one.
+priv fn smallest(numbers: Vec<str>, mut order: Vec<u64>, size: u64) -> i64 {
+    if order.len() == size {
+        return difference(numbers, order)
+    }
+
+    let best = std.i64.MAX
+
+    for place in 0..size {
+        if !order.contains(place) {
+            order.push(place)
+            best = std.num.min(best, smallest(numbers, mut order, size))
+            order.pop() ?? 0
+        }
+    }
+
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, size) = input.pair()
+    let numbers: Vec<str> = []
+
+    for _ in 0..count {
+        numbers.push(input.text())
+    }
+
+    let order: Vec<u64> = []
+    shared.print("${smallest(numbers, mut order, size.to_u64())}")
+}

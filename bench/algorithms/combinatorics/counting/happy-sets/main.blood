@@ -1,0 +1,19 @@
+namespace happy_sets
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (count, most) = input.pair()
+    let factorials = shared.Factorials.new(std.num.max(count, most) + 1, modulo)
+    let total: i64 = 1
+    let before: i64 = 1
+
+    for length in 1..=std.num.min(count, most) {
+        let chains = shared.power(length + 1, most - length + 1, modulo) * factorials.of(length) % modulo
+        let own = (chains - before + modulo) % modulo
+        total = (total + own * factorials.arrange(count, length)) % modulo
+        before = chains
+    }
+
+    shared.print("$total")
+}

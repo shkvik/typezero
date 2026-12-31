@@ -1,19 +1,19 @@
-"""Builds the solutions with tz and runs each one on the official tests of its problem.
+"""Builds the solutions and runs each one on the official tests of its problem.
 
-    python bench/algorithms/run.py [--debug] [topic or problem ...]"""
+    python bench/algorithms/run.py [--lang tz,rust,go,node,cpp,blood,rattle] [--debug] [topic or problem ...]
+
+Without --lang only tz is checked. The compilers are taken from PATH; TZ_EXE, CXX, BLOOD_EXE and RATTLE_HOME (the
+folder with build/rattle and library) name others. Rattle works only on Linux."""
 import json
 import os
-import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
+import languages
 from checkers import CHECKERS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.join(HERE, "..", "..")
-OUT = os.path.join(ROOT, "build", "codeforces")
-TZ = os.environ.get("TZ_EXE") or os.path.join(ROOT, "build", "bin", "tz.exe")
-SECONDS = 40
+SECONDS = int(os.environ.get("TEST_SECONDS", "40"))
 
 
 def is_same(wanted, said):
@@ -34,36 +34,33 @@ def is_same(wanted, said):
     return True
 
 
-def check(problem, options):
+def check(problem, language, is_debug):
     name = os.path.basename(problem)
-    exe = os.path.abspath(os.path.join(OUT, name + ".exe"))
-    source = os.path.join(HERE, problem, "program.tz")
-    if not os.path.exists(source):
-        source = os.path.join(HERE, problem, "main.tz")
-    if os.path.exists(exe):
-        os.remove(exe)
-    built = subprocess.run([TZ, "build", *options, "-o", exe, source], stdin=subprocess.DEVNULL,
-                           capture_output=True, text=True, encoding="utf8")
-    if not os.path.exists(exe):
-        return problem, 0, "not built\n" + (built.stdout + built.stderr)[:1500]
+    source = os.path.join(HERE, problem, languages.FILES[language])
+    if language == "tz" and os.path.exists(os.path.join(HERE, problem, "program.tz")):
+        source = os.path.join(HERE, problem, "program.tz")
+    elif os.path.exists(os.path.join(HERE, problem, "program.tz")) or not os.path.exists(source):
+        return problem, language, None, ""
+    command, text = languages.build(language, name, source, is_debug)
+    if not command:
+        return problem, language, 0, "not built\n" + text[:1500]
     with open(os.path.join(HERE, problem, "cases.json"), encoding="utf8") as file:
         cases = json.load(file)
     for number, case in enumerate(cases, 1):
-        try:
-            done = subprocess.run([exe], input=case["input"].encode(), capture_output=True, timeout=SECONDS)
-        except subprocess.TimeoutExpired:
-            return problem, number - 1, f"test {number}: longer than {SECONDS} s"
-        said = done.stdout.decode("utf8", "replace")
+        done = languages.run(command, case["input"], SECONDS)
+        if not done:
+            return problem, language, number - 1, f"test {number}: longer than {SECONDS} s"
+        code, said, error = done
         if name in CHECKERS:
             good = CHECKERS[name](case["input"], case["output"], said)
         else:
             good = is_same(case["output"].split(), said.split())
-        if done.returncode != 0 or not good:
-            error = done.stderr.decode("utf8", "replace")[:300]
-            return problem, number - 1, (f"test {number}: exit {done.returncode}, input {case['input'][:150]!r}, "
-                                         f"wanted {case['output'][:100]!r}, said {said[:100]!r} {error}")
-    os.remove(exe)
-    return problem, len(cases), ""
+        if code != 0 or not good:
+            return problem, language, number - 1, (
+                f"test {number}: exit {code}, input {case['input'][:150]!r}, "
+                f"wanted {case['output'][:100]!r}, said {said[:100]!r} {error[:300]}")
+    languages.remove(command)
+    return problem, language, len(cases), ""
 
 
 def find(words):
@@ -84,17 +81,30 @@ def find(words):
 
 
 def main():
-    words = [word for word in sys.argv[1:] if word != "--debug"]
-    options = ["--check-counts"] if "--debug" in sys.argv else ["-O"]
-    problems = find(words)
-    os.makedirs(OUT, exist_ok=True)
+    words = sys.argv[1:]
+    chosen = ["tz"]
+    if "--lang" in words:
+        place = words.index("--lang")
+        chosen = words[place + 1].split(",")
+        del words[place:place + 2]
+    is_debug = "--debug" in words
+    problems = find([word for word in words if word != "--debug"])
+    for language in chosen:
+        languages.prepare(language)
+    tasks = [(problem, language) for problem in problems for language in chosen]
     with ThreadPoolExecutor(min(12, os.cpu_count() or 4)) as pool:
-        results = list(pool.map(lambda problem: check(problem, options), problems))
-    bad = [result for result in results if result[2]]
-    for problem, _, text in bad:
-        print(f"{problem}: {text}")
-    print(f"{len(problems) - len(bad)} of {len(problems)} problems right, {sum(result[1] for result in results)} tests")
-    sys.exit(1 if bad else 0)
+        results = list(pool.map(lambda task: check(*task, is_debug), tasks))
+    is_bad = False
+    for language in chosen:
+        own = [result for result in results if result[1] == language and result[2] is not None]
+        bad = [result for result in own if result[3]]
+        is_bad = is_bad or bool(bad)
+        for problem, _, _, text in bad:
+            print(f"{problem} ({language}): {text}")
+        print(f"{language}: {len(own) - len(bad)} of {len(own)} problems right, "
+              f"{sum(result[2] for result in own)} tests")
+    sys.exit(1 if is_bad else 0)
 
 
-main()
+if __name__ == "__main__":
+    main()

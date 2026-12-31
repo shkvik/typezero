@@ -1,0 +1,12 @@
+namespace the_time
+
+priv fn two(value: i64) -> str {
+    if value < 10 { "0$value" } else { "$value" }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let clock = input.text().split(":").map { part => std.num.parse_i64(part) ?? 0 }
+    let later = clock[0] * 60 + clock[1] + input.int()
+    shared.print("${two(later / 60 % 24)}:${two(later % 60)}")
+}

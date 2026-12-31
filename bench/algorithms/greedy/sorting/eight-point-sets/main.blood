@@ -1,0 +1,27 @@
+namespace eight_point_sets
+
+priv fn different(list: Vec<i64>) -> Vec<i64> {
+    let sorted = list.clone()
+    sorted.sort()
+    sorted.dedup()
+    sorted
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let points: Set<(i64, i64)> = Set.new()
+    let xs: Vec<i64> = []
+    let ys: Vec<i64> = []
+
+    for _ in 0..8u64 {
+        let (x, y) = input.pair()
+        points.insert((x, y))
+        xs.push(x)
+        ys.push(y)
+    }
+
+    let rows = different(xs)
+    let columns = different(ys)
+    let is_grid = points.len() == 8 && rows.len() == 3 && columns.len() == 3
+    shared.print(if is_grid && !points.contains((rows[1], columns[1])) { "respectable" } else { "ugly" })
+}

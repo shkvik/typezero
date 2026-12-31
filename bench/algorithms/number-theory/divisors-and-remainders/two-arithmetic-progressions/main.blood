@@ -1,0 +1,49 @@
+namespace two_arithmetic_progressions
+
+/// The greatest common divisor and the factor of the first number that gives it.
+priv fn solve(first: i64, second: i64) -> (i64, i64) {
+    let a = first
+    let b = second
+    let factor: i64 = 1
+    let next: i64 = 0
+
+    while b != 0 {
+        let share = a / b
+        let rest = a - share * b
+        let later = factor - share * next
+        a = b
+        b = rest
+        factor = next
+        next = later
+    }
+
+    (a, factor)
+}
+
+priv fn count(numbers: Vec<i64>) -> i64 {
+    let step = numbers[0]
+    let start = numbers[1]
+    let (common, factor) = solve(step, numbers[2])
+    let difference = numbers[3] - start
+
+    if difference % common != 0 {
+        return 0
+    }
+
+    let modulo = numbers[2] / common
+    let shift = (difference / common % modulo + modulo) % modulo
+    let turned = (factor % modulo + modulo) % modulo
+    let whole = step * modulo
+    let first = start + step * (shift * turned % modulo)
+    let from = std.num.max(numbers[4], std.num.max(start, numbers[3]))
+
+    if first < from {
+        first += (from - first + whole - 1) / whole * whole
+    }
+    if first > numbers[5] { 0 } else { (numbers[5] - first) / whole + 1 }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    shared.print("${count(input.ints())}")
+}

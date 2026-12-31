@@ -1,0 +1,20 @@
+namespace system_of_equations
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (first, second) = input.pair()
+    let pairs: i64 = 0
+    let a: i64 = 0
+
+    while a * a <= first {
+        let b = first - a * a
+
+        if a + b * b == second {
+            pairs += 1
+        }
+
+        a += 1
+    }
+
+    shared.print("$pairs")
+}

@@ -1,0 +1,15 @@
+namespace ralph_and_his_magic_field
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (rows, columns, product) = input.triple()
+
+    if product == -1 && rows % 2 != columns % 2 {
+        shared.print("0")
+
+        return
+    }
+
+    shared.print("${shared.power(shared.power(2, rows - 1, modulo), columns - 1, modulo)}")
+}

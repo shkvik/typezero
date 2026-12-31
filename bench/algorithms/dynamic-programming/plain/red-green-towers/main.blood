@@ -1,0 +1,32 @@
+namespace red_green_towers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (red, green) = input.pair()
+    let size = std.num.min(red, green).to_u64() + 1
+    let ways: Vec<i64> = Vec.filled(size, 0)
+    ways[0] = 1
+    let used: i64 = 0
+    let level: i64 = 1
+
+    while used + level <= red + green {
+        used += level
+        let step = level.to_u64()
+
+        for back in 1..=size - std.num.min(size, step) {
+            let taken = size - back
+            ways[taken] = (ways[taken] + ways[taken - step]) % modulo
+        }
+
+        level += 1
+    }
+
+    let towers: i64 = 0
+
+    for taken in std.num.max(0, used - std.num.max(red, green)).to_u64()..size {
+        towers += ways[taken]
+    }
+
+    shared.print("${towers % modulo}")
+}

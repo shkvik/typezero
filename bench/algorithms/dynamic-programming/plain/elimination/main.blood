@@ -1,0 +1,15 @@
+namespace elimination
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (main_round, additional) = input.pair()
+    let (winners, rounds) = input.pair()
+    let needed = winners * rounds - input.int()
+    let best = std.num.max(0, needed) * additional
+
+    for count in 1..=rounds {
+        best = std.num.min(best, count * main_round + std.num.max(0, needed - count * winners) * additional)
+    }
+
+    shared.print("$best")
+}

@@ -1,0 +1,8 @@
+namespace between_the_offices
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let days = input.text()
+    shared.print(if days.starts_with("S") && days.ends_with("F") { "YES" } else { "NO" })
+}

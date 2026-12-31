@@ -1,0 +1,20 @@
+namespace domino
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let upper: i64 = 0
+    let lower: i64 = 0
+    let has_mixed = false
+
+    for _ in 0..input.int() {
+        let (x, y) = input.pair()
+        upper += x
+        lower += y
+        has_mixed = has_mixed || (x + y) % 2 == 1
+    }
+    if upper % 2 == 0 && lower % 2 == 0 {
+        shared.print("0")
+    } else {
+        shared.print(if upper % 2 == lower % 2 && has_mixed { "1" } else { "-1" })
+    }
+}

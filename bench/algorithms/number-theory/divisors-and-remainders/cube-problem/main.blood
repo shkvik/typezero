@@ -1,0 +1,44 @@
+namespace cube_problem
+
+priv fn orders_of(x: i64, y: i64, z: i64) -> i64 {
+    if x == y && y == z {
+        return 1
+    }
+    if x == y || y == z { 3 } else { 6 }
+}
+
+priv fn count(volume: i64) -> i64 {
+    let ways: i64 = 0
+    let x: i64 = 2
+
+    while x * x * x <= volume {
+        if volume % x == 0 {
+            let rest = volume / x
+            let y = rest.to_f64().sqrt().to_i64() + 1
+
+            while y * y > rest {
+                y -= 1
+            }
+
+            while y >= x && rest / y < x + y {
+                let z = rest / y
+
+                if rest % y == 0 && (x + y + z) % 2 == 0 {
+                    ways += orders_of(x, y, z)
+                }
+
+                y -= 1
+            }
+        }
+
+        x += 1
+    }
+
+    ways
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let missing = input.int()
+    shared.print("${if missing % 3 == 0 { count(missing / 3) } else { 0 }}")
+}

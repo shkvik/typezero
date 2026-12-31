@@ -1,0 +1,28 @@
+namespace nastya_studies_informatics
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let from = numbers[0]
+    let to = numbers[1]
+    let divisor = numbers[2]
+    let product = if numbers[3] % divisor == 0 { numbers[3] / divisor } else { 0 }
+    let pairs: i64 = 0
+    let a: i64 = 1
+
+    while a * a <= product {
+        let b = product / a
+
+        if product % a == 0 && a * divisor >= from && b * divisor <= to && common(a, b) == 1 {
+            pairs += (if a == b { 1 } else { 2 })
+        }
+
+        a += 1
+    }
+
+    shared.print("$pairs")
+}

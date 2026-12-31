@@ -1,0 +1,13 @@
+namespace a_pile_of_stones
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let stones: i64 = 0
+
+    for sign in std.bytes.of_str(input.text()) {
+        stones = if sign == '+' { stones + 1 } else { std.num.max(0, stones - 1) }
+    }
+
+    shared.print("$stones")
+}

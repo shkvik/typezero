@@ -1,0 +1,47 @@
+namespace heidi_and_the_turing_test_easy
+
+priv fn is_alone(points: Vec<(i64, i64)>, own: u64) -> bool {
+    let left: i64 = 100
+    let right: i64 = 0
+    let low: i64 = 100
+    let high: i64 = 0
+
+    for index in 0..points.len() {
+        if index != own {
+            let point = points[index]
+            left = std.num.min(left, point.0)
+            right = std.num.max(right, point.0)
+            low = std.num.min(low, point.1)
+            high = std.num.max(high, point.1)
+        }
+    }
+
+    for index in 0..points.len() {
+        let point = points[index]
+        let is_on_side = point.0 == left || point.0 == right || point.1 == low || point.1 == high
+
+        if index != own && !is_on_side {
+            return false
+        }
+    }
+
+    right - left == high - low
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let points: Vec<(i64, i64)> = []
+
+    for _ in 0..=4 * input.int() {
+        points.push(input.pair())
+    }
+
+    for index in 0..points.len() {
+        if is_alone(points, index) {
+            let point = points[index]
+            shared.print("${point.0} ${point.1}")
+
+            return
+        }
+    }
+}

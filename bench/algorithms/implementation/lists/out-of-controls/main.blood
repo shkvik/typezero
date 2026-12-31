@@ -1,0 +1,28 @@
+namespace out_of_controls
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int().to_u64()
+    let lengths: Vec<Vec<i64>> = []
+    let longest: i64 = 0
+
+    for _ in 0..size {
+        lengths.push(input.ints())
+    }
+
+    for middle in 0..size {
+        for from in 0..size {
+            for to in 0..size {
+                lengths[from][to] = std.num.min(lengths[from][to], lengths[from][middle] + lengths[middle][to])
+            }
+        }
+    }
+
+    for line in lengths {
+        for length in line {
+            longest = std.num.max(longest, length)
+        }
+    }
+
+    shared.print("$longest")
+}

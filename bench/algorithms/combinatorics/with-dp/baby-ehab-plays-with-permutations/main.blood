@@ -1,0 +1,45 @@
+namespace baby_ehab_plays_with_permutations
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (size, given) = input.pair()
+    let most = given.to_u64()
+    // The permutations that move all of some numbers, by the number of swaps they need.
+    let moved: Vec<Vec<i64>> = [Vec.filled(most + 1, 0)]
+    moved[0][0] = 1
+    let choices: Vec<i64> = [1]
+
+    for count in 1..=2 * most {
+        let own = count.to_i64()
+        let next = choices[count - 1] * std.num.max(0, size - own + 1) % modulo
+        choices.push(next * shared.power(own, modulo - 2, modulo) % modulo)
+        let row: Vec<i64> = Vec.filled(most + 1, 0)
+
+        for swaps in 1..=most {
+            let paired = if count >= 2 { moved[count - 2][swaps - 1] } else { 0 }
+            row[swaps] = (own - 1) * ((moved[count - 1][swaps - 1] + paired) % modulo) % modulo
+        }
+
+        moved.push(row)
+    }
+
+    let exact: Vec<i64> = []
+    let answers: Vec<str> = []
+
+    for swaps in 0..=most {
+        let total = if swaps >= 2 { exact[swaps - 2] } else { 0 }
+
+        for count in 0..=2 * most {
+            total = (total + choices[count] * moved[count][swaps]) % modulo
+        }
+
+        exact.push(total)
+
+        if swaps > 0 {
+            answers.push("$total")
+        }
+    }
+
+    shared.print(std.text.join(answers, " "))
+}

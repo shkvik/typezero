@@ -34,15 +34,16 @@ The string itself is too long to build. Only the lengths are computed, and the s
 - **Complexity:** O(n) per question.
 - **Data:** an array of about 60 lengths, longer ones count as infinite.
 
-The steps and the data are the same in all four languages. What differs:
+The steps and the data are the same in all the languages. What differs:
 
-- tz, Go and Rust use 64-bit integers. 10¹⁸ does not fit into a `number`, so Node uses `BigInt`.
-- The answer is built with `+=` in tz and Node, in a buffer in Go and Rust.
+- 10¹⁸ does not fit into a `number`, so Node uses `BigInt`. The others use 64-bit integers.
+- The answer is built with `+=` in tz and Node, in a buffer in the other languages.
 
 ## Time
 
-| tz | Rust | Go | Node |
-|---|---|---|---|
-| 623 | 396 | 539 | 3181 |
+| tz | Rust | Go | Node | C++ | Blood | Rattle (Linux) |
+|---|---|---|---|---|---|---|
+| 623 | 396 | 539 | 3181 | 391 | 375 | 364 |
 
-Milliseconds, lower is better. How it was measured: see the [common README](../../README.md).
+Milliseconds, lower is better. Rattle ran on Linux, where the same program in Rust took 312. How it was
+measured: see the [common README](../../README.md).

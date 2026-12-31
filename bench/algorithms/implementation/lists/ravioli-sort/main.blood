@@ -1,0 +1,28 @@
+namespace ravioli_sort
+
+priv fn is_sorted(heights: Vec<i64>) -> bool {
+    let stacks = heights.clone()
+
+    while !stacks.is_empty() {
+        let highest: u64 = 0
+
+        for place in 1..stacks.len() {
+            if (stacks[place] - stacks[place - 1]).abs() >= 2 {
+                return false
+            }
+            if stacks[place] > stacks[highest] {
+                highest = place
+            }
+        }
+
+        stacks.remove(highest) ?? 0
+    }
+
+    true
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    shared.print(if is_sorted(input.ints()) { "YES" } else { "NO" })
+}

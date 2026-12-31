@@ -1,0 +1,16 @@
+namespace balanced_binary_search_trees
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int()
+    let small: i64 = 1
+    let large: i64 = 2
+
+    while large < size {
+        let even = if small % 2 == 0 { small } else { large }
+        small += even + 1
+        large += even + 1
+    }
+
+    shared.print(if size == small || size == large { "1" } else { "0" })
+}

@@ -1,0 +1,13 @@
+namespace giga_tower
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let floor = input.int()
+    let climbed: i64 = 1
+
+    while !"${floor + climbed}".contains("8") {
+        climbed += 1
+    }
+
+    shared.print("$climbed")
+}

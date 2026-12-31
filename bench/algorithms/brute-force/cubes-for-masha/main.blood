@@ -1,0 +1,36 @@
+namespace cubes_for_masha
+
+priv fn can_show(cubes: Vec<Vec<i64>>, digits: str, place: u64, used: u64) -> bool {
+    if place == digits.len() {
+        return true
+    }
+
+    let digit = (digits.byte(place) - '0').to_i64()
+
+    for index in 0..cubes.len() {
+        let is_free = used >> index & 1 == 0
+
+        if is_free && cubes[index].contains(digit) && can_show(cubes, digits, place + 1, used | 1 << index) {
+            return true
+        }
+    }
+
+    false
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let cubes: Vec<Vec<i64>> = []
+
+    for _ in 0..input.int() {
+        cubes.push(input.ints())
+    }
+
+    let value: i64 = 1
+
+    while can_show(cubes, "$value", 0, 0) {
+        value += 1
+    }
+
+    shared.print("${value - 1}")
+}

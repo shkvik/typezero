@@ -32,16 +32,17 @@ coloring.
 - **Complexity:** O(n).
 - **Data:** the last letter of each color.
 
-The steps and the data are the same in all four languages. What differs:
+The steps and the data are the same in all the languages. What differs:
 
-- Go and Rust compare letters as numbers (`rune`, `char`). tz and Node compare one-letter strings:
-  their `for...of` gives strings.
-- The answer is built with `+=` in tz and Node, in a buffer in Go and Rust.
+- tz and Node compare one-letter strings: their `for...of` gives strings. The other languages compare
+  letters as numbers.
+- The answer is built with `+=` in tz and Node, in a buffer in the other languages.
 
 ## Time
 
-| tz | Rust | Go | Node |
-|---|---|---|---|
-| 2291 | 434 | 413 | 1746 |
+| tz | Rust | Go | Node | C++ | Blood | Rattle (Linux) |
+|---|---|---|---|---|---|---|
+| 2291 | 434 | 413 | 1746 | 355 | 423 | 152 |
 
-Milliseconds, lower is better. How it was measured: see the [common README](../../../README.md).
+Milliseconds, lower is better. Rattle ran on Linux, where the same program in Rust took 292. How it was
+measured: see the [common README](../../../README.md).

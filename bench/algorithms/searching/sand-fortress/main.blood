@@ -1,0 +1,36 @@
+namespace sand_fortress
+
+/// The smallest number from "low" + 1 on that fits; all the numbers after it fit too.
+priv fn first_from(start: i64, fits: i64 -> bool) -> i64 {
+    let low = start
+    let high: i64 = 2_000_000_000
+
+    while high - low > 1 {
+        let middle = (low + high) / 2
+
+        if fits(middle) {
+            high = middle
+        } else {
+            low = middle
+        }
+    }
+
+    high
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (packs, fence) = input.pair()
+
+    if fence >= 2_000_000_000 || fence * (fence + 1) / 2 >= packs {
+        let spots = first_from(0, { middle => middle * (middle + 1) / 2 >= packs })
+        shared.print("$spots")
+
+        return
+    }
+
+    let wall = fence * (fence - 1) / 2
+    let low = first_from(fence, { middle => middle * middle - wall > packs }) - 1
+    let rest = packs - (low * low - wall)
+    shared.print("${2 * low - fence + (rest + low - 1) / low}")
+}

@@ -1,0 +1,49 @@
+namespace square_equation_roots
+
+priv fn root_up(value: i64) -> i64 {
+    let root = value.to_f64().sqrt().to_i64()
+
+    while root * root < value {
+        root += 1
+    }
+
+    while root > 0 && (root - 1) * (root - 1) >= value {
+        root -= 1
+    }
+
+    root
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (n, m) = input.pair()
+    let changes: Vec<i64> = Vec.filled((2 * n + 2).to_u64(), 0)
+    let irrational: i64 = 0
+
+    for b in 1..=n {
+        let lowest = std.num.max(0, b * b - m)
+        let from = root_up(lowest)
+        let squares = b - from
+        irrational += b * b - lowest - squares
+
+        if squares > 0 {
+            changes[1] += 1
+            changes[(b - from + 1).to_u64()] -= 1
+            changes[(b + from).to_u64()] += 1
+            changes[(2 * b).to_u64()] -= 1
+        }
+    }
+
+    let covered: i64 = 0
+    let whole: i64 = 0
+
+    for change in changes {
+        covered += change
+
+        if covered > 0 {
+            whole += 1
+        }
+    }
+
+    shared.print("${2 * irrational + whole}")
+}

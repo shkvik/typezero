@@ -1,0 +1,28 @@
+namespace hamburgers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let recipe = input.text()
+    let needed: Vec<u64> = [recipe.count("B"), recipe.count("S"), recipe.count("C")]
+    let kitchen = input.ints()
+    let prices = input.ints()
+    let rubles = input.int()
+    let low: i64 = 0
+    let high: i64 = 10_000_000_000_000
+
+    while high - low > 1 {
+        let middle = (low + high) / 2
+        let cost: i64 = 0
+
+        for index in 0..3u64 {
+            cost += std.num.max(0, needed[index].to_i64() * middle - kitchen[index]) * prices[index]
+        }
+        if cost <= rubles {
+            low = middle
+        } else {
+            high = middle
+        }
+    }
+
+    shared.print("$low")
+}

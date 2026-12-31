@@ -1,0 +1,59 @@
+namespace battle_lemmings
+
+priv fn pairs(count: u64) -> i64 {
+    let own = count.to_i64()
+    own * (own - 1) / 2
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let far: i64 = 1_000_000
+    let size = input.int().to_u64()
+    let lemmings = input.ints()
+    let shields: Vec<u64> = []
+
+    for index in 0..size {
+        if lemmings[index] == 1 {
+            shields.push(index)
+        }
+    }
+
+    let most = pairs(size).to_u64()
+    let width = most + 1
+    // The pairs without a shield between them by the first free place and the moves that are used.
+    let open: Vec<i64> = Vec.filled((size + 1) * width, far)
+    open[0] = 0
+
+    for index in 0..shields.len() {
+        let shield = shields[index]
+        let next: Vec<i64> = Vec.filled((size + 1) * width, far)
+
+        for before in index..=size {
+            for place in before..size {
+                let cost = std.num.max(place, shield) - std.num.min(place, shield)
+                let gap = pairs(place - before)
+                let goal = (place + 1) * width
+
+                for spent in cost..=most {
+                    next[goal + spent] = std.num.min(next[goal + spent], open[before * width + spent - cost] + gap)
+                }
+            }
+        }
+
+        open = next
+    }
+
+    let all = pairs(size - shields.len())
+    let best = far
+    let answers: Vec<str> = []
+
+    for spent in 0..=most {
+        for last in 0..=size {
+            best = std.num.min(best, open[last * width + spent] + pairs(size - last))
+        }
+
+        answers.push("${all - best}")
+    }
+
+    shared.print(std.text.join(answers, " "))
+}

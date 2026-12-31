@@ -1,0 +1,25 @@
+namespace kate_and_imperfection
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int().to_u64()
+    let largest: Vec<u64> = Vec.filled(size + 1, 1)
+
+    for divisor in 1..=size {
+        let multiple = 2 * divisor
+
+        while multiple <= size {
+            largest[multiple] = divisor
+            multiple += divisor
+        }
+    }
+
+    largest.sort()
+    let texts: Vec<str> = []
+
+    for index in 2..=size {
+        texts.push("${largest[index]}")
+    }
+
+    shared.print(std.text.join(texts, " "))
+}

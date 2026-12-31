@@ -1,0 +1,57 @@
+namespace lucky_numbers_easy_version
+
+/// The fortune of the last number, which gets all the rest.
+priv fn fortune(value: i64, prices: Vec<i64>) -> i64 {
+    let left = value
+    let total: i64 = 0
+
+    for price in prices {
+        if left % 10 % 3 == 0 {
+            total += left % 10 / 3 * price
+        }
+
+        left /= 10
+    }
+
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let count = input.int()
+    let prices = input.ints()
+    input.int()
+    let sum = input.int()
+    let size = sum.to_u64() + 1
+    let best: Vec<i64> = Vec.filled(size, -1_000_000_000_000_000_000)
+    best[0] = 0
+    let weight: i64 = 3
+
+    for price in prices {
+        let left = std.num.min(3 * (count - 1), sum / weight)
+        let taken: i64 = 1
+
+        while left > 0 {
+            let items = std.num.min(taken, left)
+            let step = (items * weight).to_u64()
+
+            for back in 1..=size - step {
+                let place = size - back
+                best[place] = std.num.max(best[place], best[place - step] + items * price)
+            }
+
+            left -= items
+            taken *= 2
+        }
+
+        weight *= 10
+    }
+
+    let most: i64 = 0
+
+    for place in 0..=sum {
+        most = std.num.max(most, best[place.to_u64()] + fortune(sum - place, prices))
+    }
+
+    shared.print("$most")
+}

@@ -1,0 +1,9 @@
+namespace cloning_toys
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (copies, originals) = input.pair()
+    let extra = copies - originals + 1
+    let is_possible = originals > 0 && extra >= 0 && extra % 2 == 0 && (originals > 1 || extra == 0)
+    shared.print(if is_possible { "Yes" } else { "No" })
+}

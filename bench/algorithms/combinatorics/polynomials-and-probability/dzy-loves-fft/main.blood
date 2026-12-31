@@ -1,0 +1,82 @@
+namespace dzy_loves_fft
+
+priv fn next_index(mut state: i64, limit: u64) -> u64 {
+    state = (state * 37 + 10007) % 1_000_000_007
+    state.to_u64() % limit
+}
+
+priv fn shuffle(mut state: i64, mut list: Vec<u64>) {
+    for index in 0..list.len() {
+        list.swap(index, next_index(mut state, index + 1))
+    }
+}
+
+priv struct Lists {
+    a: Vec<u64>
+    b: Vec<u64>
+    places: Vec<u64>
+    marked: Vec<u64>
+}
+
+/// One of the largest numbers fits as a rule; if not, there are few ones to look through.
+priv fn largest(lists: Lists, index: u64) -> u64 {
+    let value = lists.a.len()
+    let last = std.num.max(value, 40) - 40
+
+    while value > last {
+        let place = lists.places[value]
+
+        if place <= index && lists.b[index - place] == 1 {
+            return value
+        }
+
+        value -= 1
+    }
+
+    let best: u64 = 0
+
+    for place in lists.marked {
+        if place > index {
+            break
+        }
+
+        best = std.num.max(best, lists.a[index - place])
+    }
+
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, ones, seed) = input.triple()
+    let state = seed
+    let a: Vec<u64> = []
+    let b: Vec<u64> = []
+
+    for index in 0..size {
+        a.push(index.to_u64() + 1)
+        b.push(if index < ones { 1 } else { 0 })
+    }
+
+    shuffle(mut state, mut a)
+    shuffle(mut state, mut b)
+    let places: Vec<u64> = Vec.filled(size.to_u64() + 1, 0)
+    let marked: Vec<u64> = []
+
+    for index in 0..a.len() {
+        places[a[index]] = index
+
+        if b[index] == 1 {
+            marked.push(index)
+        }
+    }
+
+    let lists = Lists { a, b, places, marked }
+    let answers: Vec<str> = []
+
+    for index in 0..size.to_u64() {
+        answers.push("${largest(lists, index)}")
+    }
+
+    shared.print(std.text.join(answers, "\n"))
+}

@@ -1,0 +1,59 @@
+namespace four_divisors
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let most = input.int().to_u64()
+    let middle = most.to_f64().sqrt().to_u64()
+
+    while middle * middle > most {
+        middle -= 1
+    }
+
+    let small: Vec<u64> = [0]
+    let large: Vec<u64> = [0]
+
+    for value in 1..=middle {
+        small.push(value - 1)
+        large.push(most / value - 1)
+    }
+
+    let primes: Vec<u64> = []
+
+    for prime in 2..=middle {
+        let before = small[prime - 1]
+
+        if small[prime] == before {
+            continue
+        }
+
+        primes.push(prime)
+        let square = prime * prime
+        let rest = most / prime
+
+        for part in 1..=std.num.min(middle, most / square) {
+            let own = part * prime
+            large[part] -= (if own <= middle { large[own] } else { small[rest / part] }) - before
+        }
+
+        let value = middle
+
+        while value >= square {
+            small[value] -= small[value / prime] - before
+            value -= 1
+        }
+    }
+
+    let total: u64 = 0
+
+    for index in 0..primes.len() {
+        let prime = primes[index]
+
+        if prime * prime * prime <= most {
+            total += 1
+        }
+
+        total += large[prime] - index - 1
+    }
+
+    shared.print("$total")
+}

@@ -1,0 +1,40 @@
+namespace permutation_sum
+
+/// The ways to choose the second permutation when the first one is in order.
+priv fn count(size: u64, row: u64, columns: u64, sums: u64) -> i64 {
+    if row == size {
+        return 1
+    }
+
+    let total: i64 = 0
+
+    for column in 0..size {
+        let own = 1u64 << column
+        let place = 1u64 << (row + column) % size
+
+        if columns & own == 0 && sums & place == 0 {
+            total += count(size, row + 1, columns | own, sums | place)
+        }
+    }
+
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int()
+
+    if size % 2 == 0 {
+        shared.print("0")
+
+        return
+    }
+
+    let result = count(size.to_u64(), 1, 1, 1) * size
+
+    for factor in 1..=size {
+        result = result * factor % 1_000_000_007
+    }
+
+    shared.print("$result")
+}

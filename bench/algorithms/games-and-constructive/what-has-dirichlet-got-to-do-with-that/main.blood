@@ -1,0 +1,59 @@
+namespace what_has_dirichlet_got_to_do_with_that
+
+/// If there are too many ways to put the items into the boxes.
+priv fn is_over(limit: i64, a: i64, b: i64) -> bool {
+    let ways: i64 = 1
+
+    for _ in 0..b {
+        ways *= a
+
+        if ways >= limit {
+            return true
+        }
+    }
+
+    false
+}
+
+/// The outcome for the player to move: 0 is a loss, 1 is a win and 2 is a draw.
+priv fn outcome(limit: i64, mut known: Map<(i64, i64), i64>, a: i64, b: i64) -> i64 {
+    if a == 1 && is_over(limit, 2, b) {
+        return 2
+    }
+    if b == 1 && is_over(limit, a, 2) {
+        return (limit - a - 1) % 2
+    }
+
+    let ready = known.lookup((a, b)) ?? -1
+
+    if ready >= 0 {
+        return ready
+    }
+
+    let result: i64 = 0
+
+    for (boxes, items) in [(a + 1, b), (a, b + 1)] {
+        if is_over(limit, boxes, items) {
+            continue
+        }
+
+        let other = outcome(limit, mut known, boxes, items)
+
+        if other == 0 {
+            result = 1
+        } else if other == 2 && result == 0 {
+            result = 2
+        }
+    }
+
+    known.insert((a, b), result)
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (boxes, items, limit) = input.triple()
+    let known: Map<(i64, i64), i64> = Map.new()
+    let names: Vec<str> = ["Stas", "Masha", "Missing"]
+    shared.print(names[outcome(limit, mut known, boxes, items).to_u64()])
+}

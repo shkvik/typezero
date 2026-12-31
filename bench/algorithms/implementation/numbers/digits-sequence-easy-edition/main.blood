@@ -1,0 +1,13 @@
+namespace digits_sequence_easy_edition
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let place = input.int().to_u64()
+    let digits = ""
+
+    for number in 1i64..=3000 {
+        digits.push_i64(number)
+    }
+
+    shared.print(digits[place - 1..place])
+}

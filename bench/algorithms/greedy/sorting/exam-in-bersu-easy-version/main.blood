@@ -1,0 +1,26 @@
+namespace exam_in_bersu_easy_version
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, total) = input.pair()
+    let before: Vec<i64> = []
+    let sum: i64 = 0
+    let failed: Vec<str> = []
+
+    for time in input.ints() {
+        let left = sum + time
+        let count: u64 = 0
+        before.sort()
+
+        while left > total {
+            count += 1
+            left -= before[before.len() - count]
+        }
+
+        sum += time
+        before.push(time)
+        failed.push("$count")
+    }
+
+    shared.print(std.text.join(failed, " "))
+}

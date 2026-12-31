@@ -1,0 +1,99 @@
+namespace string_counting
+
+priv fn above(sums: Vec<i64>, width: u64, x: u64, y: u64) -> i64 {
+    if x < width && y < width { sums[x * width + y] } else { 0 }
+}
+
+/// The strings that are longer by one letter: the last one is moved into the two that are known.
+priv fn longer(ways: Vec<Vec<i64>>, width: u64, size: u64, state: u64) -> Vec<i64> {
+    let last = state % 3
+    let cells = width * width
+    let shift = if last == 1 { width } else if last == 2 { 1 } else { 0 }
+    let row: Vec<i64> = Vec.filled(cells, 0)
+
+    for before in 0u64..3 {
+        let most: i64 = if last == 0 { 24 } else { 1 }
+        let factor = if before == last { most - 1 } else { most }
+
+        if factor == 0 {
+            continue
+        }
+
+        let source = before * 3 + state / 3
+
+        for x in 0..std.num.min(width, size + 1) {
+            for y in 0..std.num.min(width, size + 1 - x) {
+                let cell = x * width + y
+                let count = ways[source][cell]
+
+                if count > 0 && cell + shift < cells {
+                    row[cell + shift] += count * factor
+                }
+            }
+        }
+    }
+
+    for cell in 0..cells {
+        row[cell] %= 998_244_353
+    }
+
+    row
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let length = input.int().to_u64()
+    let limits = input.ints().map { limit => limit.to_u64() }
+    let width = length / 2 + 3
+    let cells = width * width
+    // The strings by the two last letters (0 is any other one) and the counts of the letters 1 and 2.
+    let ways: Vec<Vec<i64>> = []
+
+    for state in 0u64..9 {
+        let row: Vec<i64> = Vec.filled(cells, 0)
+        let counts: Vec<u64> = [0, 0, 0]
+        counts[state / 3] += 1
+        counts[state % 3] += 1
+        let others: Vec<i64> = [1, 24, 576]
+        row[counts[1] * width + counts[2]] = others[counts[0]]
+        ways.push(row)
+    }
+
+    for size in 3..=length {
+        let next: Vec<Vec<i64>> = []
+
+        for state in 0u64..9 {
+            next.push(longer(ways, width, size, state))
+        }
+
+        ways = next
+    }
+
+    // The sums over all the counts that are not less than the given ones.
+    let sums: Vec<i64> = Vec.filled(cells, 0)
+
+    for back in 0..cells {
+        let x = (cells - 1 - back) / width
+        let y = (cells - 1 - back) % width
+        let sum = above(sums, width, x, y + 1) + above(sums, width, x + 1, y) - above(sums, width, x + 1, y + 1) + modulo
+
+        for state in 0u64..9 {
+            sum += ways[state][x * width + y]
+        }
+
+        sums[x * width + y] = sum % modulo
+    }
+
+    let total = sums[0]
+
+    for index in 0..limits.len() {
+        total += modulo - above(sums, width, limits[index] + 1, 0)
+
+        for other in index + 1..limits.len() {
+            total += above(sums, width, limits[index] + 1, limits[other] + 1)
+        }
+    }
+
+    shared.print("${total % modulo}")
+}

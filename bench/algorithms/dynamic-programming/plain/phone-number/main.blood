@@ -1,0 +1,30 @@
+namespace phone_number
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let digits = input.text()
+    let ways: Vec<i64> = Vec.filled(10, 1)
+    let own: i64 = 1
+
+    for index in 1..digits.len() {
+        let digit = digits.byte(index).to_u64() - 48
+        let next: Vec<i64> = Vec.filled(10, 0)
+
+        for last in 0u64..10 {
+            let sum = digit + last
+            next[sum / 2] += ways[last]
+
+            if sum % 2 == 1 {
+                next[sum / 2 + 1] += ways[last]
+            }
+        }
+
+        ways = next
+
+        if (digits.byte(index).to_i64() - digits.byte(index - 1).to_i64()).abs() > 1 {
+            own = 0
+        }
+    }
+
+    shared.print("${shared.sum_of(ways) - own}")
+}

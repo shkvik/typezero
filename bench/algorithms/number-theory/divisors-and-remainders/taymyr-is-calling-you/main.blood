@@ -1,0 +1,15 @@
+namespace taymyr_is_calling_you
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (calls, artists, day) = input.triple()
+    let killed: i64 = 0
+
+    for minute in 1..=day {
+        if minute % calls == 0 && minute % artists == 0 {
+            killed += 1
+        }
+    }
+
+    shared.print("$killed")
+}

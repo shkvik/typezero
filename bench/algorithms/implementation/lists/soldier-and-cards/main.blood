@@ -1,0 +1,39 @@
+namespace soldier_and_cards
+
+priv fn cards_of(numbers: Vec<i64>) -> std.VecDeque<i64> {
+    let cards = std.VecDeque.new<i64>()
+
+    for index in 1..numbers.len() {
+        cards.push_back(numbers[index])
+    }
+
+    cards
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let first = cards_of(input.ints())
+    let second = cards_of(input.ints())
+    let fights: i64 = 0
+
+    while !first.is_empty() && !second.is_empty() && fights < 100_000 {
+        let one = first.pop_front() ?? 0
+        let other = second.pop_front() ?? 0
+        fights += 1
+
+        if one > other {
+            first.push_back(other)
+            first.push_back(one)
+        } else {
+            second.push_back(one)
+            second.push_back(other)
+        }
+    }
+    if !first.is_empty() && !second.is_empty() {
+        shared.print("-1")
+    } else {
+        let winner = if second.is_empty() { "1" } else { "2" }
+        shared.print("$fights $winner")
+    }
+}

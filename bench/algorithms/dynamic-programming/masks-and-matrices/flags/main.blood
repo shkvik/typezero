@@ -1,0 +1,82 @@
+namespace flags
+
+priv fn product(one: Vec<i64>, other: Vec<i64>) -> Vec<i64> {
+    let result: Vec<i64> = []
+
+    for row in 0u64..9 {
+        for column in 0u64..9 {
+            let sum: i64 = 0
+
+            for middle in 0u64..9 {
+                sum = (sum + one[row * 9 + middle] * other[middle * 9 + column]) % 1_000_000_007
+            }
+
+            result.push(sum)
+        }
+    }
+
+    result
+}
+
+/// The last pair of stripes goes to the next one; the last state sums up all the lengths.
+priv fn step() -> Vec<i64> {
+    let pairs: Vec<str> = ["WB", "BW", "WR", "RW", "YB", "BY", "YR", "RY"]
+    let result: Vec<i64> = Vec.filled(81, 0)
+    result[80] = 1
+
+    for from in 0u64..8 {
+        result[from * 9 + 8] = 1
+
+        for to in 0u64..8 {
+            let line = "${pairs[from]}${pairs[to][1..2]}"
+
+            if pairs[from].byte(1) == pairs[to].byte(0) && line != "BWR" && line != "RWB" {
+                result[from * 9 + to] = 1
+            }
+        }
+    }
+
+    result
+}
+
+priv fn flags(most: i64) -> i64 {
+    if most <= 1 {
+        return most * 4
+    }
+
+    let square = step()
+    let result: Vec<i64> = Vec.filled(81, 0)
+
+    for index in 0u64..9 {
+        result[index * 10] = 1
+    }
+
+    let left = most - 1
+
+    while left > 0 {
+        if left % 2 == 1 {
+            result = product(result, square)
+        }
+
+        square = product(square, square)
+        left /= 2
+    }
+
+    let total: i64 = 4
+
+    for from in 0u64..8 {
+        total += result[from * 9 + 8]
+    }
+
+    total % 1_000_000_007
+}
+
+priv fn different(most: i64) -> i64 {
+    (flags(most) + flags((most + 1) / 2)) % 1_000_000_007 * 500_000_004 % 1_000_000_007
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (from, to) = input.pair()
+    shared.print("${(different(to) - different(from - 1) + 1_000_000_007) % 1_000_000_007}")
+}

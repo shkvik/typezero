@@ -1,0 +1,42 @@
+namespace title
+
+priv fn title(count: u64, text: str) -> str {
+    let letters = std.bytes.of_str(text)
+    let last = letters.len() - 1
+
+    for place in 0..letters.len() {
+        if letters[place] == '?' {
+            letters[place] = letters[last - place]
+        }
+        if letters[last - place] != '?' && letters[last - place] != letters[place] {
+            return "IMPOSSIBLE"
+        }
+    }
+
+    let missing: Vec<u8> = []
+
+    for index in 0..count {
+        let letter = "abcdefghijklmnopqrstuvwxyz".byte(index)
+
+        if !letters.contains(letter) {
+            missing.push(letter)
+        }
+    }
+
+    for index in 0..=last / 2 {
+        let place = last / 2 - index
+
+        if letters[place] == '?' {
+            let letter = missing.pop() ?? 'a'
+            letters[place] = letter
+            letters[last - place] = letter
+        }
+    }
+    if missing.is_empty() { letters.to_str() ?? "" } else { "IMPOSSIBLE" }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let count = input.int().to_u64()
+    shared.print(title(count, input.text()))
+}

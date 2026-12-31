@@ -1,0 +1,93 @@
+namespace function_sum
+
+priv struct Counting {
+    size: i64
+    limit: i64
+    factorials: shared.Factorials
+}
+
+priv fn powers(own: Counting, value: i64) -> Vec<i64> {
+    let modulo: i64 = 998_244_353
+    let near = (value % modulo + modulo) % modulo
+    let result: Vec<i64> = [1]
+
+    for index in 0..own.size.to_u64() {
+        result.push(result[index] * near % modulo)
+    }
+
+    result
+}
+
+priv fn shares(own: Counting, all: i64, taken: Vec<i64>, left: Vec<i64>) -> Vec<i64> {
+    let modulo: i64 = 998_244_353
+    let result: Vec<i64> = []
+
+    for count in 0..=all {
+        let ways = own.factorials.choose(all, count) * taken[count.to_u64()] % modulo
+        result.push(ways * left[(all - count).to_u64()] % modulo)
+    }
+
+    result
+}
+
+/// The arrays where a place with the value is good, times the value.
+priv fn good(own: Counting, value: i64) -> i64 {
+    let modulo: i64 = 998_244_353
+    let less = powers(own, value - 1)
+    let more = powers(own, own.limit - value)
+    let most = powers(own, value)
+    let least = powers(own, own.limit - value + 1)
+    let total: i64 = 0
+
+    for place in 1..=own.size {
+        let lower = shares(own, place - 1, less, least)
+        let upper = shares(own, own.size - place, more, most)
+        let before: i64 = 0
+
+        for count in 0..upper.len() {
+            total = (total + before * upper[count]) % modulo
+
+            if count < lower.len() {
+                before = (before + lower[count]) % modulo
+            }
+        }
+    }
+
+    total * value % modulo
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (size, limit) = input.pair()
+    let counting = Counting { size, limit, factorials: shared.Factorials.new(size, modulo) }
+    let sums: Vec<i64> = [0]
+
+    for value in 1..=size + 2 {
+        sums.push((sums[value.to_u64() - 1] + good(counting, value)) % modulo)
+    }
+    if limit < sums.len().to_i64() {
+        shared.print("${sums[limit.to_u64()]}")
+
+        return
+    }
+
+    // The sum is a polynomial of the limit, so its values in small places are enough.
+    let result: i64 = 0
+
+    for index in 0..=size + 2 {
+        let above = sums[index.to_u64()]
+        let below: i64 = 1
+
+        for other in 0..=size + 2 {
+            if other != index {
+                above = above * (limit - other) % modulo
+                below = below * (index - other + modulo) % modulo
+            }
+        }
+
+        result = (result + above * shared.power(below, modulo - 2, modulo)) % modulo
+    }
+
+    shared.print("$result")
+}

@@ -1,0 +1,20 @@
+namespace gregs_workout
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let totals: Vec<i64> = [0, 0, 0]
+    let times = input.ints()
+
+    for index in 0..times.len() {
+        totals[index % 3] += times[index]
+    }
+
+    let most = std.num.max(totals[0], std.num.max(totals[1], totals[2]))
+
+    if totals[0] == most {
+        shared.print("chest")
+    } else {
+        shared.print(if totals[1] == most { "biceps" } else { "back" })
+    }
+}

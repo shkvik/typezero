@@ -1,0 +1,7 @@
+namespace johny_likes_numbers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (number, divisor) = input.pair()
+    shared.print("${(number / divisor + 1) * divisor}")
+}

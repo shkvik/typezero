@@ -1,0 +1,36 @@
+namespace number_with_the_given_amount_of_divisors
+
+priv fn smallest(primes: Vec<i64>, index: u64, value: i64, wanted: i64, most: i64) -> i64 {
+    let limit: i64 = 1_000_000_000_000_000_000
+
+    if wanted == 1 {
+        return value
+    }
+    if index == primes.len() {
+        return limit
+    }
+
+    let best = limit
+    let next = value
+    let count: i64 = 1
+
+    while count <= most && next <= limit / primes[index] {
+        next *= primes[index]
+
+        if wanted % (count + 1) == 0 {
+            best = std.num.min(best, smallest(primes, index + 1, next, wanted / (count + 1), count))
+        }
+
+        count += 1
+    }
+
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let primes: Vec<i64> = [
+        2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47
+    ]
+    shared.print("${smallest(primes, 0, 1, input.int(), 60)}")
+}

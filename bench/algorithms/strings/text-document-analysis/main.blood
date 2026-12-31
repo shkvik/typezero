@@ -1,0 +1,24 @@
+namespace text_document_analysis
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let parts = input.text().replace(")", "(").split("(")
+    let longest: u64 = 0
+    let inside: u64 = 0
+
+    for index in 0..parts.len() {
+        let words = parts[index].split("_").filter { word => !word.is_empty() }
+
+        if index % 2 == 1 {
+            inside += words.len()
+            continue
+        }
+
+        for word in words {
+            longest = std.num.max(longest, word.len())
+        }
+    }
+
+    shared.print("$longest $inside")
+}

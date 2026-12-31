@@ -1,0 +1,100 @@
+namespace infinite_game
+
+/// A tuple says where each of the four states of a game goes after a text; a game ends in the state 0.
+priv fn state_of(tuple: u64, start: u64) -> u64 {
+    tuple >> 2 * start & 3
+}
+
+/// The states that repeat, if the text moves each state as the tuple says.
+priv fn cycle_of(tuple: u64) -> u64 {
+    let state: u64 = 0
+
+    for _ in 0u64..4 {
+        state = state_of(tuple, state)
+    }
+
+    let mask: u64 = 0
+
+    while mask >> state & 1 == 0 {
+        mask |= 1u64 << state
+        state = state_of(tuple, state)
+    }
+
+    mask
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let text = input.text()
+    let middle = 2 * text.len() + 4
+    let width = 2 * middle + 1
+    // Where the states go after a win of Alice and of Bob.
+    let moves: Vec<Vec<u64>> = [[1, 0, 3, 0], [2, 3, 0, 0]]
+    let answers: Vec<i64> = [0, 0, 0]
+
+    for cycle in 1u64..16 {
+        // The ways by the tuple and by the lead of Alice in the games that start from the states of the cycle.
+        let ways: Vec<Vec<i64>> = Vec.filled(256, [])
+        ways[228] = Vec.filled(width, 0)
+        ways[228][middle] = 1
+
+        for index in 0..text.len() {
+            let letter = text.byte(index)
+            let next: Vec<Vec<i64>> = Vec.filled(256, [])
+
+            for tuple in 0u64..256 {
+                if ways[tuple].is_empty() {
+                    continue
+                }
+
+                for winner in 0u64..2 {
+                    if letter == (if winner == 0 { 98 } else { 97 }) {
+                        continue
+                    }
+
+                    let moved: u64 = 0
+                    let ended: u64 = 0
+
+                    for start in 0u64..4 {
+                        let after = moves[winner][state_of(tuple, start)]
+                        moved |= after << 2 * start
+
+                        if after == 0 && cycle >> start & 1 == 1 {
+                            ended += 1
+                        }
+                    }
+                    if next[moved].is_empty() {
+                        next[moved] = Vec.filled(width, 0)
+                    }
+
+                    for place in 0..width {
+                        let count = ways[tuple][place]
+
+                        if count != 0 {
+                            let goal = if winner == 0 { place + ended } else { place - ended }
+                            next[moved][goal] = (next[moved][goal] + count) % modulo
+                        }
+                    }
+                }
+            }
+
+            ways = next
+        }
+
+        for tuple in 0u64..256 {
+            if ways[tuple].is_empty() || cycle_of(tuple) != cycle {
+                continue
+            }
+
+            for place in 0..width {
+                let kind = if place > middle { 0 } else if place == middle { 1 } else { 2 }
+                answers[kind] = (answers[kind] + ways[tuple][place]) % modulo
+            }
+        }
+    }
+
+    for answer in answers {
+        shared.print("$answer")
+    }
+}

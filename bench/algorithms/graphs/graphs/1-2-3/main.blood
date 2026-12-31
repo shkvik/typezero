@@ -1,0 +1,58 @@
+namespace problem_1_2_3
+
+/// Where a pair of choices leads in some games and how many points both players get there.
+@derive(Copy)
+priv struct Jump {
+    goal: u64
+    first: i64
+    second: i64
+}
+
+priv fn wins(own: u64, other: u64) -> i64 {
+    if (own + 3 - other) % 3 == 1 { 1 } else { 0 }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (games, a, b) = input.triple()
+    let choices: Vec<i64> = []
+
+    for _ in 0..6 {
+        for choice in input.ints() {
+            choices.push(choice)
+        }
+    }
+
+    let jumps: Vec<Jump> = []
+
+    for state in 0u64..9 {
+        let goal = (choices[state] - 1) * 3 + choices[state + 9] - 1
+        jumps.push(Jump { goal: goal.to_u64(), first: wins(state / 3, state % 3), second: wins(state % 3, state / 3) })
+    }
+
+    let state = ((a - 1) * 3 + b - 1).to_u64()
+    let first: i64 = 0
+    let second: i64 = 0
+    let left = games
+
+    while left > 0 {
+        if left % 2 == 1 {
+            let own = jumps[state]
+            state = own.goal
+            first += own.first
+            second += own.second
+        }
+
+        let twice: Vec<Jump> = []
+
+        for own in jumps {
+            let next = jumps[own.goal]
+            twice.push(Jump { goal: next.goal, first: own.first + next.first, second: own.second + next.second })
+        }
+
+        jumps = twice
+        left /= 2
+    }
+
+    shared.print("$first $second")
+}

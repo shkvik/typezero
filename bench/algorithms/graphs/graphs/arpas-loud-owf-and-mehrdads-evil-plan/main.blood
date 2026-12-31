@@ -1,0 +1,41 @@
+namespace arpas_loud_owf_and_mehrdads_evil_plan
+
+priv fn gcd(first: i64, second: i64) -> i64 {
+    if second == 0 { first } else { gcd(second, first % second) }
+}
+
+priv fn round_from(crushes: Vec<i64>, start: u64) -> i64 {
+    let person = start
+
+    for calls in 1i64..=crushes.len().to_i64() {
+        person = (crushes[person] - 1).to_u64()
+
+        if person == start {
+            return if calls % 2 == 0 { calls / 2 } else { calls }
+        }
+    }
+
+    -1
+}
+
+priv fn smallest_time(crushes: Vec<i64>) -> i64 {
+    let time: i64 = 1
+
+    for person in 0..crushes.len() {
+        let round = round_from(crushes, person)
+
+        if round < 0 {
+            return -1
+        }
+
+        time = time / gcd(time, round) * round
+    }
+
+    time
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    shared.print("${smallest_time(input.ints())}")
+}

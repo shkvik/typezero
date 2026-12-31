@@ -1,0 +1,50 @@
+namespace tanya_and_colored_candies
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let far: i64 = 1_000_000
+    let (count, start, most) = input.triple()
+    let candies = input.ints()
+    let colors = input.text()
+    let wanted = most.to_u64()
+    let order: Vec<u64> = []
+
+    for index in 0..count.to_u64() {
+        order.push(index)
+    }
+
+    order.sort_by { a, b => candies[a].cmp(candies[b]) }
+    // The least time to come to a box and to have so many candies.
+    let times: Vec<Vec<i64>> = []
+
+    for _ in 0..count {
+        times.push(Vec.filled(wanted + 1, far))
+    }
+
+    let best = far
+
+    for box in order {
+        let own = candies[box]
+        times[box][std.num.min(most, own).to_u64()] = (box.to_i64() + 1 - start).abs()
+
+        for before in order {
+            if candies[before] >= own {
+                break
+            }
+            if colors.byte(before) == colors.byte(box) {
+                continue
+            }
+
+            let way = (box.to_i64() - before.to_i64()).abs()
+
+            for sum in 0..=wanted {
+                let goal = std.num.min(wanted, sum + own.to_u64())
+                times[box][goal] = std.num.min(times[box][goal], times[before][sum] + way)
+            }
+        }
+
+        best = std.num.min(best, times[box][wanted])
+    }
+
+    shared.print("${if best >= far { -1 } else { best }}")
+}

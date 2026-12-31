@@ -1,0 +1,15 @@
+namespace two_cakes
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (plates, first, second) = input.triple()
+    let best: i64 = 0
+
+    for pieces in 1..=std.num.min(first, second) {
+        if first / pieces + second / pieces >= plates {
+            best = pieces
+        }
+    }
+
+    shared.print("$best")
+}

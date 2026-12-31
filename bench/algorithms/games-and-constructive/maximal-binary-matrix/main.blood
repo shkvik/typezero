@@ -1,0 +1,35 @@
+namespace maximal_binary_matrix
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (length, ones) = input.pair()
+    let size = length.to_u64()
+    let matrix: Vec<Vec<str>> = []
+
+    for _ in 0..size {
+        matrix.push(Vec.filled(size, "0"))
+    }
+
+    let left = ones
+
+    for row in 0..size {
+        for column in row..size {
+            let price: i64 = if row == column { 1 } else { 2 }
+
+            if left >= price {
+                matrix[row][column] = "1"
+                matrix[column][row] = "1"
+                left -= price
+            }
+        }
+    }
+    if left > 0 {
+        shared.print("-1")
+
+        return
+    }
+
+    for row in 0..size {
+        shared.print(std.text.join(matrix[row], " "))
+    }
+}

@@ -1,0 +1,10 @@
+namespace table_tennis_game_2
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (points, misha, vanya) = input.triple()
+    let first = misha / points
+    let second = vanya / points
+    let is_broken = first == 0 && vanya % points != 0 || second == 0 && misha % points != 0
+    shared.print("${if is_broken { -1 } else { first + second }}")
+}

@@ -1,0 +1,20 @@
+namespace coins_58_b
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let coin = input.int()
+    let coins: Vec<str> = ["$coin"]
+
+    while coin > 1 {
+        let factor: i64 = 2
+
+        while coin % factor != 0 {
+            factor += 1
+        }
+
+        coin /= factor
+        coins.push("$coin")
+    }
+
+    shared.print(std.text.join(coins, " "))
+}

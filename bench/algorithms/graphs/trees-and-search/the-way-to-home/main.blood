@@ -1,0 +1,22 @@
+namespace the_way_to_home
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let far: i64 = 1000
+    let (_, jump) = input.pair()
+    let lilies = std.bytes.of_str(input.text())
+    let steps: Vec<i64> = [0]
+
+    for place in 1..lilies.len() {
+        let best = far
+
+        for back in 1..=std.num.min(jump.to_u64(), place) {
+            best = std.num.min(best, steps[place - back] + 1)
+        }
+
+        steps.push(if lilies[place] == '1' { best } else { far })
+    }
+
+    let last = steps[steps.len() - 1]
+    shared.print("${if last >= far { -1 } else { last }}")
+}

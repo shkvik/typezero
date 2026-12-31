@@ -1,0 +1,96 @@
+namespace jellyfish_and_hack
+
+/// The product of x - point for all the points.
+priv fn product_of(degree: u64) -> Vec<i64> {
+    let modulo: i64 = 1_000_000_007
+    let product: Vec<i64> = [1]
+
+    for point in 0..=degree.to_i64() {
+        let before: i64 = 0
+
+        for index in 0..product.len() {
+            let own = product[index]
+            product[index] = (before + (modulo - point) * own) % modulo
+            before = own
+        }
+
+        product.push(before)
+    }
+
+    product
+}
+
+priv fn value_at(length: u64, inverses: Vec<i64>, point: i64) -> i64 {
+    let modulo: i64 = 1_000_000_007
+    let values: Vec<i64> = [1]
+    let powered: i64 = 1
+    let factorial: i64 = 1
+
+    for size in 1..=length {
+        let sum: i64 = 0
+
+        for left in 0..size {
+            sum += values[left] * values[size - 1 - left]
+
+            if sum >= 8_000_000_000_000_000_000 {
+                sum %= modulo
+            }
+        }
+
+        powered = powered * point % modulo
+        factorial = factorial * size.to_i64() % modulo
+        values.push(sum % modulo * powered % modulo * inverses[size] % modulo)
+    }
+
+    values[length] * factorial % modulo
+}
+
+/// The permutations by the number of steps are a polynomial; it is found from its values in many points.
+priv fn at_least(size: u64, limit: u64) -> i64 {
+    let modulo: i64 = 1_000_000_007
+    let degree = size * (size + 1) / 2
+
+    if limit > degree {
+        return 0
+    }
+
+    let inverses: Vec<i64> = [0, 1]
+
+    for index in 2..=degree.to_i64() + 1 {
+        inverses.push((modulo - modulo / index) * inverses[(modulo % index).to_u64()] % modulo)
+    }
+
+    let product = product_of(degree)
+    let scale: i64 = if degree % 2 == 0 { 1 } else { modulo - 1 }
+
+    for index in 1..=degree {
+        scale = scale * inverses[index] % modulo
+    }
+
+    let total: i64 = 0
+
+    for place in 0..=degree {
+        let point = place.to_i64()
+        let coefficient: i64 = 0
+        let sum: i64 = 0
+        let power = degree + 1
+
+        while power > limit {
+            coefficient = (product[power] + point * coefficient) % modulo
+            sum += coefficient
+            power -= 1
+        }
+
+        total = (total + sum % modulo * scale % modulo * value_at(size, inverses, point)) % modulo
+        scale = scale * (degree - place).to_i64() % modulo * inverses[place + 1] % modulo
+        scale = (modulo - scale) % modulo
+    }
+
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, limit) = input.pair()
+    shared.print("${at_least(size.to_u64(), limit.to_u64())}")
+}

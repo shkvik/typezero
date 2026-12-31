@@ -1,0 +1,76 @@
+namespace zero_xor_array
+
+/// The ways to take a number below each bound so that they have the given xor.
+priv fn count_below(bounds: Vec<i64>, xor: i64) -> i64 {
+    let modulo: i64 = 998_244_353
+    let above = xor
+
+    for bound in bounds {
+        above = above ^ bound
+    }
+
+    let total: i64 = 0
+    let bit: i64 = 60
+
+    while bit >= 0 && above >> bit + 1 == 0 {
+        let whole = 1i64 << bit
+        // The parity of this bit, while all the numbers still go along their bounds, and after one of them is free.
+        let tight_even: i64 = 1
+        let tight_odd: i64 = 0
+        let free_even: i64 = 0
+        let free_odd: i64 = 0
+
+        for bound in bounds {
+            let rest = bound % whole % modulo
+
+            if bound & whole != 0 {
+                let loose = whole % modulo
+                let next_even = (free_odd * rest + free_even * loose + tight_even) % modulo
+                free_odd = (free_even * rest + free_odd * loose + tight_odd) % modulo
+                free_even = next_even
+                let next_tight = tight_odd * rest % modulo
+                tight_odd = tight_even * rest % modulo
+                tight_even = next_tight
+            } else {
+                free_even = free_even * rest % modulo
+                free_odd = free_odd * rest % modulo
+                tight_even = tight_even * rest % modulo
+                tight_odd = tight_odd * rest % modulo
+            }
+        }
+
+        total += (if xor & whole != 0 { free_odd } else { free_even })
+        bit -= 1
+    }
+
+    total % modulo
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    input.int()
+    let values = input.ints()
+    let xor = values.fold(0i64, { sum, value => sum ^ value })
+    let gaps = values.len() - 1
+    let total: i64 = 0
+
+    for mask in 0..1u64 << gaps {
+        let bounds: Vec<i64> = []
+        let is_added = true
+
+        for gap in 0..gaps {
+            if mask >> gap & 1 == 1 {
+                bounds.push(values[gap])
+                is_added = !is_added
+            } else {
+                bounds.push(values[gap + 1] + 1)
+            }
+        }
+
+        let count = count_below(bounds, xor)
+        total += (if is_added { count } else { modulo - count })
+    }
+
+    shared.print("${total % modulo}")
+}

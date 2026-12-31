@@ -1,0 +1,23 @@
+namespace om_nom_and_candies
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let most = numbers[0]
+    let red_joy = numbers[1]
+    let blue_joy = numbers[2]
+    let red = numbers[3]
+    let blue = numbers[4]
+    let best: i64 = 0
+
+    for count in 0i64..=100_000 {
+        if count * red <= most {
+            best = std.num.max(best, count * red_joy + (most - count * red) / blue * blue_joy)
+        }
+        if count * blue <= most {
+            best = std.num.max(best, count * blue_joy + (most - count * blue) / red * red_joy)
+        }
+    }
+
+    shared.print("$best")
+}

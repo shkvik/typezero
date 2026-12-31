@@ -1,0 +1,82 @@
+namespace maxim_and_calculator
+
+priv fn is_prime(value: i64) -> bool {
+    for divisor in 2..value {
+        if value % divisor == 0 {
+            return false
+        }
+    }
+
+    true
+}
+
+/// The numbers up to a limit that have only small prime factors, in order.
+priv fn smooth(largest: i64, most: i64) -> Vec<i64> {
+    let numbers: Vec<i64> = [1]
+
+    for factor in 2..=largest {
+        if !is_prime(factor) {
+            continue
+        }
+
+        let merged: Vec<i64> = []
+        let place: u64 = 0
+        let source: u64 = 0
+
+        while true {
+            let own = if place < numbers.len() { numbers[place] } else { most + 1 }
+            let next = if source < merged.len() { merged[source] * factor } else { most + 1 }
+
+            if std.num.min(own, next) > most {
+                break
+            }
+            if own < next {
+                place += 1
+            } else {
+                source += 1
+            }
+
+            merged.push(std.num.min(own, next))
+        }
+
+        numbers = merged
+    }
+
+    numbers
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (low, high, moves) = input.triple()
+    let numbers = smooth(moves, high)
+    let steps: Vec<i64> = Vec.filled(numbers.len(), 1000)
+    let is_good: Vec<bool> = Vec.filled(numbers.len(), false)
+    steps[0] = 0
+
+    for factor in 2..=moves {
+        let source: u64 = 0
+
+        for index in 0..numbers.len() {
+            while numbers[source] * factor < numbers[index] {
+                source += 1
+            }
+            if numbers[source] * factor == numbers[index] {
+                steps[index] = std.num.min(steps[index], steps[source] + 1)
+
+                if steps[index] + factor <= moves {
+                    is_good[index] = true
+                }
+            }
+        }
+    }
+
+    let total: i64 = 0
+
+    for index in 0..numbers.len() {
+        if numbers[index] >= low && is_good[index] {
+            total += 1
+        }
+    }
+
+    shared.print("$total")
+}

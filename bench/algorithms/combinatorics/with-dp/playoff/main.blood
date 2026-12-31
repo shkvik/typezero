@@ -1,0 +1,14 @@
+namespace playoff
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let phases = input.int()
+    let high = input.text().count("1").to_i64()
+    let skills: Vec<str> = []
+
+    for skill in 1i64 << high..=(1i64 << phases) - (1i64 << phases - high) + 1 {
+        skills.push("$skill")
+    }
+
+    shared.print(std.text.join(skills, " "))
+}

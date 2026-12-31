@@ -1,0 +1,49 @@
+namespace graph_coloring_hard_version
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let vertices = input.int()
+    let whole: u64 = 1
+
+    while whole <= vertices.to_u64() {
+        whole *= 2
+    }
+
+    let field = series.Series.new(2 * whole, modulo)
+    // Newton's method for the series C with exp(C) = 2C + 1 - x: each step doubles the known terms.
+    let known: Vec<i64> = [0, 1]
+    let size: u64 = 4
+
+    while size <= whole {
+        while known.len() < size {
+            known.push(0)
+        }
+
+        let grown = field.exponent(known, size)
+        let over: Vec<i64> = []
+        let under: Vec<i64> = []
+
+        for index in 0..size {
+            let extra: i64 = if index == 0 { 1 } else if index == 1 { -1 } else { 0 }
+            over.push((2 * known[index] - grown[index] + extra + 2 * modulo) % modulo)
+            under.push(if index == 0 { 1 } else { (modulo - grown[index]) % modulo })
+        }
+
+        let step = field.product(over, field.inverse(under, size), size)
+
+        for index in 0..size {
+            known[index] = (known[index] - step[index] + modulo) % modulo
+        }
+
+        size *= 2
+    }
+
+    let answer = 2 * known[vertices.to_u64()] % modulo
+
+    for index in 2..=vertices {
+        answer = answer * index % modulo
+    }
+
+    shared.print("${(answer - 2 + modulo) % modulo}")
+}

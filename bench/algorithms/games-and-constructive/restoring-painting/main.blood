@@ -1,0 +1,22 @@
+namespace restoring_painting
+
+priv fn is_fine(value: i64, most: i64) -> bool {
+    value >= 1 && value <= most
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let most = numbers[0]
+    let first = numbers[2] - numbers[3]
+    let second = numbers[1] - numbers[4]
+    let corners: i64 = 0
+
+    for corner in 1..=most {
+        if is_fine(corner + first, most) && is_fine(corner + second, most) && is_fine(corner + first + second, most) {
+            corners += 1
+        }
+    }
+
+    shared.print("${corners * most}")
+}

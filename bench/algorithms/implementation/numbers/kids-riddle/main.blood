@@ -1,0 +1,16 @@
+namespace kids_riddle
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let holes: Vec<i64> = [1, 0, 0, 0, 1, 0, 1, 0, 2, 1, 1, 2, 0, 1, 0, 0]
+    let value = input.int().to_u64()
+    let sum = holes[value % 16]
+    value /= 16
+
+    while value > 0 {
+        sum += holes[value % 16]
+        value /= 16
+    }
+
+    shared.print("$sum")
+}

@@ -1,0 +1,28 @@
+namespace pythagorean_theorem_ii
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let longest = input.int()
+    let triangles: i64 = 0
+    let m: i64 = 2
+
+    while m * m < longest {
+        let k = m % 2 + 1
+
+        while k < m && m * m + k * k <= longest {
+            if common(m, k) == 1 {
+                triangles += longest / (m * m + k * k)
+            }
+
+            k += 2
+        }
+
+        m += 1
+    }
+
+    shared.print("$triangles")
+}

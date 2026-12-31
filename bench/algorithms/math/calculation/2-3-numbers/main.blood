@@ -1,0 +1,24 @@
+namespace problem_2_3_numbers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (from, to) = input.pair()
+    let found: i64 = 0
+    let twos: i64 = 1
+
+    while twos <= to {
+        let value = twos
+
+        while value <= to {
+            if value >= from {
+                found += 1
+            }
+
+            value *= 3
+        }
+
+        twos *= 2
+    }
+
+    shared.print("$found")
+}

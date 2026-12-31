@@ -1,0 +1,149 @@
+namespace the_neutral_zone
+
+/// All the sums are taken modulo 2^32.
+priv fn times(one: u64, other: u64) -> u64 {
+    (one & 4294967295).wrapping_mul(other & 4294967295) & 4294967295
+}
+
+priv fn minus(one: u64, other: u64) -> u64 {
+    one + 4294967296 - other & 4294967295
+}
+
+priv fn sum_of_powers(count: u64, degree: u64) -> u64 {
+    let line = count * (count + 1) / 2
+
+    if degree == 0 {
+        return count & 4294967295
+    }
+    if degree == 1 {
+        return line & 4294967295
+    }
+    if degree == 3 {
+        return times(line, line)
+    }
+    if line % 3 == 0 { times(line / 3, 2 * count + 1) } else { times(line, (2 * count + 1) / 3) }
+}
+
+priv fn power_of(base: u64, degree: u64) -> u64 {
+    let result: u64 = 1
+
+    for _ in 0..degree {
+        result = times(result, base)
+    }
+
+    result
+}
+
+/// The points are the different values of size / k, the largest one first.
+priv struct Sieve {
+    size: u64
+    middle: u64
+    primes: Vec<u64>
+    points: Vec<u64>
+}
+
+priv fn new_sieve(size: u64) -> Sieve {
+    let middle: u64 = 0
+
+    while (middle + 1) * (middle + 1) <= size {
+        middle += 1
+    }
+
+    let is_composite: Vec<bool> = Vec.filled(middle + 1, false)
+    let primes: Vec<u64> = []
+
+    for number in 2..=middle {
+        if is_composite[number] {
+            continue
+        }
+
+        primes.push(number)
+        let other = number * number
+
+        while other <= middle {
+            is_composite[other] = true
+            other += number
+        }
+    }
+
+    let points: Vec<u64> = []
+    let value = size
+
+    while value > 0 {
+        points.push(value)
+        value = size / (size / value + 1)
+    }
+
+    Sieve { size, middle, primes, points }
+}
+
+priv fn place(sieve: Sieve, value: u64) -> u64 {
+    if value <= sieve.middle { sieve.points.len() - value } else { sieve.size / value - 1 }
+}
+
+/// The sums of the powers of the primes up to each point.
+priv fn prime_sums(sieve: Sieve, degree: u64) -> Vec<u64> {
+    let sums = sieve.points.map { point => minus(sum_of_powers(point, degree), 1) }
+
+    for prime in sieve.primes {
+        let weight = power_of(prime, degree)
+        let before = sums[place(sieve, prime - 1)]
+
+        for index in 0..sieve.points.len() {
+            let point = sieve.points[index]
+
+            if point < prime * prime {
+                break
+            }
+
+            let rest = minus(sums[place(sieve, point / prime)], before)
+            sums[index] = minus(sums[index], times(weight, rest))
+        }
+    }
+
+    sums
+}
+
+priv fn part_of(sieve: Sieve, degree: u64) -> u64 {
+    let sums = prime_sums(sieve, degree)
+    let part: u64 = 0
+
+    for prime in sieve.primes {
+        let count: u64 = 0
+        let left = sieve.size / prime
+
+        while left > 0 {
+            count += left
+            left /= prime
+        }
+
+        part += times(power_of(prime, degree), count)
+    }
+
+    for index in 0..sieve.points.len() {
+        let point = sieve.points[index]
+
+        if point <= sieve.middle {
+            break
+        }
+
+        let next = if index + 1 < sieve.points.len() { sieve.points[index + 1] } else { 0 }
+        let lower = std.num.max(sieve.middle, next)
+        part += times(minus(sums[index], sums[place(sieve, lower)]), sieve.size / point)
+    }
+
+    part & 4294967295
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let sieve = new_sieve(numbers[0].to_u64())
+    let total: u64 = 0
+
+    for degree in 0..4u64 {
+        total += times(part_of(sieve, degree), numbers[4 - degree].to_u64())
+    }
+
+    shared.print("${total & 4294967295}")
+}

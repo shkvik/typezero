@@ -1,0 +1,19 @@
+namespace sheet_music
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (length, range) = input.pair()
+    let factorials = shared.Factorials.new(length, modulo)
+    let sums: Vec<i64> = [0, 1]
+    let songs: i64 = 1
+
+    for signs in 1..length {
+        let last = sums[signs.to_u64()]
+        let parts = (last - sums[std.num.max(0, signs - range + 1).to_u64()] + modulo) % modulo
+        sums.push((last + parts) % modulo)
+        songs += 2 * (factorials.choose(length - 1, signs) * parts % modulo)
+    }
+
+    shared.print("${songs % modulo}")
+}

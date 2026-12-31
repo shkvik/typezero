@@ -1,0 +1,40 @@
+namespace equalizing_by_division_easy_version
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, needed) = input.pair()
+    let steps: Map<i64, Vec<i64>> = Map.new()
+
+    for number in input.ints() {
+        let value = number
+        let count: i64 = 0
+
+        while value > 0 {
+            steps.push_entry(value, count)
+            value /= 2
+            count += 1
+        }
+
+        steps.push_entry(0, count)
+    }
+
+    let best = std.i64.MAX
+
+    for (_, counts) in steps.entries() {
+        if counts.len() < needed.to_u64() {
+            continue
+        }
+
+        let sorted = counts.clone()
+        sorted.sort()
+        let sum: i64 = 0
+
+        for index in 0..needed.to_u64() {
+            sum += sorted[index]
+        }
+
+        best = std.num.min(best, sum)
+    }
+
+    shared.print("$best")
+}

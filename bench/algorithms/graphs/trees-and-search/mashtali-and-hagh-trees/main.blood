@@ -1,0 +1,41 @@
+namespace mashtali_and_hagh_trees
+
+/// The ways to choose two of the trees, maybe the same.
+priv fn pairs(count: i64) -> i64 {
+    let modulo: i64 = 998_244_353
+    count * (count + 1) % modulo * ((modulo + 1) / 2) % modulo
+}
+
+priv fn triples(count: i64) -> i64 {
+    let modulo: i64 = 998_244_353
+    count * (count + 1) % modulo * (count + 2) % modulo * shared.power(6, modulo - 2, modulo) % modulo
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let depth = input.int().to_u64()
+    // The trees of each depth where a vertex has at most two children, and their sums.
+    let trees: Vec<i64> = [1]
+    let sums: Vec<i64> = [0, 1]
+
+    for level in 1..=depth {
+        let last = trees[level - 1]
+        let own = (last + last * sums[level - 1] + pairs(last)) % modulo
+        trees.push(own)
+        sums.push((sums[level] + own) % modulo)
+    }
+
+    let last = trees[depth - 1]
+    let small = sums[depth - 1]
+    let three = (triples(last) + pairs(last) * small + last * pairs(small)) % modulo
+    let answer = 2 * (trees[depth] + three) - 1
+
+    for level in 1..depth {
+        let split = (trees[level] - trees[level - 1] + modulo) % modulo
+        let other = (trees[depth - 1 - level] - 1 + modulo) % modulo
+        answer = (answer + split * other) % modulo
+    }
+
+    shared.print("${answer % modulo}")
+}

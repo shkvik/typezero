@@ -1,0 +1,119 @@
+namespace x_mouse_in_the_campus
+
+/// The product of numbers up to 2^47, where i64 is not enough: the second factor goes in parts of 15 bits.
+priv fn product(a: i64, b: i64, modulo: i64) -> i64 {
+    let result: i64 = 0
+
+    for shift in [45i64, 30, 15, 0] {
+        result = (result * 32768 + a * (b >> shift & 32767)) % modulo
+    }
+
+    result
+}
+
+priv fn raised(base: i64, exponent: i64, modulo: i64) -> i64 {
+    let result = 1 % modulo
+    let square = base % modulo
+    let left = exponent
+
+    while left > 0 {
+        if left % 2 == 1 {
+            result = product(result, square, modulo)
+        }
+
+        square = product(square, square, modulo)
+        left /= 2
+    }
+
+    result
+}
+
+/// A prime with the orders of the factor modulo each of its powers.
+priv struct Prime {
+    value: i64
+    count: i64
+    orders: Vec<i64>
+}
+
+priv fn primes_of(value: i64) -> Vec<Prime> {
+    let primes: Vec<Prime> = []
+    let rest = value
+    let divisor: i64 = 2
+
+    while divisor * divisor <= rest {
+        let count: i64 = 0
+
+        while rest % divisor == 0 {
+            rest /= divisor
+            count += 1
+        }
+        if count > 0 {
+            primes.push(Prime { value: divisor, count, orders: [] })
+        }
+
+        divisor += 1
+    }
+    if rest > 1 {
+        primes.push(Prime { value: rest, count: 1, orders: [] })
+    }
+
+    primes
+}
+
+priv fn order_of(factor: i64, prime: i64, count: i64) -> i64 {
+    let modulo: i64 = 1
+
+    for _ in 0..count {
+        modulo *= prime
+    }
+
+    let order = modulo / prime * (prime - 1)
+    let candidates = primes_of(prime - 1).map { own => own.value }
+
+    if count > 1 {
+        candidates.push(prime)
+    }
+
+    for own in candidates {
+        while order % own == 0 && raised(factor, order / own, modulo) == 1 % modulo {
+            order /= own
+        }
+    }
+
+    order
+}
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+priv fn traps(primes: Vec<Prime>, place: u64, size: i64, order: i64) -> i64 {
+    if place == primes.len() {
+        return size / order
+    }
+
+    let total = traps(primes, place + 1, size, order)
+    let scale: i64 = 1
+
+    for step in primes[place].orders {
+        total += traps(primes, place + 1, size * scale * (primes[place].value - 1), order / common(order, step) * step)
+        scale *= primes[place].value
+    }
+
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (rooms, factor) = input.pair()
+    let primes = primes_of(rooms)
+
+    for index in 0..primes.len() {
+        for count in 1..=primes[index].count {
+            let order = order_of(factor, primes[index].value, count)
+            primes[index].orders.push(order)
+        }
+    }
+
+    shared.print("${traps(primes, 0, 1, 1)}")
+}

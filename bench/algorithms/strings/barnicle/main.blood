@@ -1,0 +1,26 @@
+namespace barnicle
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let parts = input.text().split("e")
+    let number = parts[0].split(".")
+    let shift = std.num.parse_u64(parts[1]) ?? 0
+    let digits = number[1].clone()
+
+    while digits.len() < shift {
+        digits.push("0")
+    }
+
+    let left = "${number[0]}${digits[0..shift]}"
+    let right = digits[shift..digits.len()].clone()
+
+    while left.len() > 1 && left.starts_with("0") {
+        left = left[1..left.len()].clone()
+    }
+
+    while right.ends_with("0") {
+        right = right[0..right.len() - 1].clone()
+    }
+
+    shared.print(if right.is_empty() { left } else { "$left.$right" })
+}

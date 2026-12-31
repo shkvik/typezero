@@ -1,0 +1,60 @@
+namespace a_creative_cutout
+
+priv fn modulo() -> i64 {
+    1_000_000_007
+}
+
+priv fn times(a: i64, b: i64) -> i64 {
+    a % modulo() * (b % modulo()) % modulo()
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let most = input.int()
+    let half = (modulo() + 1) / 2
+    let sixth = shared.power(6, modulo() - 2, modulo())
+    let last = most % modulo()
+    let ones = times(times(last, last + 1), half)
+    let squares = times(times(last, last + 1), times(2 * last + 1, sixth))
+    let base = (times(last + 1, ones) - squares + modulo()) % modulo()
+    // Sums of the second, fourth and sixth powers of the coordinates up to each one, on both sides.
+    let sums2: Vec<i64> = [0]
+    let sums4: Vec<i64> = [0]
+    let sums6: Vec<i64> = [0]
+    let y: u64 = 0
+
+    while (y + 1).to_i64() * (y + 1).to_i64() <= most {
+        let square = times((y + 1).to_i64(), (y + 1).to_i64())
+        let fourth = square * square % modulo()
+        sums2.push((sums2[y] + 2 * square) % modulo())
+        sums4.push((sums4[y] + 2 * fourth) % modulo())
+        sums6.push((sums6[y] + 2 * (fourth * square % modulo())) % modulo())
+        y += 1
+    }
+
+    let total: i64 = 0
+    let x: i64 = 0
+
+    while x * x <= most {
+        while x * x + y.to_i64() * y.to_i64() > most {
+            y -= 1
+        }
+
+        let x2 = x * x % modulo()
+        let x4 = x2 * x2 % modulo()
+        let x6 = x4 * x2 % modulo()
+        let count = 2 * y.to_i64() + 1
+        let y2 = sums2[y]
+        let y4 = sums4[y]
+        let first = (x2 * count + y2) % modulo()
+        let second = (x4 * count + 2 * (x2 * y2 % modulo()) + y4) % modulo()
+        let third = (x6 * count + 3 * (x4 * y2 % modulo()) + 3 * (x2 * y4 % modulo()) + sums6[y]) % modulo()
+        let lines = times(times(last + 1, second - first + modulo()), half)
+        let cubes = times(2 * third + 3 * (modulo() - second) + first, sixth)
+        let own = (base * count - lines + cubes + modulo()) % modulo()
+        total = (total + (if x == 0 { own } else { 2 * own })) % modulo()
+        x += 1
+    }
+
+    shared.print("$total")
+}

@@ -1,0 +1,25 @@
+namespace epic_game
+
+priv fn common(one: i64, other: i64) -> i64 {
+    if other == 0 { one } else { common(other, one % other) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (a, b, stones) = input.triple()
+    let left = stones
+    let turn: i64 = 0
+
+    while true {
+        let taken = common(if turn == 0 { a } else { b }, left)
+
+        if taken > left {
+            break
+        }
+
+        left -= taken
+        turn = 1 - turn
+    }
+
+    shared.print("${1 - turn}")
+}

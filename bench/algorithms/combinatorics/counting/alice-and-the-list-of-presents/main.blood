@@ -1,0 +1,8 @@
+namespace alice_and_the_list_of_presents
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (kinds, boxes) = input.pair()
+    shared.print("${shared.power(shared.power(2, boxes, modulo) - 1 + modulo, kinds, modulo)}")
+}

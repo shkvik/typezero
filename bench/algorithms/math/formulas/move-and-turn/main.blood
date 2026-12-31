@@ -1,0 +1,8 @@
+namespace move_and_turn
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let steps = input.int()
+    let half = steps / 2 + 1
+    shared.print("${if steps % 2 == 0 { half * half } else { 2 * half * (half + 1) }}")
+}

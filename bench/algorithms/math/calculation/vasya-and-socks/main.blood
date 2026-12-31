@@ -1,0 +1,19 @@
+namespace vasya_and_socks
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (socks, step) = input.pair()
+    let left = socks
+    let days: i64 = 0
+
+    while left > 0 {
+        days += 1
+        left -= 1
+
+        if days % step == 0 {
+            left += 1
+        }
+    }
+
+    shared.print("$days")
+}

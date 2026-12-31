@@ -1,0 +1,24 @@
+namespace sherlock_and_his_girlfriend
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let count = input.int().to_u64()
+    let is_composite: Vec<bool> = Vec.filled(count + 2, false)
+    let colors: Vec<str> = []
+
+    for price in 2..=count + 1 {
+        colors.push(if is_composite[price] { "2" } else { "1" })
+
+        if !is_composite[price] {
+            let other = price * price
+
+            while other <= count + 1 {
+                is_composite[other] = true
+                other += price
+            }
+        }
+    }
+
+    shared.print(if count <= 2 { "1" } else { "2" })
+    shared.print(std.text.join(colors, " "))
+}

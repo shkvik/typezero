@@ -1,0 +1,78 @@
+namespace game_of_ai_hard_version
+
+/// The power of the equation and its slope, both in the place of a series.
+priv struct Parts {
+    power: Vec<i64>
+    slope: Vec<i64>
+}
+
+priv fn parts_of(field: series.Series, root: Vec<i64>, size: u64) -> Parts {
+    let grown = field.exponent(root, size)
+    let inner = field.product(root, grown, size)
+    let left = field.from_one(inner)
+    let share = field.inverse(left, size)
+    let whole = field.product(field.product(root, inner, size), share, size)
+    let wide = field.product(root, field.sum(grown, inner), size)
+    let first = field.product(inner, left, size)
+    let both = field.product(field.sum(first, wide), share, size)
+    Parts { power: field.exponent(whole, size), slope: field.product(both, share, size) }
+}
+
+priv fn shifted(values: Vec<i64>) -> Vec<i64> {
+    let result: Vec<i64> = [0]
+
+    for index in 1..values.len() {
+        result.push(values[index - 1])
+    }
+
+    result
+}
+
+priv fn answers(most: u64, modulo: i64) -> Vec<i64> {
+    let size: u64 = 1
+
+    while size <= most {
+        size *= 2
+    }
+
+    let field = series.Series.new(2 * size, modulo)
+    let root: Vec<i64> = [0, 1]
+
+    while root.len() < size {
+        let next = 2 * root.len()
+
+        while root.len() < next {
+            root.push(0)
+        }
+
+        let parts = parts_of(field, root, next)
+        let goal = shifted(parts.power)
+        let bend = field.from_one(field.product(goal, parts.slope, next))
+        let gap: Vec<i64> = []
+
+        for index in 0..next {
+            gap.push((goal[index] - root[index] + modulo) % modulo)
+        }
+
+        root = field.sum(root, field.product(gap, field.inverse(bend, next), next))
+    }
+
+    let parts = parts_of(field, root, size)
+    let under = field.from_one(field.product(shifted(parts.power), parts.slope, size))
+    field.inverse(field.product(parts.power, under, size), size)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (most, modulo) = input.pair()
+    let found = answers(std.num.max(2, most).to_u64(), modulo)
+    let lines: Vec<str> = []
+    let factorial: i64 = 1
+
+    for index in 1..=most {
+        factorial = factorial * index % modulo
+        lines.push("${factorial * found[index.to_u64()] % modulo}")
+    }
+
+    shared.print(std.text.join(lines, "\n"))
+}

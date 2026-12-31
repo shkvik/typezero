@@ -1,0 +1,57 @@
+namespace subsequences_of_length_two
+
+priv fn raise(mut table: Vec<Vec<i64>>, row: u64, column: u64, value: i64) {
+    if row < table.len() && value > table[row][column] {
+        table[row][column] = value
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, limit) = input.pair()
+    let size = count.to_u64()
+    let moves = limit.to_u64()
+    let text = input.text()
+    let pair = input.text()
+    let first = pair.byte(0)
+    let second = pair.byte(1)
+
+    if first == second {
+        let own = std.num.min(size, text.count(pair[0..1]) + moves)
+        shared.print("${if own == 0 { 0 } else { own * (own - 1) / 2 }}")
+
+        return
+    }
+
+    let states: Vec<Vec<i64>> = Vec.filled(moves + 1, Vec.filled(size + 1, -1))
+    states[0][0] = 0
+
+    for letter in std.bytes.of_str(text) {
+        let next = states.clone()
+        let to_first: u64 = if letter == first { 0 } else { 1 }
+        let to_second: u64 = if letter == second { 0 } else { 1 }
+
+        for used in 0..=moves {
+            for firsts in 0..=size {
+                let own = states[used][firsts]
+
+                if own >= 0 {
+                    raise(mut next, used + to_first, firsts + 1, own)
+                    raise(mut next, used + to_second, firsts, own + firsts.to_i64())
+                }
+            }
+        }
+
+        states = next
+    }
+
+    let best: i64 = 0
+
+    for line in states {
+        for value in line {
+            best = std.num.max(best, value)
+        }
+    }
+
+    shared.print("$best")
+}

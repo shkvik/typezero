@@ -1,0 +1,10 @@
+namespace treasure_hunt
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let (x, y) = input.pair()
+    let wide = (numbers[0] - numbers[2]).abs()
+    let high = (numbers[1] - numbers[3]).abs()
+    shared.print(if wide % x == 0 && high % y == 0 && (wide / x + high / y) % 2 == 0 { "YES" } else { "NO" })
+}

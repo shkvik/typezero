@@ -1,0 +1,25 @@
+namespace arya_and_bran
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, wanted) = input.pair()
+    let stock: i64 = 0
+    let given: i64 = 0
+    let day: i64 = 0
+
+    for candies in input.ints() {
+        day += 1
+        stock += candies
+        let part = std.num.min(8, stock)
+        stock -= part
+        given += part
+
+        if given >= wanted {
+            shared.print("$day")
+
+            return
+        }
+    }
+
+    shared.print("-1")
+}

@@ -1,0 +1,28 @@
+namespace blown_garland
+
+priv fn dead_of(garland: str, color: str) -> i64 {
+    let dead: i64 = 0
+    let bulb = (garland.find(color) ?? 0) % 4
+
+    while bulb < garland.len() {
+        if garland.byte(bulb) == 33 {
+            dead += 1
+        }
+
+        bulb += 4
+    }
+
+    dead
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let garland = input.text()
+    let counts: Vec<str> = []
+
+    for color in ["R", "B", "Y", "G"] {
+        counts.push("${dead_of(garland, color)}")
+    }
+
+    shared.print(std.text.join(counts, " "))
+}

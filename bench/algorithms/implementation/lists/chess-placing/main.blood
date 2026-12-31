@@ -1,0 +1,19 @@
+namespace chess_placing
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let pieces = input.ints()
+    pieces.sort()
+    let black: i64 = 0
+    let white: i64 = 0
+    let goal: i64 = 1
+
+    for place in pieces {
+        black += (place - goal).abs()
+        white += (place - goal - 1).abs()
+        goal += 2
+    }
+
+    shared.print("${std.num.min(black, white)}")
+}

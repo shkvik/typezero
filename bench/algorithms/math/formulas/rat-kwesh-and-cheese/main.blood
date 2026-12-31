@@ -1,0 +1,64 @@
+namespace rat_kwesh_and_cheese
+
+priv struct Key {
+    name: str
+    sign: i64
+    size: f64
+}
+
+/// The logarithm of the logarithm of base^exponent, with a sign for a base below 1.
+priv fn key_of(name: str, base: f64, exponent: f64) -> Key {
+    if base == 1.0 {
+        return Key { name: name.clone(), sign: 0, size: 0.0 }
+    }
+
+    let size = exponent + base.ln().abs().ln()
+
+    if base > 1.0 {
+        Key { name: name.clone(), sign: 1, size }
+    } else {
+        Key { name: name.clone(), sign: -1, size: -size }
+    }
+}
+
+priv fn tower(name: str, base: f64, middle: f64, top: f64) -> Key {
+    key_of(name, base, top * middle.ln())
+}
+
+priv fn product(name: str, base: f64, one: f64, other: f64) -> Key {
+    key_of(name, base, one.ln() + other.ln())
+}
+
+priv fn is_less(one: Key, other: Key) -> bool {
+    one.sign < other.sign || one.sign == other.sign && one.size + 0.00000000001 < other.size
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.words().map { word => std.num.parse_f64(word) ?? 1.0 }
+    let x = numbers[0]
+    let y = numbers[1]
+    let z = numbers[2]
+    let powers: Vec<Key> = [
+        tower("x^y^z", x, y, z),
+        tower("x^z^y", x, z, y),
+        product("(x^y)^z", x, y, z),
+        product("(x^z)^y", x, z, y),
+        tower("y^x^z", y, x, z),
+        tower("y^z^x", y, z, x),
+        product("(y^x)^z", y, x, z),
+        product("(y^z)^x", y, z, x),
+        tower("z^x^y", z, x, y),
+        tower("z^y^x", z, y, x),
+        product("(z^x)^y", z, x, y),
+        product("(z^y)^x", z, y, x),
+    ]
+
+    for own in powers {
+        if !powers.any({ other => is_less(own, other) }) {
+            shared.print(own.name)
+
+            return
+        }
+    }
+}

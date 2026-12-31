@@ -1,0 +1,64 @@
+namespace chips_on_a_line
+
+/// The least number of Fibonacci numbers with such a sum.
+priv fn least(numbers: Vec<u64>, sum: u64) -> i64 {
+    let rest = sum
+    let count: i64 = 0
+    let index = numbers.len() - 1
+
+    while index >= 1 {
+        if numbers[index] <= rest {
+            rest -= numbers[index]
+            count += 1
+        }
+
+        index -= 1
+    }
+
+    count
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (given, places, cost) = input.triple()
+    let chips = given.to_u64()
+    let points = places.to_u64()
+    let numbers: Vec<u64> = [1, 1]
+
+    while numbers[numbers.len() - 1] <= 55 * chips {
+        numbers.push(numbers[numbers.len() - 1] + numbers[numbers.len() - 2])
+    }
+
+    let heaviest = numbers[points - 1]
+    // The ways to put the taken chips on the first points, by the sum.
+    let cells: Vec<Vec<i64>> = []
+
+    for _ in 0..points {
+        let row: Vec<i64> = Vec.filled(heaviest * chips + 1, 0)
+        row[0] = 1
+        cells.push(row)
+    }
+
+    for taken in 1..=chips {
+        for point in 0..points {
+            let step = numbers[point]
+
+            for back in 0..=heaviest * taken {
+                let sum = heaviest * taken - back
+                let before = if point > 0 { cells[point - 1][sum] } else { 0 }
+                let moved = if sum >= step { cells[point][sum - step] } else { 0 }
+                cells[point][sum] = (before + moved) % 998_244_353
+            }
+        }
+    }
+
+    let total: i64 = 0
+
+    for sum in 0..=heaviest * chips {
+        if least(numbers, sum) == cost {
+            total = (total + cells[points - 1][sum]) % 998_244_353
+        }
+    }
+
+    shared.print("$total")
+}

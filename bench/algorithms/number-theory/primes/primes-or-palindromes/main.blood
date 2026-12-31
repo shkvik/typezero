@@ -1,0 +1,43 @@
+namespace primes_or_palindromes
+
+priv fn is_palindrome(value: u64) -> bool {
+    let left = value
+    let backwards: u64 = 0
+
+    while left > 0 {
+        backwards = backwards * 10 + left % 10
+        left /= 10
+    }
+
+    backwards == value
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (top, bottom) = input.pair()
+    let size: u64 = 1_300_000
+    let is_composite: Vec<bool> = Vec.filled(size, false)
+    let primes: i64 = 0
+    let palindromes: i64 = 0
+    let best: u64 = 0
+
+    for value in 1..size {
+        if value > 1 && !is_composite[value] {
+            primes += 1
+            let place = value * value
+
+            while place < size {
+                is_composite[place] = true
+                place += value
+            }
+        }
+        if is_palindrome(value) {
+            palindromes += 1
+        }
+        if primes * bottom <= top * palindromes {
+            best = value
+        }
+    }
+
+    shared.print("$best")
+}

@@ -1,0 +1,19 @@
+namespace weather_tomorrow
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let days = input.ints()
+    let last = days.len() - 1
+    let step = days[1] - days[0]
+
+    for index in 1..=last {
+        if days[index] - days[index - 1] != step {
+            shared.print("${days[last]}")
+
+            return
+        }
+    }
+
+    shared.print("${days[last] + step}")
+}

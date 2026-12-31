@@ -1,0 +1,23 @@
+namespace flipping_game
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let cells = input.ints()
+    let best: i64 = 0
+
+    for from in 0..cells.len() {
+        for to in from..cells.len() {
+            let ones: i64 = 0
+
+            for index in 0..cells.len() {
+                let is_inside = index >= from && index <= to
+                ones += (if is_inside { 1 - cells[index] } else { cells[index] })
+            }
+
+            best = std.num.max(best, ones)
+        }
+    }
+
+    shared.print("$best")
+}

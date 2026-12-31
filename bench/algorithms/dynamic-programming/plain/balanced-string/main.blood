@@ -1,0 +1,34 @@
+namespace balanced_string
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let bits = input.text()
+    let noughts = bits.count("0")
+    let goal = noughts * (bits.len() - noughts) / 2
+    let width = goal + 1
+    // The changed letters by the count of noughts and by the pairs of a nought before a one.
+    let costs: Vec<i64> = Vec.filled((noughts + 1) * width, 1000)
+    costs[0] = 0
+
+    for index in 0..bits.len() {
+        let own = bits.byte(index).to_i64() - 48
+        let next: Vec<i64> = Vec.filled((noughts + 1) * width, 1000)
+
+        for count in 0..=noughts {
+            for pairs in 0..=goal {
+                let cell = count * width + pairs
+
+                if count < noughts {
+                    next[cell + width] = std.num.min(next[cell + width], costs[cell] + own)
+                }
+                if pairs + count <= goal {
+                    next[cell + count] = std.num.min(next[cell + count], costs[cell] + 1 - own)
+                }
+            }
+        }
+
+        costs = next
+    }
+
+    shared.print("${costs[noughts * width + goal] / 2}")
+}

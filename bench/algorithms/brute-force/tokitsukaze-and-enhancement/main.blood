@@ -1,0 +1,7 @@
+namespace tokitsukaze_and_enhancement
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let answers: Vec<str> = ["1 A", "0 A", "1 B", "2 A"]
+    shared.print(answers[(input.int() % 4).to_u64()])
+}

@@ -1,0 +1,25 @@
+namespace sky_full_of_stars
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let size = input.int()
+    let factorials = shared.Factorials.new(size, modulo)
+    let lines: i64 = 0
+    let crossed: i64 = 0
+    let row: i64 = 1
+
+    for left in 0..size {
+        let taken = size - left
+        let ways = factorials.choose(size, taken)
+        let sign = if taken % 2 == 1 { ways } else { modulo - ways }
+        let free = shared.power(row, size, modulo)
+        let own = free * shared.power(3, taken, modulo) % modulo
+        let mixed = (shared.power(row - 1, size, modulo) - free + modulo) % modulo
+        lines = (lines + sign * own) % modulo
+        crossed = (crossed + sign * mixed) % modulo
+        row = row * 3 % modulo
+    }
+
+    shared.print("${(2 * lines + 3 * crossed) % modulo}")
+}

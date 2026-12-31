@@ -1,0 +1,30 @@
+namespace remove_adjacent
+
+priv fn find_place(letters: Vec<u8>, letter: u8) -> Option<u64> {
+    for place in 0..letters.len() {
+        let is_before = place > 0 && letters[place - 1] == letter - 1
+        let is_after = place + 1 < letters.len() && letters[place + 1] == letter - 1
+
+        if letters[place] == letter && (is_before || is_after) {
+            return .Some(place)
+        }
+    }
+    .None
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int().to_u64()
+    let letters = std.bytes.of_str(input.text())
+    let letter: u8 = 'z'
+
+    while letter > 'a' {
+        if find_place(letters, letter) is .Some(place) {
+            letters.remove(place) ?? 0
+        } else {
+            letter -= 1
+        }
+    }
+
+    shared.print("${size - letters.len()}")
+}

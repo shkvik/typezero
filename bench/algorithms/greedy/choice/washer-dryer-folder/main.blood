@@ -1,0 +1,20 @@
+namespace washer_dryer_folder
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let pieces = numbers[0].to_u64()
+    let starts: Vec<i64> = Vec.filled(pieces, 0)
+
+    for index in 0..pieces {
+        for kind in 1u64..=3 {
+            let machines = numbers[kind].to_u64()
+
+            if index >= machines {
+                starts[index] = std.num.max(starts[index], starts[index - machines] + numbers[kind + 3])
+            }
+        }
+    }
+
+    shared.print("${starts[pieces - 1] + numbers[4] + numbers[5] + numbers[6]}")
+}

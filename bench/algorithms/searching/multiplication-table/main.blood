@@ -1,0 +1,30 @@
+namespace multiplication_table
+
+priv fn not_above(rows: i64, columns: i64, value: i64) -> i64 {
+    let count: i64 = 0
+
+    for row in 1..=rows {
+        count += std.num.min(columns, value / row)
+    }
+
+    count
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (rows, columns, place) = input.triple()
+    let low: i64 = 1
+    let high = rows * columns
+
+    while low < high {
+        let middle = (low + high) / 2
+
+        if not_above(rows, columns, middle) >= place {
+            high = middle
+        } else {
+            low = middle + 1
+        }
+    }
+
+    shared.print("$low")
+}

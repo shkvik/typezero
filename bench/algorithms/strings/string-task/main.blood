@@ -1,0 +1,15 @@
+namespace string_task
+
+pub fn process_string(text: str) -> str {
+    let vowels: [u8] = "aoyeui"
+    let result = ""
+
+    for letter in text.lower().chars() {
+        if !vowels.any({ vowel => letter == vowel.to_u32() }) {
+            result.push_byte('.')
+            result.push_char(letter)
+        }
+    }
+
+    result
+}

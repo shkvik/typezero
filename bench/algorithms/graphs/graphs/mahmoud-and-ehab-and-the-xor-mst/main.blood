@@ -1,0 +1,15 @@
+namespace mahmoud_and_ehab_and_the_xor_mst
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let last = input.int() - 1
+    let weight: i64 = 0
+    let bit: i64 = 1
+    // Each vertex is linked by an edge as heavy as its lowest bit.
+    while bit <= last {
+        weight += (last / bit - last / (2 * bit)) * bit
+        bit *= 2
+    }
+
+    shared.print("$weight")
+}

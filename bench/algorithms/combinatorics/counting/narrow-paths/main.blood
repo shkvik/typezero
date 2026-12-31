@@ -1,0 +1,21 @@
+namespace narrow_paths
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (columns, blocked) = input.pair()
+    let factorials = shared.Factorials.new(2 * columns, modulo)
+    let counts: Vec<i64> = [0]
+    let some: i64 = 0
+
+    for paths in 1..=columns {
+        let free = columns - 1 - paths
+        let inner = free * factorials.choose(free - 1, blocked - 2)
+        let count = (inner + 2 * factorials.choose(free, blocked - 1)) % modulo
+        counts.push(count)
+        some += count
+    }
+
+    counts[0] = ((factorials.choose(2 * columns - 2, blocked) - some) % modulo + modulo) % modulo
+    shared.print(std.text.join(counts.map({ count => "$count" }), " "))
+}

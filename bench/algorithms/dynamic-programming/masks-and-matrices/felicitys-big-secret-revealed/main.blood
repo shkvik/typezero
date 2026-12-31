@@ -1,0 +1,60 @@
+namespace felicitys_big_secret_revealed
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let masks: u64 = 1048576
+    let size = input.int().to_u64()
+    let bits = input.text()
+    // The ways to come to a place with the set of numbers that are cut out; a number has up to five bits.
+    let rows: Vec<Vec<i64>> = []
+
+    for _ in 0u64..6 {
+        rows.push(Vec.filled(masks, 0))
+    }
+
+    let pending: Vec<i64> = Vec.filled(masks, 0)
+    let total: i64 = 0
+
+    for place in 0..=size {
+        let own = place % 6
+
+        for most in 1u64..=20 {
+            total += rows[own][(1u64 << most) - 1]
+        }
+
+        let is_kept = place > 0 && bits.byte(place - 1) == 48
+
+        for mask in 0..masks {
+            pending[mask] = if is_kept { (pending[mask] + rows[own][mask]) % modulo } else { rows[own][mask] }
+            rows[own][mask] = 0
+        }
+
+        pending[0] += 1
+
+        if place == size || bits.byte(place) == 48 {
+            continue
+        }
+
+        let value: u64 = 0
+
+        for length in 1..=std.num.min(5, size - place) {
+            value = value * 2 + bits.byte(place + length - 1).to_u64() - 48
+
+            if value > 20 {
+                break
+            }
+
+            let goal = (place + length) % 6
+            let bit = 1u64 << value - 1
+
+            for mask in 0..masks {
+                if pending[mask] > 0 {
+                    rows[goal][mask | bit] = (rows[goal][mask | bit] + pending[mask]) % modulo
+                }
+            }
+        }
+    }
+
+    shared.print("${total % modulo}")
+}

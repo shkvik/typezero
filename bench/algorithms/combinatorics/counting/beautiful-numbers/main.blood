@@ -1,0 +1,31 @@
+namespace beautiful_numbers
+
+priv fn is_good(value: i64, a: i64, b: i64) -> bool {
+    let rest = value
+
+    while rest > 0 {
+        if rest % 10 != a && rest % 10 != b {
+            return false
+        }
+
+        rest /= 10
+    }
+
+    true
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (a, b, length) = input.triple()
+    let factorials = shared.Factorials.new(length, modulo)
+    let total: i64 = 0
+
+    for count in 0..=length {
+        if is_good(count * a + (length - count) * b, a, b) {
+            total = (total + factorials.choose(length, count)) % modulo
+        }
+    }
+
+    shared.print("$total")
+}

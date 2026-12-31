@@ -1,0 +1,9 @@
+namespace diplomas_and_certificates
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (students, ratio) = input.pair()
+    let diplomas = students / 2 / (ratio + 1)
+    let certificates = diplomas * ratio
+    shared.print("$diplomas $certificates ${students - diplomas - certificates}")
+}

@@ -1,0 +1,17 @@
+namespace code_obfuscation
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let next: u8 = 'a'
+    let is_possible = true
+
+    for letter in std.bytes.of_str(input.text()) {
+        is_possible = is_possible && letter <= next
+
+        if letter == next {
+            next += 1
+        }
+    }
+
+    shared.print(if is_possible { "YES" } else { "NO" })
+}

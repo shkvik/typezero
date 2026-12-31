@@ -1,0 +1,9 @@
+namespace triangle_6_a
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let sticks = input.ints()
+    sticks.sort()
+    let best = std.num.max(sticks[0] + sticks[1] - sticks[2], sticks[1] + sticks[2] - sticks[3])
+    shared.print(if best > 0 { "TRIANGLE" } else if best == 0 { "SEGMENT" } else { "IMPOSSIBLE" })
+}

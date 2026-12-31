@@ -1,0 +1,47 @@
+namespace camels
+
+priv fn table(humps: u64) -> Vec<Vec<i64>> {
+    let result: Vec<Vec<i64>> = []
+
+    for _ in 0u64..5 {
+        result.push(Vec.filled(humps + 2, 0))
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, given) = input.pair()
+    let humps = given.to_u64()
+    // The camels by the last height and the number of humps, going up or down at the end.
+    let up = table(humps)
+    let down = table(humps)
+
+    for second in 2u64..5 {
+        up[second][1] = second.to_i64() - 1
+    }
+
+    for _ in 3..=count {
+        let next_up = table(humps)
+        let next_down = table(humps)
+
+        for before in 1u64..5 {
+            for height in 1u64..5 {
+                for hump in 1..=humps {
+                    if height > before {
+                        next_up[height][hump] += up[before][hump]
+                        next_up[height][hump + 1] += down[before][hump]
+                    } else if height < before {
+                        next_down[height][hump] += up[before][hump] + down[before][hump]
+                    }
+                }
+            }
+        }
+
+        up = next_up
+        down = next_down
+    }
+
+    shared.print("${down[1][humps] + down[2][humps] + down[3][humps] + down[4][humps]}")
+}

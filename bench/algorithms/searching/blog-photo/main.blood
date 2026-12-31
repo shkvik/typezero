@@ -1,0 +1,33 @@
+namespace blog_photo
+
+priv fn is_better(height: i64, width: i64, best_height: i64, best_width: i64) -> bool {
+    let area = height * width
+    let best = best_height * best_width
+    area > best || area == best && height > best_height
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (height, width) = input.pair()
+    let best_height: i64 = 0
+    let best_width: i64 = 0
+    let side: i64 = 1
+
+    while side <= std.num.max(height, width) {
+        let across = std.num.min(width, side * 5 / 4)
+        let down = std.num.min(height, side * 5 / 4)
+
+        if side <= height && across * 5 >= side * 4 && is_better(side, across, best_height, best_width) {
+            best_height = side
+            best_width = across
+        }
+        if side <= width && down * 5 >= side * 4 && is_better(down, side, best_height, best_width) {
+            best_height = down
+            best_width = side
+        }
+
+        side *= 2
+    }
+
+    shared.print("$best_height $best_width")
+}

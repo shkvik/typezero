@@ -1,0 +1,27 @@
+namespace jabber_id
+
+priv fn is_word(text: str) -> bool {
+    let is_plain = std.bytes.of_str(text).all({ letter => std.text.is_ascii_alnum(letter) || letter == '_' })
+    text.len() >= 1 && text.len() <= 16 && is_plain
+}
+
+priv fn is_correct(text: str) -> bool {
+    let parts = text.split("@")
+
+    if parts.len() != 2 || !is_word(parts[0]) {
+        return false
+    }
+
+    let places = parts[1].split("/")
+
+    if places.len() > 2 || places.len() == 2 && !is_word(places[1]) {
+        return false
+    }
+
+    places[0].len() <= 32 && places[0].split(".").all({ word => is_word(word) })
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    shared.print(if is_correct(input.text()) { "YES" } else { "NO" })
+}

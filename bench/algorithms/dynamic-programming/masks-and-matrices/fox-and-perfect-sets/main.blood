@@ -1,0 +1,41 @@
+namespace fox_and_perfect_sets
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let most = input.int()
+    // The spaces of each rank: those whose largest number is equal to the start of the limit, and the smaller ones.
+    let tight: Vec<i64> = [1]
+    let loose: Vec<i64> = [0]
+    let bit: i64 = 536870912
+
+    while bit > 0 {
+        let is_one = most & bit != 0
+        let next_tight: Vec<i64> = []
+        let next_loose: Vec<i64> = []
+        tight.push(0)
+        loose.push(0)
+
+        for rank in 0..tight.len() {
+            let odd = if rank > 0 { 1i64 << rank.to_i64() - 1 } else { 0 }
+            let even = if rank > 0 { odd } else { 1 }
+            let lower_tight = if rank > 0 { tight[rank - 1] } else { 0 }
+            let lower_loose = if rank > 0 { loose[rank - 1] } else { 0 }
+            let smaller = loose[rank] * (even + odd) + lower_loose
+
+            if is_one {
+                next_tight.push((tight[rank] * odd + lower_tight) % modulo)
+                next_loose.push((smaller + tight[rank] * even) % modulo)
+            } else {
+                next_tight.push(tight[rank] * even % modulo)
+                next_loose.push(smaller % modulo)
+            }
+        }
+
+        tight = next_tight
+        loose = next_loose
+        bit /= 2
+    }
+
+    shared.print("${(shared.sum_of(tight) + shared.sum_of(loose)) % modulo}")
+}

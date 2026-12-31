@@ -1,0 +1,7 @@
+namespace vasya_the_hipster
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (red, blue) = input.pair()
+    shared.print("${std.num.min(red, blue)} ${(red - blue).abs() / 2}")
+}

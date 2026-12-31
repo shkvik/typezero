@@ -1,0 +1,100 @@
+namespace subsequences_return
+
+priv fn one(size: u64) -> Vec<Vec<i64>> {
+    let result: Vec<Vec<i64>> = []
+
+    for row in 0..size {
+        let line: Vec<i64> = Vec.filled(size, 0)
+        line[row] = 1
+        result.push(line)
+    }
+
+    result
+}
+
+priv fn applied(vector: Vec<i64>, matrix: Vec<Vec<i64>>) -> Vec<i64> {
+    let size = vector.len()
+    let result: Vec<i64> = Vec.filled(size, 0)
+
+    for row in 0..size {
+        for column in 0..size {
+            result[column] = (result[column] + vector[row] * matrix[row][column]) % 1_000_000_007
+        }
+    }
+
+    result
+}
+
+priv fn times(first: Vec<Vec<i64>>, second: Vec<Vec<i64>>) -> Vec<Vec<i64>> {
+    first.map { row => applied(row, second) }
+}
+
+/// The blocks that are longer by the base: each one goes over all the shifts of the shorter ones.
+priv fn next_level(level: Vec<Vec<Vec<i64>>>) -> Vec<Vec<Vec<i64>>> {
+    let base = level.len()
+    let prefixes: Vec<Vec<Vec<i64>>> = [one(base + 1)]
+    let suffixes: Vec<Vec<Vec<i64>>> = [one(base + 1)]
+
+    for index in 0..base {
+        let longer = times(prefixes[index], level[index])
+        prefixes.push(longer)
+        let other = times(level[base - 1 - index], suffixes[index])
+        suffixes.push(other)
+    }
+
+    let result: Vec<Vec<Vec<i64>>> = []
+
+    for shift in 0..base {
+        result.push(times(suffixes[base - shift], prefixes[shift]))
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (length, letters) = input.pair()
+    let base = letters.to_u64()
+    let steps: Vec<Vec<Vec<i64>>> = []
+
+    for letter in 0..base {
+        let step = one(base + 1)
+
+        for row in 0..=base {
+            step[row][letter] = 1
+        }
+
+        steps.push(step)
+    }
+
+    let levels: Vec<Vec<Vec<Vec<i64>>>> = [steps]
+    let digits: Vec<u64> = []
+    let left = length
+
+    while left > 0 {
+        digits.push((left % letters).to_u64())
+        left /= letters
+
+        if left > 0 {
+            let next = next_level(levels[levels.len() - 1])
+            levels.push(next)
+        }
+    }
+
+    let vector: Vec<i64> = Vec.filled(base + 1, 0)
+    vector[base] = 1
+    let shift: u64 = 0
+    let level = digits.len()
+
+    while level > 0 {
+        level -= 1
+
+        for digit in 0..digits[level] {
+            vector = applied(vector, levels[level][(shift + digit) % base])
+        }
+
+        shift += digits[level]
+    }
+
+    shared.print("${shared.sum_of(vector) % 1_000_000_007}")
+}

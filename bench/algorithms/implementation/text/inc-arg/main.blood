@@ -1,0 +1,8 @@
+namespace inc_arg
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int().to_u64()
+    let place = input.text().find("0") ?? size
+    shared.print("${std.num.min(size, place + 1)}")
+}

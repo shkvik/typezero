@@ -1,0 +1,8 @@
+namespace nearly_lucky_number
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let number = input.text()
+    let lucky = number.count("4") + number.count("7")
+    shared.print(if lucky == 4 || lucky == 7 { "YES" } else { "NO" })
+}

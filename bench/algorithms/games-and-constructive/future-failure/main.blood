@@ -1,0 +1,87 @@
+namespace future_failure
+
+/// The orders of letters where the first player loses: the counts of the letters split the bits of the length.
+priv fn losing(length: i64, letters: i64, modulo: i64) -> i64 {
+    let factorials = shared.Factorials.new(length, modulo)
+    let bits: Vec<i64> = []
+    let unit: i64 = 1
+
+    while unit <= length {
+        if length & unit != 0 {
+            bits.push(unit)
+        }
+
+        unit *= 2
+    }
+
+    let count = bits.len()
+    let all = 1u64 << count
+    let inverses: Vec<i64> = []
+
+    for index in 0..=count.to_i64() {
+        inverses.push(shared.power(index, modulo - 2, modulo))
+    }
+
+    // The sums over the parts of each set of bits, by the size of the part.
+    let cells: Vec<Vec<i64>> = []
+    let sizes: Vec<u64> = []
+
+    for mask in 0..all {
+        let value: i64 = 0
+        let size: u64 = 0
+
+        for index in 0..count {
+            if mask >> index & 1 == 1 {
+                value += bits[index]
+                size += 1
+            }
+        }
+
+        let row: Vec<i64> = Vec.filled(count + 1, 0)
+        row[size] = shared.power(factorials.of(value), modulo - 2, modulo)
+        cells.push(row)
+        sizes.push(size)
+    }
+
+    for index in 0..count {
+        let bit = 1u64 << index
+
+        for mask in 0..all {
+            if mask & bit != 0 {
+                for rank in 0..=count {
+                    cells[mask][rank] = (cells[mask][rank] + cells[mask ^ bit][rank]) % modulo
+                }
+            }
+        }
+    }
+
+    let total: i64 = 0
+
+    for mask in 0..all {
+        // The power of a polynomial, each coefficient from the ones before it.
+        let own: Vec<i64> = [1]
+
+        for rank in 1..=count {
+            let sum: i64 = 0
+
+            for part in 1..=rank {
+                let factor = letters * part.to_i64() - (rank - part).to_i64()
+                sum = (sum + factor * (cells[mask][part] * own[rank - part] % modulo)) % modulo
+            }
+
+            own.push((sum + modulo) % modulo * inverses[rank] % modulo)
+        }
+
+        total += (if (count - sizes[mask]) % 2 == 0 { own[count] } else { modulo - own[count] })
+    }
+
+    total % modulo * factorials.of(length) % modulo
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (length, letters, modulo) = input.triple()
+    let all = shared.power(letters, length, modulo)
+    let lost = if length % 2 == 1 { 0 } else { losing(length, letters, modulo) }
+    shared.print("${(all - lost + modulo) % modulo}")
+}

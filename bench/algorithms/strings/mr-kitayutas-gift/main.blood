@@ -1,0 +1,135 @@
+namespace mr_kitayutas_gift
+
+priv fn product(one: Vec<i64>, other: Vec<i64>) -> Vec<i64> {
+    let result: Vec<i64> = Vec.filled(one.len() + other.len() - 1, 0)
+
+    for i in 0..one.len() {
+        if one[i] == 0 {
+            continue
+        }
+
+        for j in 0..other.len() {
+            result[i + j] = (result[i + j] + one[i] * other[j]) % 10007
+        }
+    }
+
+    result
+}
+
+priv fn powers_of(loops: i64, most: u64) -> Vec<Vec<i64>> {
+    let list: Vec<Vec<i64>> = [[1]]
+
+    for step in 0..most {
+        list.push(product(list[step], [1, 10007 - loops]))
+    }
+
+    list
+}
+
+priv fn half_of(series: Vec<i64>, from: u64) -> Vec<i64> {
+    let result: Vec<i64> = []
+    let index = from
+
+    while index < series.len() {
+        result.push(series[index])
+        index += 2
+    }
+
+    result
+}
+
+priv fn coefficient(over: Vec<i64>, under: Vec<i64>, place: u64) -> i64 {
+    let top = over.clone()
+    let bottom = under.clone()
+    let rest = place
+
+    while rest > 0 {
+        let turned = bottom.clone()
+
+        for index in 0..turned.len() {
+            if index % 2 == 1 {
+                turned[index] = (10007 - turned[index]) % 10007
+            }
+        }
+
+        top = half_of(product(top, turned), rest % 2)
+        bottom = half_of(product(bottom, turned), 0)
+        rest /= 2
+    }
+
+    shared.at(top, 0) * shared.power(bottom[0], 10005, 10007) % 10007
+}
+
+priv fn palindromes(counts: Vec<i64>, place: u64, has_end: bool) -> i64 {
+    let size = counts.len() - 1
+    let reds = powers_of(24, size)
+    let greens = powers_of(25, size / 2 + 1)
+    let over: Vec<i64> = Vec.filled(2 * size + 5, 0)
+
+    for red in 0..size {
+        let count = counts[red] % 10007
+        let green = (size - red + 1) / 2
+
+        if count == 0 {
+            continue
+        }
+
+        let rest = product(reds[size - red], greens[size / 2 + 1 - green])
+
+        for index in 0..rest.len() {
+            over[red + green + index] = (over[red + green + index] + rest[index] * count) % 10007
+        }
+    }
+
+    let under = product(reds[size], greens[size / 2 + 1])
+
+    if has_end {
+        under = product(under, [1, 9981])
+    }
+
+    coefficient(over, under, place)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let text = input.text()
+    let size = text.len()
+    let length = size + input.int().to_u64()
+    let paths: Vec<Vec<Vec<i64>>> = Vec.filled(size, Vec.filled(size, Vec.filled(size + 1, 0)))
+    let ends: Vec<i64> = Vec.filled(size + 1, 0)
+    let pairs: Vec<i64> = Vec.filled(size + 1, 0)
+    paths[0][size - 1][0] = 1
+
+    for index in 0..size {
+        let span = size - 1 - index
+
+        for left in 0..size - span {
+            let right = left + span
+
+            for red in 0..size {
+                let count = paths[left][right][red] % 10007
+
+                if count == 0 {
+                    continue
+                }
+                if text.byte(left) != text.byte(right) {
+                    paths[left + 1][right][red + 1] += count
+                    paths[left][right - 1][red + 1] += count
+                } else if span > 1 {
+                    paths[left + 1][right - 1][red] += count
+                } else {
+                    ends[red] += count
+                    pairs[red] += span.to_i64() * count
+                }
+            }
+        }
+    }
+
+    let answer = palindromes(ends, (length + 1) / 2, true)
+
+    if length % 2 == 1 {
+        answer = (answer - palindromes(pairs, (length + 1) / 2, false) + 10007) % 10007
+    }
+
+    shared.print("$answer")
+}

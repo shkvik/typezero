@@ -1,0 +1,46 @@
+namespace robot_cleaner_revisit
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let share = shared.power(100, modulo - 2, modulo)
+
+    for _ in 0..input.int() {
+        let numbers = input.ints()
+        let rows = numbers[0]
+        let columns = numbers[1]
+        let row = numbers[2]
+        let column = numbers[3]
+        let missed = (100 - numbers[6]) * share % modulo
+        let first = 2 * (rows - 1)
+        let second = 2 * (columns - 1)
+        let step_row: i64 = 1
+        let step_column: i64 = 1
+        let product: i64 = 1
+        let sum: i64 = 0
+
+        for _ in 0..first / common(first, second) * second {
+            if row == numbers[4] || column == numbers[5] {
+                product = product * missed % modulo
+            }
+
+            sum = (sum + product) % modulo
+
+            if row + step_row < 1 || row + step_row > rows {
+                step_row = -step_row
+            }
+            if column + step_column < 1 || column + step_column > columns {
+                step_column = -step_column
+            }
+
+            row += step_row
+            column += step_column
+        }
+
+        shared.print("${sum * shared.power((1 - product + modulo) % modulo, modulo - 2, modulo) % modulo}")
+    }
+}

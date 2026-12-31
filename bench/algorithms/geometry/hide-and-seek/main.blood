@@ -1,0 +1,95 @@
+namespace hide_and_seek
+
+@derive(Copy)
+priv struct Point {
+    x: f64
+    y: f64
+}
+
+@derive(Copy)
+priv struct Line {
+    from: Point
+    to: Point
+}
+
+priv fn point_of(numbers: Vec<i64>, place: u64) -> Point {
+    Point { x: numbers[place].to_f64(), y: numbers[place + 1].to_f64() }
+}
+
+priv fn cross(line: Line, point: Point) -> f64 {
+    (line.to.x - line.from.x) * (point.y - line.from.y) - (line.to.y - line.from.y) * (point.x - line.from.x)
+}
+
+priv fn side(line: Line, point: Point) -> i64 {
+    let value = cross(line, point)
+
+    if value.abs() < 0.00000001 {
+        return 0
+    }
+    if value > 0.0 { 1 } else { -1 }
+}
+
+priv fn fits(value: f64, one: f64, other: f64) -> bool {
+    let low = if one < other { one } else { other }
+    let high = if one < other { other } else { one }
+    value >= low - 0.00000001 && value <= high + 0.00000001
+}
+
+/// If a point is inside of the box of the line.
+priv fn has(line: Line, point: Point) -> bool {
+    fits(point.x, line.from.x, line.to.x) && fits(point.y, line.from.y, line.to.y)
+}
+
+priv fn is_crossed(line: Line, other: Line) -> bool {
+    let first = side(line, other.from)
+    let second = side(line, other.to)
+
+    if first == 0 && second == 0 {
+        return has(line, other.from) || has(line, other.to) || has(other, line.from)
+    }
+
+    first * second <= 0 && side(other, line.from) * side(other, line.to) <= 0
+}
+
+priv fn along(line: Line, point: Point) -> f64 {
+    let wide = line.to.x - line.from.x
+    let high = line.to.y - line.from.y
+    ((point.x - line.from.x) * wide + (point.y - line.from.y) * high) / (wide * wide + high * high)
+}
+
+priv fn can_see(victor: Point, peter: Point, wall: Line, mirror: Line) -> bool {
+    let first = side(mirror, victor)
+    let second = side(mirror, peter)
+    let direct = Line { from: victor, to: peter }
+
+    if !is_crossed(direct, wall) && (first == 0 && second == 0 || !is_crossed(direct, mirror)) {
+        return true
+    }
+    if first == 0 || first != second {
+        return false
+    }
+
+    let own = cross(mirror, victor).abs()
+    let other = cross(mirror, peter).abs()
+    let place = (along(mirror, victor) * other + along(mirror, peter) * own) / (own + other)
+
+    if place < -0.00000001 || place > 1.00000001 {
+        return false
+    }
+
+    let x = mirror.from.x + (mirror.to.x - mirror.from.x) * place
+    let y = mirror.from.y + (mirror.to.y - mirror.from.y) * place
+    let middle = Point { x, y }
+    !is_crossed(Line { from: victor, to: middle }, wall) && !is_crossed(Line { from: peter, to: middle }, wall)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let victor = point_of(input.ints(), 0)
+    let peter = point_of(input.ints(), 0)
+    let ends = input.ints()
+    let sides = input.ints()
+    let wall = Line { from: point_of(ends, 0), to: point_of(ends, 2) }
+    let mirror = Line { from: point_of(sides, 0), to: point_of(sides, 2) }
+    shared.print(if can_see(victor, peter, wall, mirror) { "YES" } else { "NO" })
+}

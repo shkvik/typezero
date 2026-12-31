@@ -1,0 +1,34 @@
+namespace smallest_number
+
+priv fn smallest(numbers: Vec<i64>, signs: Vec<str>) -> i64 {
+    let size = numbers.len()
+
+    if size == 1 {
+        return numbers[0]
+    }
+
+    let best = std.i64.MAX
+
+    for i in 0..size {
+        for j in i + 1..size {
+            let rest: Vec<i64> = []
+
+            for index in 0..size {
+                if index != i && index != j {
+                    rest.push(numbers[index])
+                }
+            }
+
+            rest.push(if signs[4 - size] == "+" { numbers[i] + numbers[j] } else { numbers[i] * numbers[j] })
+            best = std.num.min(best, smallest(rest, signs))
+        }
+    }
+
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    shared.print("${smallest(numbers, input.words())}")
+}

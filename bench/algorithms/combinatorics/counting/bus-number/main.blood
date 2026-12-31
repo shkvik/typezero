@@ -1,0 +1,53 @@
+namespace bus_number
+
+priv fn factorial(count: i64) -> i64 {
+    let result: i64 = 1
+
+    for factor in 1..=count {
+        result *= factor
+    }
+
+    result
+}
+
+priv fn orders(taken: Vec<i64>) -> i64 {
+    taken.fold(factorial(shared.sum_of(taken)), { ways, count => ways / factorial(count) })
+}
+
+priv fn variants(counts: Vec<i64>, mut taken: Vec<i64>) -> i64 {
+    if taken.len() == 10 {
+        let result = orders(taken)
+
+        if taken[0] > 0 {
+            taken[0] -= 1
+            result -= orders(taken)
+            taken[0] += 1
+        }
+
+        return result
+    }
+
+    let most = counts[taken.len()]
+    let total: i64 = 0
+
+    for count in std.num.min(1, most)..=most {
+        taken.push(count)
+        total += variants(counts, mut taken)
+        taken.pop() ?? 0
+    }
+
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let number = input.text()
+    let counts: Vec<i64> = Vec.filled(10, 0)
+
+    for index in 0..number.len() {
+        counts[number.byte(index).to_u64() - 48] += 1
+    }
+
+    let taken: Vec<i64> = []
+    shared.print("${variants(counts, mut taken)}")
+}

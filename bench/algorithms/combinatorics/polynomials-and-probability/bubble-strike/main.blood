@@ -1,0 +1,32 @@
+namespace bubble_strike
+
+priv fn pairs(count: i64) -> i64 {
+    count * (count - 1) / 2
+}
+
+priv fn triples(count: i64) -> i64 {
+    count * (count - 1) * (count - 2) / 6
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let words = input.words()
+    let maps = std.num.parse_i64(words[0]) ?? 0
+    let parts = words[1].split(".")
+    let part = if parts.len() > 1 { "${parts[1]}0000" } else { "0000" }
+    let wanted = std.num.parse_i64("${parts[0]}${part[0..4]}") ?? 0
+    let studied: i64 = 0
+
+    while true {
+        let other = maps - studied
+        let good = 2 * triples(studied) + 2 * pairs(studied) * other + studied * pairs(other)
+
+        if good * 10_000 >= 2 * triples(maps) * wanted {
+            break
+        }
+
+        studied += 1
+    }
+
+    shared.print("$studied")
+}

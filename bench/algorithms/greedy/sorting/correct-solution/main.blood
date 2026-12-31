@@ -1,0 +1,10 @@
+namespace correct_solution
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let digits = std.bytes.of_str(input.text())
+    let answer = std.bytes.of_str(input.text())
+    digits.sort()
+    digits.swap(0, digits.find_index({ digit => digit != '0' }) ?? 0)
+    shared.print(if digits == answer { "OK" } else { "WRONG_ANSWER" })
+}

@@ -1,0 +1,9 @@
+namespace infinite_sequence
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (first, wanted, step) = input.triple()
+    let gap = wanted - first
+    let is_member = if step == 0 { gap == 0 } else { gap % step == 0 && gap / step >= 0 }
+    shared.print(if is_member { "YES" } else { "NO" })
+}

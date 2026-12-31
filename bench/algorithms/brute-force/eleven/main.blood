@@ -1,0 +1,24 @@
+namespace eleven
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let length = input.int()
+    let members: Set<i64> = Set.new()
+    let now: i64 = 1
+    let next: i64 = 1
+
+    while now <= length {
+        members.insert(now)
+        let sum = now + next
+        now = next
+        next = sum
+    }
+
+    let name = ""
+
+    for place in 1..=length {
+        name.push(if members.contains(place) { "O" } else { "o" })
+    }
+
+    shared.print(name)
+}

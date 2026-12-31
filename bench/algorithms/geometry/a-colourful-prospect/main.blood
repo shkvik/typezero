@@ -1,0 +1,99 @@
+namespace a_colourful_prospect
+
+@derive(Copy)
+priv struct Circle {
+    x: i64
+    y: i64
+    radius: i64
+}
+
+@derive(Copy)
+priv struct Point {
+    x: f64
+    y: f64
+}
+
+priv fn meeting(one: Circle, other: Circle) -> Vec<Point> {
+    let x = other.x - one.x
+    let y = other.y - one.y
+    let square = x * x + y * y
+    let sum = one.radius + other.radius
+    let difference = one.radius - other.radius
+
+    if square == 0 || square > sum * sum || square < difference * difference {
+        return []
+    }
+
+    let own = one.radius * one.radius
+    let along = (square + own - other.radius * other.radius).to_f64() / (2 * square).to_f64()
+    let wide = x.to_f64()
+    let high = y.to_f64()
+    let middle = Point { x: one.x.to_f64() + along * wide, y: one.y.to_f64() + along * high }
+
+    if square == sum * sum || square == difference * difference {
+        return [middle]
+    }
+
+    let rest = own.to_f64() / square.to_f64() - along * along
+    let aside = if rest > 0.0 { rest.sqrt() } else { 0.0 }
+    [
+        Point { x: middle.x - aside * high, y: middle.y + aside * wide },
+        Point { x: middle.x + aside * high, y: middle.y - aside * wide }
+    ]
+}
+
+priv fn collect(mut points: Vec<Point>, more: Vec<Point>) {
+    for point in more {
+        if !points.any({ other => (other.x - point.x).abs() + (other.y - point.y).abs() < 0.0000001 }) {
+            points.push(point)
+        }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let circles: Vec<Circle> = []
+    let parts: Vec<u64> = []
+
+    for index in 0..input.int().to_u64() {
+        let (x, y, radius) = input.triple()
+        circles.push(Circle { x, y, radius })
+        parts.push(index)
+    }
+
+    let all: Vec<Point> = []
+    let arcs: u64 = 0
+
+    for index in 0..circles.len() {
+        let own: Vec<Point> = []
+
+        for other in 0..circles.len() {
+            if other == index {
+                continue
+            }
+
+            let points = meeting(circles[index], circles[other])
+            collect(mut own, points)
+
+            if points.is_empty() {
+                continue
+            }
+
+            let from = parts[index]
+            let to = parts[other]
+
+            for place in 0..parts.len() {
+                if parts[place] == from {
+                    parts[place] = to
+                }
+            }
+        }
+
+        arcs += own.len()
+        collect(mut all, own)
+    }
+
+    parts.sort()
+    parts.dedup()
+    shared.print("${arcs + parts.len() + 1 - all.len()}")
+}

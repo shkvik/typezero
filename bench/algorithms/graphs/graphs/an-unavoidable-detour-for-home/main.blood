@@ -1,0 +1,90 @@
+namespace an_unavoidable_detour_for_home
+
+priv struct Layers {
+    factorials: shared.Factorials
+    known: Map<(i64, i64, i64), i64>
+    modulo: i64
+}
+
+/// The ways to link new towns with a layer where so many towns have one and two free ends.
+priv fn Layers.ways(mut own: Layers, news: i64, ones: i64, twos: i64) -> i64 {
+    if news < 0 || ones < 0 || twos < 0 {
+        return 0
+    }
+    if news + ones + twos == 0 {
+        return 1
+    }
+
+    let ready = own.known.lookup((news, ones, twos)) ?? -1
+
+    if ready >= 0 {
+        return ready
+    }
+
+    let modulo = own.modulo
+    let ways: i64 = 0
+
+    if news > 0 {
+        ways += ones * own.ways(news - 1, ones - 1, twos)
+        ways += twos * own.ways(news - 1, ones + 1, twos - 1)
+    } else if ones > 0 {
+        for inner in 0..=twos {
+            let rest = own.ways(0, ones - 2, twos - inner)
+            ways = (ways + own.factorials.arrange(twos, inner) * rest % modulo * (ones - 1)) % modulo
+        }
+    } else {
+        for others in 2i64..twos {
+            let rings = own.factorials.arrange(twos - 1, others) * ((modulo + 1) / 2) % modulo
+            ways = (ways + rings * own.ways(0, 0, twos - 1 - others)) % modulo
+        }
+    }
+
+    own.known.insert((news, ones, twos), ways % modulo)
+    ways % modulo
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let towns = input.int()
+    let sums: Vec<i64> = [0]
+
+    for degree in input.ints() {
+        sums.push(sums[sums.len() - 1] + degree - 2)
+    }
+
+    let layers = Layers { factorials: shared.Factorials.new(towns, modulo), known: Map.new(), modulo }
+    let size = towns.to_u64() + 1
+    let ways: Vec<Vec<i64>> = Vec.filled(size, Vec.filled(size, 0))
+    let first = sums[1] + 2
+
+    if first < towns {
+        ways[first.to_u64() + 1][first.to_u64()] = 1
+    }
+
+    let answer: i64 = 0
+
+    for done in first + 1..=towns {
+        for last in 1i64..done {
+            let count = ways[done.to_u64()][last.to_u64()]
+
+            if count == 0 {
+                continue
+            }
+
+            let twos = sums[done.to_u64()] - sums[(done - last).to_u64()]
+
+            if done == towns {
+                answer = (answer + count * layers.ways(0, last - twos, twos)) % modulo
+            }
+
+            for news in 1i64..=towns - done {
+                let row = (done + news).to_u64()
+                let own = count * layers.ways(news, last - twos, twos)
+                ways[row][news.to_u64()] = (ways[row][news.to_u64()] + own) % modulo
+            }
+        }
+    }
+
+    shared.print("$answer")
+}

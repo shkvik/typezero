@@ -1,0 +1,28 @@
+namespace the_great_game
+
+priv fn beats(one: u8, other: u8) -> bool {
+    one == '[' && other == '(' || one == '(' && other == '8' || one == '8' && other == '['
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let first = input.text()
+    let second = input.text()
+    let score: i64 = 0
+
+    for index in 0..first.len() / 2 {
+        let one = first.byte(2 * index)
+        let other = second.byte(2 * index)
+
+        if beats(one, other) {
+            score += 1
+        } else if beats(other, one) {
+            score -= 1
+        }
+    }
+    if score == 0 {
+        shared.print("TIE")
+    } else {
+        shared.print(if score > 0 { "TEAM 1 WINS" } else { "TEAM 2 WINS" })
+    }
+}

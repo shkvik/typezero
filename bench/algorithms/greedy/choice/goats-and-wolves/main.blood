@@ -1,0 +1,110 @@
+namespace goats_and_wolves
+
+priv struct Banks {
+    animals: i64
+    width: i64
+    steps: Vec<i64>
+    next: Vec<i64>
+    queue: Vec<i64>
+}
+
+/// The first place from the given one on that is not visited yet.
+priv fn free_from(mut banks: Banks, start: i64) -> i64 {
+    let root = start
+
+    while banks.next[root.to_u64()] != root {
+        root = banks.next[root.to_u64()]
+    }
+
+    let place = start
+
+    while place != root {
+        let after = banks.next[place.to_u64()]
+        banks.next[place.to_u64()] = root
+        place = after
+    }
+
+    root
+}
+
+priv fn visit(mut banks: Banks, place: i64, count: i64) {
+    if banks.steps[place.to_u64()] == -1 {
+        banks.steps[place.to_u64()] = count
+        banks.next[place.to_u64()] = place + 1
+        banks.queue.push(place)
+    }
+}
+
+/// Visits the other bank when from "low" to "high" wolves stay here. The kinds of goats on a bank:
+/// 0 for all of them, 1 for as many as wolves, 2 for none.
+priv fn reach(mut banks: Banks, side: i64, kind: i64, low: i64, high: i64, count: i64) {
+    let animals = banks.animals
+    let to = std.num.min(animals, animals - low)
+    let other = (1 - side) * 3
+    let start = (other + 2 - kind) * banks.width
+    let wolves = std.num.max(0, animals - high)
+
+    while wolves <= to {
+        wolves = free_from(mut banks, start + wolves) - start
+
+        if wolves > to {
+            break
+        }
+
+        visit(mut banks, start + wolves, count)
+
+        if kind == 1 && wolves == animals {
+            visit(mut banks, other * banks.width + wolves, count)
+        }
+        if kind == 1 && wolves == 0 {
+            visit(mut banks, (other + 2) * banks.width, count)
+        }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (animals, room) = input.pair()
+    let width = animals + 2
+    let next: Vec<i64> = []
+
+    for place in 0..6 * width {
+        next.push(place)
+    }
+
+    let banks = Banks { animals, width, steps: Vec.filled((6 * width).to_u64(), -1), next, queue: [] }
+    let head: u64 = 0
+    visit(mut banks, animals, 0)
+    visit(mut banks, width + animals, 0)
+
+    while head < banks.queue.len() {
+        let state = banks.queue[head]
+        let count = banks.steps[state.to_u64()] + 1
+        let kind = state / width % 3
+        let side = state / width / 3
+        let wolves = state % width
+        head += 1
+
+        if kind == 0 {
+            reach(mut banks, side, 0, std.num.max(0, wolves - room), wolves - 1, count)
+            let low = std.num.max(0, (animals + wolves - room + 1) / 2)
+            reach(mut banks, side, 1, low, std.num.min(wolves, animals - 1), count)
+
+            if animals <= room {
+                reach(mut banks, side, 2, std.num.max(0, wolves - (room - animals)), wolves, count)
+            }
+        } else if kind == 1 {
+            reach(mut banks, side, 1, std.num.max(0, wolves - room / 2), wolves - 1, count)
+
+            if wolves > 0 {
+                reach(mut banks, side, 2, std.num.max(0, 2 * wolves - room), wolves, count)
+            }
+        } else {
+            reach(mut banks, side, 2, std.num.max(0, wolves - room), wolves - 1, count)
+        }
+    }
+
+    let best = shared.at(banks.steps, 3 * width + animals)
+    let other = shared.at(banks.steps, 4 * width + animals)
+    shared.print("${if best < 0 || other >= 0 && other < best { other } else { best }}")
+}

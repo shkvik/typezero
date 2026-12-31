@@ -1,0 +1,8 @@
+namespace even_odds
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, place) = input.pair()
+    let odd = (count + 1) / 2
+    shared.print("${if place <= odd { 2 * place - 1 } else { 2 * (place - odd) }}")
+}

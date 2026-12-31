@@ -1,55 +1,91 @@
 # Algorithms
 
 1136 Codeforces problems solved in tz, each checked on the official tests. Ten of them are also solved in
-Rust, Go and Node, and their time is compared.
+Rust, Go, Node, C++, Blood and Rattle, and their time is compared.
 
-- [tz, Rust, Go, Node](#tz-rust-go-node): the ten problems in four languages.
+- [Ten problems in several languages](#ten-problems-in-several-languages): tz, Rust, Go, Node, C++, Blood,
+  Rattle.
 - [All problems](#all-problems): the list by topic and how to check it.
 
-## tz, Rust, Go, Node
+## Ten problems in several languages
 
-Each of the ten folders has `main.tz`, `main.rs`, `main.go`, `main.js` and a `README.md` with the problem,
-the solution and the time. A file holds only the solution itself, one function, as on LeetCode: no `main`
-and no reading of input.
+Each of the ten folders has `main.tz`, `main.rs`, `main.go`, `main.js`, `main.cpp`, `main.blood`, `main.rt`
+and a `README.md` with the problem, the solution and the time. A file holds only the solution itself, as on
+LeetCode: no `main` and no reading of input. Two of the languages are new and still early previews:
 
-| Problem | Rating | Topic | Approach | tz | Rust | Go | Node |
-|---|---|---|---|---|---|---|---|
-| [string-task](strings/string-task/README.md) | 1000 | Strings | single pass | 1080 | 397 | 876 | 1280 |
-| [team-training](greedy/choice/team-training/README.md) | 1300 | Greedy | closed formula | 458 | 409 | 464 | 588 |
-| [bear-and-compressing](strings/bear-and-compressing/README.md) | 1300 | Strings, dynamic programming | DP over the first letter | 415 | 850 | 800 | 402 |
-| [taxes](number-theory/primes/taxes/README.md) | 1600 | Number theory | Goldbach + trial division | 426 | 402 | 530 | 491 |
-| [nephren-gives-a-riddle](strings/nephren-gives-a-riddle/README.md) | 1700 | Finding a place in a huge string | descent by lengths | 623 | 396 | 539 | 3181 |
-| [string-coloring](greedy/choice/string-coloring/README.md) | 1800 | Greedy | greedy, two sequences | 2291 | 434 | 413 | 1746 |
-| [polandball-and-polygon](searching/polandball-and-polygon/README.md) | 2000 | Data structures | Fenwick tree | 2543 | 2924 | 2381 | 4480 |
-| [greg-and-friends](graphs/trees-and-search/greg-and-friends/README.md) | 2100 | Graphs | BFS + binomials | 500 | 892 | 393 | 421 |
-| [gukiz-and-binary-operations](combinatorics/counting/gukiz-and-binary-operations/README.md) | 2100 | Combinatorics, matrices | matrix power, bit by bit | 485 | 643 | 411 | 1178 |
-| [guess-the-tree](graphs/trees-and-search/guess-the-tree/README.md) | 2300 | Trees, exhaustive search | backtracking | 633 | 402 | 487 | 976 |
+- [Blood](https://github.com/anomalyco/blood) 0.0.28, a systems language.
+- [Rattle](https://github.com/anthropics/rattle), a language close to Rust that can also prove a program
+  correct. The solutions use its Rust dialect, so `main.rt` is `main.rs` with one more line, and they were
+  built without proofs.
 
-Milliseconds, lower is better. Geometric mean relative to tz: Rust 0.82, Go 0.83, Node 1.43.
+| Problem | Rating | Topic | Approach | tz | Rust | Go | Node | C++ | Blood | Rattle¹ |
+|---|---|---|---|---|---|---|---|---|---|---|
+| [string-task](strings/string-task/README.md) | 1000 | Strings | single pass | 1080 | 397 | 876 | 1280 | 741 | 419 | 405 |
+| [team-training](greedy/choice/team-training/README.md) | 1300 | Greedy | closed formula | 458 | 409 | 464 | 588 | 466 | 450 | 742 |
+| [bear-and-compressing](strings/bear-and-compressing/README.md) | 1300 | Strings, dynamic programming | DP over the first letter | 415 | 850 | 800 | 402 | 445 | 474 | 295 |
+| [taxes](number-theory/primes/taxes/README.md) | 1600 | Number theory | Goldbach + trial division | 426 | 402 | 530 | 491 | 446 | 442 | 509 |
+| [nephren-gives-a-riddle](strings/nephren-gives-a-riddle/README.md) | 1700 | Finding a place in a huge string | descent by lengths | 623 | 396 | 539 | 3181 | 391 | 375 | 364 |
+| [string-coloring](greedy/choice/string-coloring/README.md) | 1800 | Greedy | greedy, two sequences | 2291 | 434 | 413 | 1746 | 355 | 423 | 152 |
+| [polandball-and-polygon](searching/polandball-and-polygon/README.md) | 2000 | Data structures | Fenwick tree | 2543 | 2924 | 2381 | 4480 | 2990 | 2624 | 2255 |
+| [greg-and-friends](graphs/trees-and-search/greg-and-friends/README.md) | 2100 | Graphs | BFS + binomials | 431 | 589 | 367 | 414 | 273 | 319 | 226 |
+| [gukiz-and-binary-operations](combinatorics/counting/gukiz-and-binary-operations/README.md) | 2100 | Combinatorics, matrices | matrix power, bit by bit | 485 | 643 | 411 | 1178 | 280 | 672 | 414 |
+| [guess-the-tree](graphs/trees-and-search/guess-the-tree/README.md) | 2300 | Trees, exhaustive search | backtracking | 633 | 402 | 487 | 976 | 477 | 384 | 451 |
+
+Milliseconds, lower is better. Geometric mean relative to tz: Rust 0.80, Go 0.83, Node 1.45,
+C++ 0.69, Blood 0.71.
+
+¹ Rattle runs only on Linux, so this column was measured in WSL on the same machine. Do not compare it with
+the other columns directly: the Rust programs of this table took from 0.6 to 1.2 of their Windows time
+there. The same text built by Rust and by Rattle, both on Linux:
+
+| Problem | Rust | Rattle | Rattle / Rust |
+|---|---|---|---|
+| string-task | 258 | 405 | 1.57 |
+| team-training | 527 | 742 | 1.41 |
+| bear-and-compressing | 694 | 295 | 0.43 |
+| taxes | 381 | 509 | 1.34 |
+| nephren-gives-a-riddle | 312 | 364 | 1.17 |
+| string-coloring | 292 | 152 | 0.52 |
+| polandball-and-polygon | 2419 | 2255 | 0.93 |
+| greg-and-friends | 395 | 226 | 0.57 |
+| gukiz-and-binary-operations | 382 | 414 | 1.08 |
+| guess-the-tree | 386 | 451 | 1.17 |
+
+Geometric mean: Rattle 0.94 of Rust.
 
 ### Is the comparison fair
 
-The approach, the steps and the data structures of a problem are the same in all four languages. Its
+The approach, the steps and the data structures of a problem are the same in all the languages. Its
 README names them and lists what differs. These differences come from the languages themselves:
 
-- **Building a string.** `+=` in tz and Node, a buffer in Go and Rust, as is usual there: `string-task`,
+- **Building a string.** `+=` in tz and Node, a buffer in the others, as is usual there: `string-task`,
   `string-coloring`, `nephren-gives-a-riddle`.
-- **Letters.** Going over a string gives one-letter strings in tz and Node, and numbers in Go and Rust. In
+- **Letters.** Going over a string gives one-letter strings in tz and Node, and numbers in the others. In
   `string-coloring` comparing letters as strings takes more than half of the time of tz.
-- **Large numbers.** tz, Go and Rust have 64-bit integers. A `number` in Node is exact only up to 2⁵³, so
+- **Large numbers.** All but Node have 64-bit integers. A `number` in Node is exact only up to 2⁵³, so
   `nephren-gives-a-riddle`, `greg-and-friends` and `gukiz-and-binary-operations` use `BigInt`.
-- **Hash maps.** Each language uses its standard one: `Map`, `map`, `HashMap`. The keys are the same.
+- **Hash maps.** Each language uses its standard one. The keys are the same. The map of Rattle hashes with
+  a fast function and a fixed seed, the one of Rust with SipHash and a random seed.
+- **Checks.** Blood and Rattle stop the program when an integer overflows, and check every index. C++
+  checks neither.
 
 ### How it was measured
 
-- The time was taken on earlier versions of these solutions, complete programs with the same approach.
-  Some details of the code differ. Each program solved all the official tests of its problem many
-  times in a row. The time was measured inside the program, without its start and the reading of input.
+- The time of tz, Rust, Go and Node was taken on earlier versions of these solutions, complete programs
+  with the same approach. Some details of the code differ. C++ and Blood were measured later the same day
+  on the solutions from these folders, with the same input and the same number of repeats. Rust ran next
+  to them and was as fast as before. Rattle was measured the same evening in WSL (Ubuntu 24.04),
+  also on the solutions from these folders, with Rust next to it.
+- Each program solved all the official tests of its problem many times in a row. The time was measured
+  inside the program, without its start and the reading of input.
+- The first measurement of `greg-and-friends` was disturbed by other work on the machine, so this row was
+  measured again in all the languages.
 - The table shows the median of five runs, December 30, 2026. In places the runs differ by 20–50%, so a
   difference under 20% counts as a tie.
 - The solutions in the ten folders were checked on all 497 official tests, and every answer is right.
-- tz stage1238 with `-O`, rustc 1.99.1 with `opt-level=3`, go 1.23.4, node 24.13.1. Ryzen 9 9950X3D,
-  Windows 11.
+- tz stage1238 with `-O`, rustc 1.99.1 with `opt-level=3`, go 1.23.4, node 24.13.1, clang++ 23.1.3 with
+  `-O3`, blood 0.0.28 with its release build, Rattle built from its commit `3237c149` with `-O3`.
+  Ryzen 9 9950X3D, Windows 11.
 
 The problems are retold here; the full text is behind the link in the README of each problem.
 

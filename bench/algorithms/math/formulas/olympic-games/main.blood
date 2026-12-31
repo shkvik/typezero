@@ -1,0 +1,94 @@
+namespace olympic_games
+
+priv fn root(value: i64) -> i64 {
+    if value <= 0 {
+        return 0
+    }
+
+    let result = value.to_f64().sqrt().to_i64()
+
+    while result * result > value {
+        result -= 1
+    }
+
+    while (result + 1) * (result + 1) <= value {
+        result += 1
+    }
+
+    result
+}
+
+priv fn factors_of(size: u64) -> Vec<u64> {
+    let smallest: Vec<u64> = Vec.filled(size + 1, 0)
+
+    for factor in 2..=size {
+        if smallest[factor] == 0 {
+            let multiple = factor
+
+            while multiple <= size {
+                if smallest[multiple] == 0 {
+                    smallest[multiple] = factor
+                }
+
+                multiple += factor
+            }
+        }
+    }
+
+    smallest
+}
+
+priv fn divisors(value: u64, smallest: Vec<u64>) -> Vec<i64> {
+    let signed: Vec<i64> = [1]
+    let rest = value
+
+    while rest > 1 {
+        let factor = smallest[rest]
+
+        for index in 0..signed.len() {
+            signed.push(-signed[index] * factor.to_i64())
+        }
+
+        while rest % factor == 0 {
+            rest /= factor
+        }
+    }
+
+    signed
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (height, width) = input.pair()
+    let (shortest, longest, modulo) = input.triple()
+    let smallest = factors_of(height.to_u64())
+    let total: i64 = 0
+
+    if shortest <= 1 {
+        total = ((height + 1) * width + (width + 1) * height) % modulo
+    }
+
+    for step in 1..=std.num.min(height, longest) {
+        let most = std.num.min(width, root(longest * longest - step * step))
+        let from = if shortest <= step { 1 } else { root(shortest * shortest - step * step - 1) + 1 }
+        let sum: i64 = 0
+
+        for signed in divisors(step.to_u64(), smallest) {
+            let divisor = signed.abs()
+            let low = (from + divisor - 1) / divisor
+            let high = most / divisor
+
+            if low > high {
+                continue
+            }
+
+            let count = high - low + 1
+            let part = count * (width + 1) - divisor * (low + high) * count / 2
+            sum += if signed > 0 { part } else { -part }
+        }
+
+        total = (total + 2 * (sum % modulo * (height + 1 - step))) % modulo
+    }
+
+    shared.print("${total % modulo}")
+}

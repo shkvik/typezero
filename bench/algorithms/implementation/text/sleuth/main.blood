@@ -1,0 +1,8 @@
+namespace sleuth
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let question = input.text().trim_bytes({ letter => letter == ' ' || letter == '?' })
+    let last = question[question.len() - 1..question.len()]
+    shared.print(if "AEIOUYaeiouy".contains(last) { "YES" } else { "NO" })
+}

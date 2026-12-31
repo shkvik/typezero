@@ -1,0 +1,15 @@
+namespace teams_forming
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let skills = input.ints()
+    skills.sort()
+    let problems: i64 = 0
+
+    for pair in 0..skills.len() / 2 {
+        problems += skills[2 * pair + 1] - skills[2 * pair]
+    }
+
+    shared.print("$problems")
+}

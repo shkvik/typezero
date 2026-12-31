@@ -1,0 +1,9 @@
+namespace holidays
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let days = input.int()
+    let weeks = days / 7
+    let rest = days % 7
+    shared.print("${2 * weeks + std.num.max(0, rest - 5)} ${2 * weeks + std.num.min(2, rest)}")
+}

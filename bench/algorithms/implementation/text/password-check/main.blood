@@ -1,0 +1,10 @@
+namespace password_check
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let letters = std.bytes.of_str(input.text())
+    let large = letters.any({ letter => std.text.is_ascii_upper(letter) })
+    let small = letters.any({ letter => std.text.is_ascii_lower(letter) })
+    let digit = letters.any({ letter => std.text.is_ascii_digit(letter) })
+    shared.print(if letters.len() >= 5 && large && small && digit { "Correct" } else { "Too weak" })
+}

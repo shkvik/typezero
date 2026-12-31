@@ -1,0 +1,27 @@
+namespace the_world_is_a_theatre
+
+priv fn choose(all: i64, taken: i64) -> i64 {
+    if taken > all {
+        return 0
+    }
+
+    let ways: i64 = 1
+
+    for index in 1..=taken {
+        ways = ways * (all - taken + index) / index
+    }
+
+    ways
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (boys, girls, actors) = input.triple()
+    let total: i64 = 0
+
+    for count in 4..actors {
+        total += choose(boys, count) * choose(girls, actors - count)
+    }
+
+    shared.print("$total")
+}

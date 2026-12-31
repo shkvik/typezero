@@ -1,0 +1,27 @@
+namespace fight_the_monster
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let yang = input.triple()
+    let monster = input.triple()
+    let price = input.triple()
+    let best = std.i64.MAX
+
+    for attack in yang.1..=200 {
+        let hit = attack - monster.2
+
+        if hit <= 0 {
+            continue
+        }
+
+        let seconds = (monster.0 + hit - 1) / hit
+
+        for defence in yang.2..=100 {
+            let lost = std.num.max(0, monster.1 - defence) * seconds
+            let health = std.num.max(0, lost + 1 - yang.0)
+            best = std.num.min(best, health * price.0 + (attack - yang.1) * price.1 + (defence - yang.2) * price.2)
+        }
+    }
+
+    shared.print("$best")
+}

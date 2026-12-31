@@ -1,0 +1,13 @@
+namespace tavas_and_saddas
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let number = input.text()
+    let index: i64 = 0
+
+    for place in 0..number.len() {
+        index = index * 2 + (if number.byte(place) == 52 { 1 } else { 2 })
+    }
+
+    shared.print("$index")
+}

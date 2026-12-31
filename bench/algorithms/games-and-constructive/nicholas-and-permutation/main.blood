@@ -1,0 +1,16 @@
+namespace nicholas_and_permutation
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int()
+    let numbers = input.ints()
+    let best: i64 = 0
+
+    for index in 0..numbers.len() {
+        if numbers[index] == 1 || numbers[index] == size {
+            best = std.num.max(best, std.num.max(index.to_i64(), size - 1 - index.to_i64()))
+        }
+    }
+
+    shared.print("$best")
+}

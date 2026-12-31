@@ -1,0 +1,25 @@
+namespace rook_bishop_and_king
+
+enum Piece {
+    Rook
+    Bishop
+    King
+}
+
+priv fn moves(piece: Piece, rows: i64, columns: i64) -> i64 {
+    match piece {
+        .Rook => if rows == 0 || columns == 0 { 1 } else { 2 },
+        .Bishop => if (rows + columns) % 2 == 1 { 0 } else if rows == columns { 1 } else { 2 },
+        .King => std.num.max(rows, columns),
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let places = input.ints()
+    let rows = (places[0] - places[2]).abs()
+    let columns = (places[1] - places[3]).abs()
+    let pieces: Vec<Piece> = [.Rook, .Bishop, .King]
+    let counts = pieces.map { piece => "${moves(piece, rows, columns)}" }
+    shared.print(std.text.join(counts, " "))
+}

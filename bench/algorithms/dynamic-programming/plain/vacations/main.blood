@@ -1,0 +1,19 @@
+namespace vacations
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let rest: i64 = 0
+    let contest: i64 = 1000
+    let sport: i64 = 1000
+
+    for kind in input.ints() {
+        let next_contest = if kind % 2 == 1 { std.num.min(rest, sport) } else { 1000 }
+        let next_sport = if kind >= 2 { std.num.min(rest, contest) } else { 1000 }
+        rest = std.num.min(rest, std.num.min(contest, sport)) + 1
+        contest = next_contest
+        sport = next_sport
+    }
+
+    shared.print("${std.num.min(rest, std.num.min(contest, sport))}")
+}

@@ -1,0 +1,89 @@
+namespace interesting_graph_and_apples
+
+priv struct Graph {
+    degrees: Vec<u64>
+    parts: Vec<u64>
+}
+
+/// Tells if the edge joins two parts.
+priv fn Graph.join(mut own: Graph, from: u64, to: u64) -> bool {
+    let part = own.parts[from]
+    let other = own.parts[to]
+    own.degrees[from] += 1
+    own.degrees[to] += 1
+
+    for vertex in 0..own.parts.len() {
+        if own.parts[vertex] == other {
+            own.parts[vertex] = part
+        }
+    }
+
+    part != other
+}
+
+/// The edges that make one cycle of the paths.
+priv fn Graph.complete(mut own: Graph) -> Vec<str> {
+    let added: Vec<str> = []
+    let ends: Vec<u64> = []
+    let size = own.parts.len()
+
+    for from in 1..size {
+        for to in from + 1..size {
+            let is_free = own.degrees[from] < 2 && own.degrees[to] < 2
+
+            if is_free && own.parts[from] != own.parts[to] {
+                own.join(from, to)
+                added.push("$from $to")
+            }
+        }
+    }
+
+    for vertex in 1..size {
+        for _ in own.degrees[vertex]..2 {
+            ends.push(vertex)
+        }
+    }
+    if ends.len() == 2 {
+        added.push("${ends[0]} ${ends[1]}")
+    }
+
+    added
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, edges) = input.pair()
+    let size = count.to_u64() + 1
+    let parts: Vec<u64> = []
+
+    for vertex in 0..size {
+        parts.push(vertex)
+    }
+
+    let graph = Graph { degrees: Vec.filled(size, 0), parts }
+    let cycles: i64 = 0
+
+    for _ in 0..edges {
+        let (from, to) = input.pair()
+
+        if !graph.join(from.to_u64(), to.to_u64()) {
+            cycles += 1
+        }
+    }
+
+    let is_ring = cycles == 1 && edges == count
+
+    if graph.degrees.any({ degree => degree > 2 }) || cycles > 0 && !is_ring {
+        shared.print("NO")
+
+        return
+    }
+
+    let added = graph.complete()
+    shared.print("YES")
+    shared.print("${added.len()}")
+
+    for edge in added {
+        shared.print(edge)
+    }
+}

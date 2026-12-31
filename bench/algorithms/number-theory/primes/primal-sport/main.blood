@@ -1,0 +1,28 @@
+namespace primal_sport
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let last = input.int().to_u64()
+    let largest: Vec<u64> = Vec.filled(last + 1, 0)
+
+    for factor in 2..=last {
+        if largest[factor] == 0 {
+            let multiple = 2 * factor
+
+            while multiple <= last {
+                largest[multiple] = factor
+                multiple += factor
+            }
+        }
+    }
+
+    let best = last
+
+    for middle in last - largest[last] + 1..=last {
+        if largest[middle] > 0 {
+            best = std.num.min(best, middle - largest[middle] + 1)
+        }
+    }
+
+    shared.print("$best")
+}

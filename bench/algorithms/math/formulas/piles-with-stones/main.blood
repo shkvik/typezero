@@ -1,0 +1,12 @@
+namespace piles_with_stones
+
+priv fn total(piles: Vec<i64>) -> i64 {
+    piles.fold(0, { sum, stones => sum + stones })
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let before = total(input.ints())
+    shared.print(if before >= total(input.ints()) { "Yes" } else { "No" })
+}

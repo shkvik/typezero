@@ -33,16 +33,17 @@ every node has enough children.
 - **Complexity:** exponential, but at most 11 nodes are placed.
 - **Data:** two arrays used as stacks: free places and the number of children.
 
-The steps and the data are the same in all four languages. What differs:
+The steps and the data are the same in all the languages. What differs:
 
-- The recursive function is a closure in tz, Go and Node. A Rust closure cannot call itself, so
-  there it is an inner function that takes the arrays as parameters.
+- The recursive function is a closure in tz, Go, Node and C++. In Rust, Rattle and Blood it is a
+  function that takes the arrays as parameters: a closure cannot call itself there.
 - tz makes the program check an index before writing by it, hence two more conditions.
 
 ## Time
 
-| tz | Rust | Go | Node |
-|---|---|---|---|
-| 633 | 402 | 487 | 976 |
+| tz | Rust | Go | Node | C++ | Blood | Rattle (Linux) |
+|---|---|---|---|---|---|---|
+| 633 | 402 | 487 | 976 | 477 | 384 | 451 |
 
-Milliseconds, lower is better. How it was measured: see the [common README](../../../README.md).
+Milliseconds, lower is better. Rattle ran on Linux, where the same program in Rust took 386. How it was
+measured: see the [common README](../../../README.md).

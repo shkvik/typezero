@@ -1,0 +1,43 @@
+namespace remove_the_substring_easy_version
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let text = input.text()
+    let part = input.text()
+    let size = part.len()
+    let starts: Vec<u64> = []
+    let ends: Vec<u64> = []
+    let place: u64 = 0
+
+    for index in 0..size {
+        while text.byte(place) != part.byte(index) {
+            place += 1
+        }
+
+        place += 1
+        starts.push(place)
+    }
+
+    place = text.len()
+
+    for index in 0..size {
+        place -= 1
+
+        while text.byte(place) != part.byte(size - 1 - index) {
+            place -= 1
+        }
+
+        ends.push(place)
+    }
+
+    ends.reverse()
+    let best = std.num.max(ends[0], text.len() - starts[size - 1])
+
+    for index in 1..size {
+        if ends[index] > starts[index - 1] {
+            best = std.num.max(best, ends[index] - starts[index - 1])
+        }
+    }
+
+    shared.print("$best")
+}

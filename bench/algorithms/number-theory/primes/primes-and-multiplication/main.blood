@@ -1,0 +1,39 @@
+namespace primes_and_multiplication
+
+priv fn share_of(prime: i64, most: i64) -> i64 {
+    let count: i64 = 0
+    let left = most / prime
+
+    while left > 0 {
+        count += left
+        left /= prime
+    }
+
+    shared.power(prime, count, 1_000_000_007)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (number, most) = input.pair()
+    let rest = number
+    let answer: i64 = 1
+    let factor: i64 = 2
+
+    while factor * factor <= rest {
+        if rest % factor == 0 {
+            answer = answer * share_of(factor, most) % modulo
+
+            while rest % factor == 0 {
+                rest /= factor
+            }
+        }
+
+        factor += 1
+    }
+    if rest > 1 {
+        answer = answer * share_of(rest, most) % modulo
+    }
+
+    shared.print("$answer")
+}

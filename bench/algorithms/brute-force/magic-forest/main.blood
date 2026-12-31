@@ -1,0 +1,19 @@
+namespace magic_forest
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let most = input.int()
+    let triangles: i64 = 0
+
+    for a in 1..=most {
+        for b in a..=most {
+            let c = a ^ b
+
+            if c >= b && c <= most && a + b > c {
+                triangles += 1
+            }
+        }
+    }
+
+    shared.print("$triangles")
+}

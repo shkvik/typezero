@@ -1,0 +1,17 @@
+namespace the_useless_toy
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let words = input.words()
+    let seconds = input.int().to_u64() % 4
+    let from = "v<^>".find(words[0]) ?? 0
+    let to = "v<^>".find(words[1]) ?? 0
+    let is_right = (from + seconds) % 4 == to
+    let is_left = (from + 4 - seconds) % 4 == to
+
+    if is_right == is_left {
+        shared.print("undefined")
+    } else {
+        shared.print(if is_right { "cw" } else { "ccw" })
+    }
+}

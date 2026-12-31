@@ -1,0 +1,15 @@
+namespace night_at_the_museum
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let turns: i64 = 0
+    let place: u8 = 'a'
+
+    for letter in std.bytes.of_str(input.text()) {
+        let distance = (letter.to_i64() - place.to_i64()).abs()
+        turns += std.num.min(distance, 26 - distance)
+        place = letter
+    }
+
+    shared.print("$turns")
+}

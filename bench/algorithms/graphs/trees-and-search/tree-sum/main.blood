@@ -1,0 +1,30 @@
+namespace tree_sum
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let count = input.int()
+
+    if count % 2 == 1 {
+        shared.print("0")
+
+        return
+    }
+
+    let factorials = shared.Factorials.new(count, modulo)
+    let trees: Vec<i64> = []
+
+    for size in 0..=count {
+        trees.push(shared.power(size, size - 1, modulo))
+    }
+
+    let total: i64 = 0
+    // An edge between the first and the last vertex splits the tree into two parts.
+    for size in 1..count {
+        let pairs = trees[size.to_u64()] * trees[(count - size).to_u64()] % modulo
+        let own = factorials.choose(count - 2, size - 1) * pairs % modulo
+        total = (total + (if size % 2 == 0 { own } else { modulo - own })) % modulo
+    }
+
+    shared.print("$total")
+}

@@ -1,0 +1,29 @@
+namespace shovel_sale
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let shovels = input.int()
+    let most = 2 * shovels - 1
+    let unit: i64 = 1
+
+    while unit * 10 - 1 <= most {
+        unit *= 10
+    }
+
+    let pairs: i64 = 0
+
+    if unit == 1 {
+        pairs = shovels * (shovels - 1) / 2
+    } else {
+        let sum = unit - 1
+
+        while sum <= most {
+            let high = std.num.min(shovels, sum - 1)
+            let low = sum / 2 + 1
+            pairs += std.num.max(0, high - low + 1)
+            sum += unit
+        }
+    }
+
+    shared.print("$pairs")
+}

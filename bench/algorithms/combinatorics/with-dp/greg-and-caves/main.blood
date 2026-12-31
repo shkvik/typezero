@@ -1,0 +1,36 @@
+namespace greg_and_caves
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (height, breadth) = input.pair()
+    let rows = height.to_u64()
+    let columns = breadth.to_u64()
+    let shapes: Vec<Vec<i64>> = [Vec.filled(columns + 1, 0)]
+
+    for own in 1..=rows {
+        let row: Vec<i64> = [0, 0]
+        let sum: i64 = 0
+        let double: i64 = 0
+
+        for width in 2..=columns {
+            sum = (sum + shapes[own - 1][width]) % modulo
+            double = (double + sum) % modulo
+            row.push((double + 1) % modulo)
+        }
+
+        shapes.push(row)
+    }
+
+    let total: i64 = 0
+
+    for row in 1..=rows {
+        for width in 2..=columns {
+            let below = shapes[rows - row + 1][width] - shapes[rows - row][width] + modulo
+            let own = shapes[row][width] * (below % modulo) % modulo
+            total = (total + own * (columns - width + 1).to_i64()) % modulo
+        }
+    }
+
+    shared.print("$total")
+}

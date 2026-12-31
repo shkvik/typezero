@@ -1,0 +1,37 @@
+namespace trains
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (a, b) = input.pair()
+    let to_dasha: i64 = 0
+    let to_masha: i64 = 0
+    let first = a
+    let second = b
+    let time: i64 = 0
+
+    while true {
+        let next = std.num.min(first, second)
+
+        if first < second || first == second && a > b {
+            to_dasha += next - time
+        } else {
+            to_masha += next - time
+        }
+        if first == second {
+            break
+        }
+
+        time = next
+
+        if first == next {
+            first += a
+        } else {
+            second += b
+        }
+    }
+    if to_dasha == to_masha {
+        shared.print("Equal")
+    } else {
+        shared.print(if to_dasha > to_masha { "Dasha" } else { "Masha" })
+    }
+}

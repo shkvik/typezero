@@ -1,0 +1,63 @@
+namespace coprime_arrays
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (length, limit) = input.pair()
+    let most = limit.to_u64()
+    let powers: Vec<i64> = Vec.filled(most + 1, 0)
+    let mobius: Vec<i64> = Vec.filled(most + 1, 0)
+    let is_composite: Vec<bool> = Vec.filled(most + 1, false)
+    let primes: Vec<u64> = []
+    powers[1] = 1
+    mobius[1] = 1
+
+    for value in 2..=most {
+        if !is_composite[value] {
+            primes.push(value)
+            mobius[value] = -1
+            powers[value] = shared.power(value.to_i64(), length, modulo)
+        }
+
+        for prime in primes {
+            let next = value * prime
+
+            if next > most {
+                break
+            }
+
+            is_composite[next] = true
+            powers[next] = powers[value] * powers[prime] % modulo
+
+            if value % prime == 0 {
+                break
+            }
+
+            mobius[next] = -mobius[value]
+        }
+    }
+
+    let changes: Vec<i64> = Vec.filled(most + 1, 0)
+
+    for divisor in 1..=most {
+        let sign = mobius[divisor]
+
+        if sign == 0 {
+            continue
+        }
+
+        for times in 1..=most / divisor {
+            changes[times * divisor] += sign * (powers[times] - powers[times - 1])
+        }
+    }
+
+    let count: i64 = 0
+    let total: i64 = 0
+
+    for bound in 1..=most {
+        count = ((count + changes[bound]) % modulo + modulo) % modulo
+        total = (total + (count ^ bound.to_i64())) % modulo
+    }
+
+    shared.print("$total")
+}

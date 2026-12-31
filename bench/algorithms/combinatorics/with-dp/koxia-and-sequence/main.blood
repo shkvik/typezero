@@ -1,0 +1,32 @@
+namespace koxia_and_sequence
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, sum, whole) = input.triple()
+    let answer: i64 = 0
+
+    for bit in 0i64..20 {
+        let own = 1i64 << bit
+
+        if size % 2 == 0 || whole & own == 0 || sum < own {
+            continue
+        }
+
+        let rest = whole ^ own
+        let taken = sum - own
+        // All the parts of the other bits: the choice is odd if the bits of one number are inside the other.
+        let part = rest
+
+        while part >= 0 {
+            let all = size * (part | own) - own
+
+            if taken & all == taken {
+                answer = answer ^ own
+            }
+
+            part = if part == 0 { -1 } else { part - 1 & rest }
+        }
+    }
+
+    shared.print("$answer")
+}

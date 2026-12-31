@@ -1,0 +1,48 @@
+namespace card_game_2025_e
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (suits, ranks) = input.pair()
+    let size = ranks.to_u64()
+    let paths: Vec<i64> = Vec.filled(size + 2, 0)
+    paths[0] = 1
+
+    for _ in 0..size {
+        let next: Vec<i64> = Vec.filled(size + 2, 0)
+
+        for extra in 0..=size {
+            let before = if extra > 0 { paths[extra - 1] } else { 0 }
+            next[extra] = (before + paths[extra + 1]) % modulo
+        }
+
+        paths = next
+    }
+
+    let ways: Vec<i64> = Vec.filled(size + 1, 0)
+    ways[0] = 1
+
+    for _ in 1..suits {
+        let next: Vec<i64> = Vec.filled(size + 1, 0)
+
+        for extra in 0..=size {
+            let sum: i64 = 0
+
+            for own in 0..=extra {
+                sum = (sum + ways[extra - own] * paths[own]) % modulo
+            }
+
+            next[extra] = sum
+        }
+
+        ways = next
+    }
+
+    let total: i64 = 0
+
+    for extra in 0..=size {
+        total = (total + ways[extra] * paths[extra]) % modulo
+    }
+
+    shared.print("$total")
+}

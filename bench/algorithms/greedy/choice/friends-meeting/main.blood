@@ -1,0 +1,11 @@
+namespace friends_meeting
+
+priv fn tired(steps: i64) -> i64 {
+    steps * (steps + 1) / 2
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let distance = (input.int() - input.int()).abs()
+    shared.print("${tired(distance / 2) + tired(distance - distance / 2)}")
+}

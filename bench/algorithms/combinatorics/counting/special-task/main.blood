@@ -1,0 +1,21 @@
+namespace special_task
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let hint = input.text()
+    let letters: Set<u8> = Set.new()
+    let codes: i64 = 1
+
+    for index in 0..hint.len() {
+        let symbol = hint.byte(index)
+
+        if symbol == 63 {
+            codes *= (if index == 0 { 9 } else { 10 })
+        } else if symbol > 63 && !letters.contains(symbol) {
+            codes *= (if index == 0 { 9 } else { 10 - letters.len().to_i64() })
+            letters.insert(symbol)
+        }
+    }
+
+    shared.print("$codes")
+}

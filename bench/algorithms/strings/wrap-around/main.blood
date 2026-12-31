@@ -1,0 +1,48 @@
+namespace wrap_around
+
+priv fn next_state(text: str, state: u64, digit: str) -> u64 {
+    let seen = "${text[0..state]}$digit"
+    let size = std.num.min(seen.len(), text.len())
+
+    while !seen.ends_with(text[0..size]) {
+        size -= 1
+    }
+
+    size
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let length = input.int()
+    let text = input.text()
+    let size = text.len()
+    let zeros: Vec<u64> = []
+    let ones: Vec<u64> = []
+
+    for state in 0..size {
+        zeros.push(next_state(text, state, "0"))
+        ones.push(next_state(text, state, "1"))
+    }
+
+    let without: i64 = 0
+
+    for start in 0..size {
+        let ways: Vec<i64> = Vec.filled(size + 1, 0)
+        ways[start] = 1
+
+        for _ in 0..length {
+            let next: Vec<i64> = Vec.filled(size + 1, 0)
+
+            for state in 0..size {
+                next[zeros[state]] += ways[state]
+                next[ones[state]] += ways[state]
+            }
+
+            ways = next
+        }
+
+        without += ways[start]
+    }
+
+    shared.print("${(1i64 << length) - without}")
+}

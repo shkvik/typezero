@@ -1,0 +1,60 @@
+namespace billiard
+
+/// The greatest common divisor with the factors that give it.
+priv fn bezout(a: i64, b: i64) -> (i64, i64, i64) {
+    if b == 0 {
+        return (a, 1, 0)
+    }
+
+    let (divisor, x, y) = bezout(b, a % b)
+    (divisor, y, x - a / b * y)
+}
+
+/// The pocket where a ball that goes up and to the right comes, -1 if there is none.
+priv fn pocket(n: i64, m: i64, x: i64, y: i64) -> (i64, i64) {
+    let (divisor, inverse, _) = bezout(n, m)
+
+    if (x - y) % divisor != 0 {
+        return (-1, -1)
+    }
+
+    let cycle = m / divisor
+    let shift = ((x - y) / divisor % cycle + cycle) % cycle
+    let turns = (inverse % cycle + cycle) % cycle * shift % cycle
+
+    if turns * n <= x {
+        turns += cycle
+    }
+
+    let sides = (turns * n - x + y) / m
+    (turns % 2 * n, sides % 2 * m)
+}
+
+priv fn turned(is_forward: bool, size: i64, place: i64) -> i64 {
+    if is_forward { place } else { size - place }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let n = numbers[0]
+    let m = numbers[1]
+    let x = numbers[2]
+    let y = numbers[3]
+    let is_right = numbers[4] > 0
+    let is_up = numbers[5] > 0
+
+    if numbers[4] == 0 {
+        shared.print(if x == 0 || x == n { "$x ${turned(is_up, m, m)}" } else { "-1" })
+
+        return
+    }
+    if numbers[5] == 0 {
+        shared.print(if y == 0 || y == m { "${turned(is_right, n, n)} $y" } else { "-1" })
+
+        return
+    }
+
+    let (end_x, end_y) = pocket(n, m, turned(is_right, n, x), turned(is_up, m, y))
+    shared.print(if end_x < 0 { "-1" } else { "${turned(is_right, n, end_x)} ${turned(is_up, m, end_y)}" })
+}

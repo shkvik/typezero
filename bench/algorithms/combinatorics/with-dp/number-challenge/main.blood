@@ -1,0 +1,66 @@
+namespace number_challenge
+
+priv fn gcd(first: i64, second: i64) -> i64 {
+    if second == 0 { first } else { gcd(second, first % second) }
+}
+
+priv fn mobius(value: i64) -> i64 {
+    let left = value
+    let sign: i64 = 1
+    let prime: i64 = 2
+
+    while prime * prime <= left {
+        if left % prime == 0 {
+            left /= prime
+            sign = -sign
+
+            if left % prime == 0 {
+                return 0
+            }
+        }
+
+        prime += 1
+    }
+    if left > 1 { -sign } else { sign }
+}
+
+priv fn inner(is_coprime: Vec<bool>, limit: i64) -> i64 {
+    let sum: i64 = 0
+
+    for index in 1..=limit {
+        if is_coprime[index.to_u64()] {
+            sum += limit / index
+        }
+    }
+
+    sum
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1073741824
+    let (a, b, c) = input.triple()
+    let total: i64 = 0
+
+    for first in 1..=a {
+        let is_coprime: Vec<bool> = []
+
+        for other in 0i64..=2000 {
+            is_coprime.push(gcd(first, other) == 1)
+        }
+
+        let sum: i64 = 0
+
+        for divisor in 1..=std.num.min(b, c) {
+            let sign = mobius(divisor)
+
+            if sign != 0 && is_coprime[divisor.to_u64()] {
+                sum += sign * inner(is_coprime, b / divisor) * inner(is_coprime, c / divisor)
+            }
+        }
+
+        total = (total + a / first * (sum % modulo)) % modulo
+    }
+
+    shared.print("$total")
+}

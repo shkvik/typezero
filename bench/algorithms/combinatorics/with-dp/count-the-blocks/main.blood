@@ -1,0 +1,23 @@
+namespace count_the_blocks
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let digits = input.int().to_u64()
+    let powers: Vec<i64> = [1]
+
+    for index in 0..digits {
+        powers.push(powers[index] * 10 % modulo)
+    }
+
+    let blocks: Vec<str> = []
+
+    for length in 1..digits {
+        let free = digits - length
+        let inner = if free > 1 { (free.to_i64() - 1) * 810 * powers[free - 2] } else { 0 }
+        blocks.push("${(180 * powers[free - 1] + inner) % modulo}")
+    }
+
+    blocks.push("10")
+    shared.print(std.text.join(blocks, " "))
+}

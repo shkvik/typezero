@@ -1,0 +1,42 @@
+namespace interesting_game
+
+/// The least number of piles that the first player can split the stones into to win, or -1.
+priv fn winning_split(stones: u64) -> i64 {
+    let prefixes: Vec<u64> = [0]
+
+    for pile in 1..=stones {
+        let reached: Set<u64> = Set.new()
+        let parts: u64 = 2
+
+        while parts * (parts + 1) / 2 <= pile {
+            let rest = pile - parts * (parts - 1) / 2
+
+            if rest % parts == 0 {
+                let xor = prefixes[rest / parts + parts - 1] ^ prefixes[rest / parts - 1]
+
+                if pile == stones && xor == 0 {
+                    return parts.to_i64()
+                }
+
+                reached.insert(xor)
+            }
+
+            parts += 1
+        }
+
+        let value: u64 = 0
+
+        while reached.contains(value) {
+            value += 1
+        }
+
+        prefixes.push(prefixes[pile - 1] ^ value)
+    }
+
+    -1
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    shared.print("${winning_split(input.int().to_u64())}")
+}

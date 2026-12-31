@@ -1,0 +1,40 @@
+namespace polygons
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, polygons) = input.pair()
+
+    if polygons == 1 {
+        shared.print("3")
+
+        return
+    }
+
+    let most = size.to_u64()
+    let totient: Vec<u64> = []
+
+    for number in 0..=most {
+        totient.push(number)
+    }
+
+    for number in 2..=most {
+        if totient[number] == number {
+            let other = number
+
+            while other <= most {
+                totient[other] -= totient[other] / number
+                other += number
+            }
+        }
+    }
+
+    let chosen = totient.slice(3, most + 1)
+    chosen.sort()
+    let sum: u64 = 2
+
+    for index in 0..polygons.to_u64() {
+        sum += chosen[index]
+    }
+
+    shared.print("$sum")
+}

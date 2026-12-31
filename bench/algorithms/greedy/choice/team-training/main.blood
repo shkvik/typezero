@@ -1,0 +1,7 @@
+namespace team_training
+
+pub fn max_teams(experienced: i64, newbies: i64) -> i64 {
+    let by_three = (experienced + newbies) / 3
+
+    std.num.min(std.num.min(experienced, newbies), by_three)
+}

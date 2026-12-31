@@ -1,0 +1,15 @@
+namespace jumping_jack
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let goal = input.int().abs()
+    let place: i64 = 0
+    let jumps: i64 = 0
+
+    while place < goal || (place - goal) % 2 != 0 {
+        jumps += 1
+        place += jumps
+    }
+
+    shared.print("$jumps")
+}

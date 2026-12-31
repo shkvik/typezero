@@ -1,0 +1,30 @@
+namespace multicolored_markers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (red, blue) = input.pair()
+    let all = red + blue
+    let red_side: i64 = 1
+    let blue_side: i64 = 1
+    let least: i64 = 0
+    let side: i64 = 1
+
+    while side * side <= all {
+        if red % side == 0 {
+            red_side = side
+        }
+        if blue % side == 0 {
+            blue_side = side
+        }
+
+        let other = all / side
+
+        if all % side == 0 && (red <= other * red_side || blue <= other * blue_side) {
+            least = 2 * (side + other)
+        }
+
+        side += 1
+    }
+
+    shared.print("$least")
+}

@@ -1,0 +1,58 @@
+namespace sereja_and_intervals
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (given, places, favourite) = input.triple()
+
+    if given > places {
+        shared.print("0")
+
+        return
+    }
+
+    let count = given.to_u64()
+    // The ways to open and close so many intervals up to each place.
+    let states: Vec<Vec<i64>> = []
+
+    for _ in 0..=count {
+        states.push(Vec.filled(count + 1, 0))
+    }
+
+    states[0][0] = 1
+
+    for place in 1..=places {
+        let next: Vec<Vec<i64>> = []
+
+        for opened in 0..=count {
+            let row: Vec<i64> = Vec.filled(count + 1, 0)
+
+            for closed in 0..=opened {
+                let own: i64 = 0
+
+                if opened > 0 {
+                    own += states[opened - 1][closed]
+                    own += (if closed > 0 { states[opened - 1][closed - 1] } else { 0 })
+                }
+                if place != favourite {
+                    own += states[opened][closed]
+                    own += (if closed > 0 { states[opened][closed - 1] } else { 0 })
+                }
+
+                row[closed] = own % modulo
+            }
+
+            next.push(row)
+        }
+
+        states = next
+    }
+
+    let result = states[count][count]
+
+    for factor in 1..=given {
+        result = result * factor % modulo
+    }
+
+    shared.print("$result")
+}

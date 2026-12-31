@@ -1,0 +1,21 @@
+namespace zs_shuffles_cards
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (cards, jokers) = input.pair()
+    let inverses: Vec<i64> = [0, 1]
+    let harmonic: i64 = 1
+
+    for index in 2..=std.num.max(cards, jokers + 1) {
+        let own = (modulo - modulo / index) * inverses[(modulo % index).to_u64()] % modulo
+        inverses.push(own)
+
+        if index <= cards {
+            harmonic = (harmonic + own) % modulo
+        }
+    }
+
+    let draws = cards * inverses[jokers.to_u64() + 1] % modulo + 1
+    shared.print("${draws * ((jokers * harmonic + 1) % modulo) % modulo}")
+}

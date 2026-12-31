@@ -1,0 +1,59 @@
+namespace balance
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 51_123_987
+    let size = input.int().to_u64()
+    let letters = input.text()
+    let most = (size + 2) / 3
+    let width = most + 2
+    // The nearest place of each letter from every place on.
+    let next: Vec<Vec<u64>> = []
+
+    for letter in 97u8..=99 {
+        let places: Vec<u64> = Vec.filled(size + 1, size)
+
+        for back in 1..=size {
+            let place = size - back
+            places[place] = if letters.byte(place) == letter { place } else { places[place + 1] }
+        }
+
+        next.push(places)
+    }
+
+    let total: i64 = 0
+    // The ways to use so many letters a (the layer), b and c and to stand on a place.
+    let layer: Vec<i64> = Vec.filled(width * width * (size + 1), 0)
+    layer[0] = 1
+
+    for a in 0..=most {
+        let after: Vec<i64> = Vec.filled(width * width * (size + 1), 0)
+
+        for b in 0..=most {
+            for c in 0..=most {
+                let cell = (b * width + c) * (size + 1)
+                let spread = std.num.max(a, std.num.max(b, c)) - std.num.min(a, std.num.min(b, c))
+                let is_even = a + b + c == size && spread <= 1
+
+                for place in 0..size {
+                    let ways = layer[cell + place] % modulo
+
+                    if ways == 0 {
+                        continue
+                    }
+                    if is_even {
+                        total = (total + ways) % modulo
+                    }
+
+                    after[cell + next[0][place]] += ways
+                    layer[cell + width * (size + 1) + next[1][place]] += ways
+                    layer[cell + size + 1 + next[2][place]] += ways
+                }
+            }
+        }
+
+        layer = after
+    }
+
+    shared.print("$total")
+}

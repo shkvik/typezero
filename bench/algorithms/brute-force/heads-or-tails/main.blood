@@ -1,0 +1,19 @@
+namespace heads_or_tails
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let outcomes: Vec<str> = []
+
+    for vasya in numbers[2]..=numbers[0] {
+        for petya in numbers[3]..=std.num.min(numbers[1], vasya - 1) {
+            outcomes.push("$vasya $petya")
+        }
+    }
+
+    shared.print("${outcomes.len()}")
+
+    for outcome in outcomes {
+        shared.print(outcome)
+    }
+}

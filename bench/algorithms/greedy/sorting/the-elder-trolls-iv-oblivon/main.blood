@@ -1,0 +1,13 @@
+namespace the_elder_trolls_iv_oblivon
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let sides = numbers.slice(0, 3)
+    let strokes = numbers[3]
+    sides.sort()
+    let first = std.num.min(sides[0] - 1, strokes / 3)
+    let second = std.num.min(sides[1] - 1, (strokes - first) / 2)
+    let third = std.num.min(sides[2] - 1, strokes - first - second)
+    shared.print("${(first + 1) * (second + 1) * (third + 1)}")
+}

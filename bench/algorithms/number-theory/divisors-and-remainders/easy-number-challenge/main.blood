@@ -1,0 +1,32 @@
+namespace easy_number_challenge
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (first, second, third) = input.triple()
+    let a = first.to_u64()
+    let b = second.to_u64()
+    let c = third.to_u64()
+    let most = a * b * c
+    let divisors: Vec<i64> = Vec.filled(most + 1, 0)
+
+    for divisor in 1..=most {
+        let number = divisor
+
+        while number <= most {
+            divisors[number] += 1
+            number += divisor
+        }
+    }
+
+    let sum: i64 = 0
+
+    for i in 1..=a {
+        for j in 1..=b {
+            for k in 1..=c {
+                sum += divisors[i * j * k]
+            }
+        }
+    }
+
+    shared.print("${sum % 1073741824}")
+}

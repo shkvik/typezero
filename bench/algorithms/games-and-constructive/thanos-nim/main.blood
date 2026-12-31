@@ -1,0 +1,22 @@
+namespace thanos_nim
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let count = input.int()
+    let piles = input.ints()
+    let smallest = piles[0]
+
+    for pile in piles {
+        smallest = std.num.min(smallest, pile)
+    }
+
+    let same: i64 = 0
+
+    for pile in piles {
+        if pile == smallest {
+            same += 1
+        }
+    }
+
+    shared.print(if same > count / 2 { "Bob" } else { "Alice" })
+}

@@ -1,0 +1,32 @@
+namespace iterated_linear_function
+
+@derive(Copy)
+priv struct Linear {
+    a: i64
+    b: i64
+}
+
+priv fn value_at(line: Linear, x: i64) -> i64 {
+    (line.a * x + line.b) % 1_000_000_007
+}
+
+priv fn after(second: Linear, first: Linear) -> Linear {
+    Linear { a: second.a * first.a % 1_000_000_007, b: value_at(second, first.b) }
+}
+
+priv fn repeated(line: Linear, times: i64) -> Linear {
+    if times == 0 {
+        return Linear { a: 1, b: 0 }
+    }
+
+    let half = repeated(line, times / 2)
+    let whole = after(half, half)
+    if times % 2 == 0 { whole } else { after(whole, line) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let line = repeated(Linear { a: numbers[0], b: numbers[1] }, numbers[2])
+    shared.print("${value_at(line, numbers[3])}")
+}

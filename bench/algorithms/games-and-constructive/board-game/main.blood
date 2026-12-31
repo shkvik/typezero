@@ -1,0 +1,9 @@
+namespace board_game
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let steps = numbers[0] + numbers[1]
+    let is_inside = numbers[0] <= numbers[2] && numbers[1] <= numbers[3]
+    shared.print(if steps <= std.num.max(numbers[2], numbers[3]) || is_inside { "Polycarp" } else { "Vasiliy" })
+}

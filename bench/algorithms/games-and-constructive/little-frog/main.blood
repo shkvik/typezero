@@ -1,0 +1,13 @@
+namespace little_frog
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let mounds = input.int()
+    let route: Vec<str> = []
+
+    for step in 0..mounds {
+        route.push("${if step % 2 == 0 { step / 2 + 1 } else { mounds - step / 2 }}")
+    }
+
+    shared.print(std.text.join(route, " "))
+}

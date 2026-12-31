@@ -1,0 +1,30 @@
+namespace another_permutation_problem
+
+/// The cost of the numbers in order, the last of them turned around.
+priv fn cost_of(size: i64, start: i64) -> i64 {
+    let sum: i64 = 0
+    let most: i64 = 0
+
+    for place in 1..=size {
+        let product = place * (if place < start { place } else { size + start - place })
+        sum += product
+        most = std.num.max(most, product)
+    }
+
+    sum - most
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+
+    for _ in 0..input.int() {
+        let size = input.int()
+        let best: i64 = 0
+
+        for start in 1..=size {
+            best = std.num.max(best, cost_of(size, start))
+        }
+
+        shared.print("$best")
+    }
+}

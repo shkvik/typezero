@@ -1,0 +1,64 @@
+namespace the_minimum_number_of_variables
+
+priv fn ones(mask: u64) -> i64 {
+    let count: i64 = 0
+    let rest = mask
+
+    while rest > 0 {
+        rest = rest & rest - 1
+        count += 1
+    }
+
+    count
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int().to_u64()
+    let numbers = input.ints()
+    // The fewest variables by the set of numbers that are kept.
+    let costs: Vec<i64> = Vec.filled(1u64 << size, 100)
+    costs[1] = 1
+
+    for step in 1..size {
+        // The pairs of the earlier numbers that give this one.
+        let pairs: Vec<u64> = []
+
+        for one in 0..step {
+            for other in one..step {
+                if numbers[one] + numbers[other] == numbers[step] {
+                    pairs.push(1u64 << one | 1u64 << other)
+                }
+            }
+        }
+
+        let bit = 1u64 << step - 1
+
+        for mask in bit..2 * bit {
+            let cost = costs[mask]
+
+            if cost == 100 || !pairs.any({ pair => mask & pair == pair }) {
+                continue
+            }
+
+            let whole = mask | 2 * bit
+            costs[whole] = std.num.min(costs[whole], std.num.max(cost, ones(mask) + 1))
+            let rest = mask
+
+            while rest > 0 {
+                let next = rest & rest - 1
+                let less = whole - (rest - next)
+                costs[less] = std.num.min(costs[less], cost)
+                rest = next
+            }
+        }
+    }
+
+    let best: i64 = 100
+
+    for mask in 1u64 << size - 1..1u64 << size {
+        best = std.num.min(best, costs[mask])
+    }
+
+    shared.print("${if best == 100 { -1 } else { best }}")
+}

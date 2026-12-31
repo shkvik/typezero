@@ -1,0 +1,13 @@
+namespace amity_assessment
+
+/// The tiles along the circle, without the empty cell.
+priv fn circle(top: str, bottom: str) -> str {
+    "$top${bottom[1..2]}${bottom[0..1]}".replace("X", "")
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let first = circle(input.text(), input.text())
+    let second = circle(input.text(), input.text())
+    shared.print(if "$first$first".count(second) > 0 { "YES" } else { "NO" })
+}

@@ -1,0 +1,17 @@
+namespace zoning_restrictions_again
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (spots, height, limits) = input.triple()
+    let heights: Vec<i64> = Vec.filled(spots.to_u64(), height)
+
+    for _ in 0..limits {
+        let (from, to, most) = input.triple()
+
+        for spot in (from - 1).to_u64()..to.to_u64() {
+            heights[spot] = std.num.min(heights[spot], most)
+        }
+    }
+
+    shared.print("${heights.fold(0, { sum, own => sum + own * own })}")
+}

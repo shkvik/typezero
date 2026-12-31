@@ -1,0 +1,22 @@
+namespace guess_your_way_out
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (height, exit) = input.pair()
+    let visited: i64 = 0
+    let direction: i64 = 0
+    let level = height
+
+    while level > 0 {
+        if (exit - 1) >> (level - 1) & 1 == direction {
+            visited += 1
+            direction = 1 - direction
+        } else {
+            visited += 1i64 << level
+        }
+
+        level -= 1
+    }
+
+    shared.print("$visited")
+}

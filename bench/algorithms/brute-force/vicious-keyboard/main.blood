@@ -1,0 +1,16 @@
+namespace vicious_keyboard
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let letters = input.text()
+    let size = letters.len()
+    let best = letters.count("VK")
+
+    for index in 0..size {
+        let letter = if letters.byte(index) == 'V' { "K" } else { "V" }
+        let changed = "${letters[0..index]}$letter${letters[index + 1..size]}"
+        best = std.num.max(best, changed.count("VK"))
+    }
+
+    shared.print("$best")
+}

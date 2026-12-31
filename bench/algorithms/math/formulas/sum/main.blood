@@ -1,0 +1,26 @@
+namespace sum
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (first, second) = input.pair()
+    let base: i64 = 2
+
+    for digit in std.bytes.of_str("$first$second") {
+        base = std.num.max(base, digit.to_i64() - 47)
+    }
+
+    let one = first
+    let other = second
+    let length: i64 = 0
+    let carry: i64 = 0
+
+    while one > 0 || other > 0 || carry > 0 {
+        let sum = one % 10 + other % 10 + carry
+        carry = if sum >= base { 1 } else { 0 }
+        one /= 10
+        other /= 10
+        length += 1
+    }
+
+    shared.print("$length")
+}

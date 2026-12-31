@@ -1,0 +1,7 @@
+namespace new_year_and_the_christmas_ornament
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (yellow, blue, red) = input.triple()
+    shared.print("${3 * std.num.min(blue, std.num.min(yellow + 1, red - 1))}")
+}

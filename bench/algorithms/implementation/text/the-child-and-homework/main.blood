@@ -1,0 +1,29 @@
+namespace the_child_and_homework
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let lengths: Vec<u64> = []
+
+    for _ in 0..4u64 {
+        lengths.push(input.text().len() - 2)
+    }
+
+    let great = ""
+
+    for index in 0..4u64 {
+        let is_short = true
+        let is_long = true
+
+        for other in 0..4u64 {
+            if other != index {
+                is_short = is_short && lengths[other] >= 2 * lengths[index]
+                is_long = is_long && lengths[index] >= 2 * lengths[other]
+            }
+        }
+        if is_short || is_long {
+            great.push("ABCD"[index..index + 1])
+        }
+    }
+
+    shared.print(if great.len() == 1 { great } else { "C" })
+}

@@ -1,0 +1,26 @@
+namespace special_olympics
+
+/// If a circle does not meet the ring whose center is so far away.
+priv fn is_clean(squared: i64, radius: i64, ring: Vec<i64>) -> bool {
+    let around = radius - ring[3]
+    let inside = ring[2] - radius
+    let is_apart = squared >= (radius + ring[3]) * (radius + ring[3])
+    is_apart || around >= 0 && around * around >= squared || inside >= 0 && inside * inside >= squared
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let one = input.ints()
+    let other = input.ints()
+    let x = one[0] - other[0]
+    let y = one[1] - other[1]
+    let squared = x * x + y * y
+    let contours: i64 = 0
+
+    for index in 2u64..4 {
+        contours += (if is_clean(squared, one[index], other) { 1 } else { 0 })
+        contours += (if is_clean(squared, other[index], one) { 1 } else { 0 })
+    }
+
+    shared.print("$contours")
+}

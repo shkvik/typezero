@@ -1,0 +1,43 @@
+namespace robbers_watch
+
+@derive(Copy)
+priv struct Watch {
+    hours: i64
+    minutes: i64
+    hour_places: i64
+    minute_places: i64
+}
+
+priv fn places(most: i64) -> i64 {
+    if most < 7 { 1 } else { 1 + places(most / 7) }
+}
+
+priv fn count(watch: Watch, place: i64, used: i64, hour: i64, minute: i64) -> i64 {
+    if place == watch.hour_places + watch.minute_places {
+        return if hour < watch.hours && minute < watch.minutes { 1 } else { 0 }
+    }
+
+    let total: i64 = 0
+
+    for digit in 0i64..7 {
+        let own = 1i64 << digit
+
+        if used & own != 0 {
+            continue
+        }
+        if place < watch.hour_places {
+            total += count(watch, place + 1, used | own, hour * 7 + digit, minute)
+        } else {
+            total += count(watch, place + 1, used | own, hour, minute * 7 + digit)
+        }
+    }
+
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (hours, minutes) = input.pair()
+    let watch = Watch { hours, minutes, hour_places: places(hours - 1), minute_places: places(minutes - 1) }
+    shared.print("${if watch.hour_places + watch.minute_places > 7 { 0 } else { count(watch, 0, 0, 0, 0) }}")
+}

@@ -1,0 +1,38 @@
+namespace spongebob_and_squares
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let squares = input.int()
+    let tables: Vec<str> = []
+    let mirrored: Vec<str> = []
+    let rows: i64 = 1
+
+    while true {
+        let own = rows * (rows + 1) * (2 * rows + 1) / 6
+
+        if own > squares {
+            break
+        }
+
+        let step = rows * (rows + 1) / 2
+
+        if (squares - own) % step == 0 {
+            let columns = rows + (squares - own) / step
+            tables.push("$rows $columns")
+
+            if rows != columns {
+                mirrored.push("$columns $rows")
+            }
+        }
+
+        rows += 1
+    }
+
+    mirrored.reverse()
+    tables.append_move(move mirrored)
+    shared.print("${tables.len()}")
+
+    for table in tables {
+        shared.print(table)
+    }
+}

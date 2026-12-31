@@ -1,0 +1,15 @@
+namespace calendar
+
+/// Days since the start of year 0; a year begins in March, so that February is its last month.
+priv fn day_of(text: str) -> i64 {
+    let parts = text.split(":").map { part => std.num.parse_i64(part) ?? 0 }
+    let month = (parts[1] + 9) % 12
+    let year = parts[0] - month / 10
+    year * 365 + year / 4 - year / 100 + year / 400 + (month * 306 + 5) / 10 + parts[2] - 1
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let first = day_of(input.text())
+    shared.print("${(day_of(input.text()) - first).abs()}")
+}

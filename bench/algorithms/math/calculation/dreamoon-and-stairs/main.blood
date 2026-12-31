@@ -1,0 +1,8 @@
+namespace dreamoon_and_stairs
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (steps, multiple) = input.pair()
+    let moves = ((steps + 1) / 2 + multiple - 1) / multiple * multiple
+    shared.print("${if moves <= steps { moves } else { -1 }}")
+}

@@ -1,0 +1,17 @@
+namespace mister_b_and_book_reading
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let speed = numbers[1]
+    let done = speed
+    let days: i64 = 1
+
+    while done < numbers[0] {
+        speed = std.num.min(numbers[2], speed + numbers[3])
+        done += speed - numbers[4]
+        days += 1
+    }
+
+    shared.print("$days")
+}

@@ -1,0 +1,24 @@
+namespace coffee_and_coursework_easy_version
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (cups, pages) = input.pair()
+    let dosages = input.ints()
+    dosages.sort()
+    dosages.reverse()
+
+    for days in 1..=cups {
+        let written: i64 = 0
+
+        for index in 0..cups {
+            written += std.num.max(0, shared.at(dosages, index) - index / days)
+        }
+        if written >= pages {
+            shared.print("$days")
+
+            return
+        }
+    }
+
+    shared.print("-1")
+}

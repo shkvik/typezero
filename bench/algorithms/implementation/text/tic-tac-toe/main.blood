@@ -1,0 +1,47 @@
+namespace tic_tac_toe
+
+/// Puts "!" on the free cells of a part of the field; false if there are none.
+priv fn mark(mut field: Vec<Vec<u8>>, row: u64, column: u64, size: u64) -> bool {
+    let has_place = false
+
+    for y in row..row + size {
+        for x in column..column + size {
+            if field[y][x] == '.' {
+                field[y][x] = '!'
+                has_place = true
+            }
+        }
+    }
+
+    has_place
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let field: Vec<Vec<u8>> = []
+
+    while field.len() < 9 {
+        let line = input.text().replace(" ", "")
+
+        if !line.is_empty() {
+            field.push(std.bytes.of_str(line))
+        }
+    }
+
+    let (x, y) = input.pair()
+    let row = (x - 1).to_u64() % 3 * 3
+    let column = (y - 1).to_u64() % 3 * 3
+
+    if !mark(mut field, row, column, 3) {
+        mark(mut field, 0, 0, 9)
+    }
+
+    for index in 0..9u64 {
+        if index % 3 == 0 && index > 0 {
+            shared.print("")
+        }
+
+        let line = field[index].to_str() ?? ""
+        shared.print("${line[0..3]} ${line[3..6]} ${line[6..9]}")
+    }
+}

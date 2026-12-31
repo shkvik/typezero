@@ -1,0 +1,7 @@
+namespace lets_watch_football
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (needed, speed, length) = input.triple()
+    shared.print("${((needed - speed) * length + speed - 1) / speed}")
+}

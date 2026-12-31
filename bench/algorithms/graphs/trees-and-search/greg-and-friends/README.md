@@ -35,15 +35,18 @@ for the boat can be chosen.
 - **Complexity:** O(a²·b²) for `a` light and `b` heavy people.
 - **Data:** a queue, two hash maps with string keys (rides and ways), Pascal's triangle.
 
-The steps and the data are the same in all four languages. What differs:
+The steps and the data are the same in all the languages. What differs:
 
 - The hash map is the standard one of each language.
+- The keys are short. `std::string` in C++ and `str` in Blood keep such text inside, without a separate
+  piece of memory.
 - Products up to 10¹⁸ do not fit into a `number`, so Node counts the ways with `BigInt`.
 
 ## Time
 
-| tz | Rust | Go | Node |
-|---|---|---|---|
-| 500 | 892 | 393 | 421 |
+| tz | Rust | Go | Node | C++ | Blood | Rattle (Linux) |
+|---|---|---|---|---|---|---|
+| 431 | 589 | 367 | 414 | 273 | 319 | 226 |
 
-Milliseconds, lower is better. How it was measured: see the [common README](../../../README.md).
+Milliseconds, lower is better. Rattle ran on Linux, where the same program in Rust took 395. How it was
+measured: see the [common README](../../../README.md).

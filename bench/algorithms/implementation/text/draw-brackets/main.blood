@@ -1,0 +1,51 @@
+namespace draw_brackets
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let brackets = input.text()
+    let level: u64 = 0
+    let deepest: u64 = 0
+
+    for bracket in std.bytes.of_str(brackets) {
+        if bracket == '[' {
+            level += 1
+        } else {
+            level -= 1
+        }
+
+        deepest = std.num.max(deepest, level)
+    }
+
+    let last = 2 * deepest
+    let field: Vec<Vec<u8>> = Vec.filled(last + 1, Vec.filled(4 * brackets.len(), ' '))
+    let column: u64 = 0
+
+    for index in 0..brackets.len() {
+        let is_open = brackets.byte(index) == '['
+
+        if !is_open {
+            level -= 1
+        }
+
+        let side = if is_open { column + 1 } else { column - 1 }
+
+        for row in level..=last - level {
+            let is_edge = row == level || row == last - level
+            field[row][column] = if is_edge { '+' } else { '|' }
+
+            if is_edge {
+                field[row][side] = '-'
+            }
+        }
+        if is_open {
+            level += 1
+        }
+
+        column += if is_open && brackets.byte(index + 1) == ']' { 4 } else { 1 }
+    }
+
+    for line in field {
+        shared.print((line.to_str() ?? "").trim_end())
+    }
+}

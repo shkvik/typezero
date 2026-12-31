@@ -1,0 +1,27 @@
+namespace xor_equation
+
+priv fn pairs(sum: i64, xor: i64) -> i64 {
+    let both = sum - xor
+
+    if both < 0 || both % 2 == 1 || both / 2 & xor != 0 {
+        return 0
+    }
+
+    let count: i64 = 1
+    let left = xor
+
+    while left > 0 {
+        if left % 2 == 1 {
+            count *= 2
+        }
+
+        left /= 2
+    }
+    if both == 0 { count - 2 } else { count }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (sum, xor) = input.pair()
+    shared.print("${pairs(sum, xor)}")
+}

@@ -1,0 +1,12 @@
+namespace blackjack
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let rest = input.int() - 10
+
+    if rest == 10 {
+        shared.print("15")
+    } else {
+        shared.print(if rest >= 1 && rest <= 11 { "4" } else { "0" })
+    }
+}

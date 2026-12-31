@@ -1,0 +1,42 @@
+namespace ftl
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let never: i64 = 9_000_000_000_000_000_000
+    let (power_a, reload_a) = input.pair()
+    let (power_b, reload_b) = input.pair()
+    let powers: Vec<i64> = [power_a, power_b]
+    let reloads: Vec<i64> = [reload_a, reload_b]
+    let (health, shield) = input.pair()
+    // The earliest time to have such damage right after shooting from both of the lasers.
+    let best: Vec<i64> = Vec.filled(health.to_u64() + 1, never)
+    let answer = never
+    best[0] = 0
+
+    for damage in 0..health {
+        let start = best[damage.to_u64()]
+
+        if start == never {
+            continue
+        }
+
+        for index in 0u64..2 {
+            for shots in 1..=health - damage {
+                let time = shots * reloads[index]
+                let others = std.num.min(health, time / reloads[1 - index])
+                let single = damage + shots * (powers[index] - shield) + others * (powers[1 - index] - shield)
+
+                if others > 0 {
+                    let together = std.num.min(health, single + shield).to_u64()
+                    best[together] = std.num.min(best[together], start + time)
+                }
+                if single >= health {
+                    answer = std.num.min(answer, start + time)
+                    break
+                }
+            }
+        }
+    }
+
+    shared.print("${std.num.min(answer, best[health.to_u64()])}")
+}

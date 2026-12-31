@@ -1,0 +1,25 @@
+namespace games
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let home: Vec<i64> = []
+    let guest: Vec<i64> = []
+
+    for _ in 0..input.int() {
+        let (first, second) = input.pair()
+        home.push(first)
+        guest.push(second)
+    }
+
+    let games: i64 = 0
+
+    for own in home {
+        for other in guest {
+            if own == other {
+                games += 1
+            }
+        }
+    }
+
+    shared.print("$games")
+}

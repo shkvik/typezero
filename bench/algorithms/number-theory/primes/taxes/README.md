@@ -32,14 +32,15 @@ conjecture, verified for numbers of this size), so the tax is 2. For an odd numb
 - **Complexity:** O(√n).
 - **Data:** integers only.
 
-The steps and the data are the same in all four languages. What differs:
+The steps and the data are the same in all the languages. What differs:
 
 - Node divides ordinary numbers (`double`), the others 64-bit integers.
 
 ## Time
 
-| tz | Rust | Go | Node |
-|---|---|---|---|
-| 426 | 402 | 530 | 491 |
+| tz | Rust | Go | Node | C++ | Blood | Rattle (Linux) |
+|---|---|---|---|---|---|---|
+| 426 | 402 | 530 | 491 | 446 | 442 | 509 |
 
-Milliseconds, lower is better. How it was measured: see the [common README](../../../README.md).
+Milliseconds, lower is better. Rattle ran on Linux, where the same program in Rust took 381. How it was
+measured: see the [common README](../../../README.md).

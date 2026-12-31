@@ -1,0 +1,107 @@
+namespace superheros_job
+
+priv fn divisors_of(goal: i64) -> Vec<i64> {
+    let divisors: Vec<i64> = []
+    let divisor: i64 = 1
+
+    while divisor * divisor <= goal {
+        if goal % divisor == 0 {
+            divisors.push(divisor)
+            divisors.push(goal / divisor)
+        }
+
+        divisor += 1
+    }
+
+    divisors.sort()
+    divisors.dedup()
+    divisors
+}
+
+priv fn small_primes() -> Vec<i64> {
+    let limit: u64 = 1_000_000
+    let is_composite: Vec<bool> = Vec.filled(limit + 1, false)
+    let primes: Vec<i64> = []
+
+    for number in 2..=limit {
+        if is_composite[number] {
+            continue
+        }
+
+        primes.push(number.to_i64())
+        let other = number * number
+
+        while other <= limit {
+            is_composite[other] = true
+            other += number
+        }
+    }
+
+    primes
+}
+
+/// The prime whose power the value is, 0 if there is none.
+priv fn base_of(value: i64, primes: Vec<i64>) -> i64 {
+    for prime in primes {
+        if prime * prime > value {
+            break
+        }
+        if value % prime != 0 {
+            continue
+        }
+
+        let rest = value
+
+        while rest % prime == 0 {
+            rest /= prime
+        }
+
+        return if rest == 1 { prime } else { 0 }
+    }
+
+    value
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let goal = input.int()
+    let divisors = divisors_of(goal)
+    let primes = small_primes()
+    let groups: Map<i64, Vec<i64>> = Map.new()
+    let places: Map<i64, u64> = Map.new()
+
+    for index in 0..divisors.len() {
+        let divisor = divisors[index]
+        places.insert(divisor, index)
+
+        if divisor > 2 {
+            let base = base_of(divisor - 1, primes)
+
+            if base > 0 {
+                groups.push_entry(base, divisor)
+            }
+        }
+    }
+
+    let ways: Vec<i64> = Vec.filled(divisors.len(), 0)
+    ways[0] = 1
+
+    for list in groups.values_view() {
+        let index = divisors.len()
+
+        while index > 0 {
+            index -= 1
+            let sum: i64 = 0
+
+            for own in list {
+                if divisors[index] % own == 0 {
+                    sum += ways[places.lookup(divisors[index] / own) ?? 0]
+                }
+            }
+
+            ways[index] += sum
+        }
+    }
+
+    shared.print("${ways[ways.len() - 1]}")
+}

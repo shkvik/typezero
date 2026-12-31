@@ -1,0 +1,40 @@
+namespace triangle
+
+priv fn squared(points: Vec<i64>, one: u64, other: u64) -> i64 {
+    let x = points[2 * one] - points[2 * other]
+    let y = points[2 * one + 1] - points[2 * other + 1]
+    x * x + y * y
+}
+
+priv fn is_right(points: Vec<i64>) -> bool {
+    let sides: Vec<i64> = [squared(points, 0, 1), squared(points, 1, 2), squared(points, 0, 2)]
+    sides.sort()
+    sides[0] > 0 && sides[0] + sides[1] == sides[2]
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let points = input.ints()
+
+    if is_right(points) {
+        shared.print("RIGHT")
+
+        return
+    }
+
+    for index in 0u64..6 {
+        for step in [1i64, -1] {
+            points[index] += step
+
+            if is_right(points) {
+                shared.print("ALMOST")
+
+                return
+            }
+
+            points[index] -= step
+        }
+    }
+
+    shared.print("NEITHER")
+}

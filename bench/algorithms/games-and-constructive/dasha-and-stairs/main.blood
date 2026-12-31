@@ -1,0 +1,7 @@
+namespace dasha_and_stairs
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (even, odd) = input.pair()
+    shared.print(if (even - odd).abs() <= 1 && even + odd > 0 { "YES" } else { "NO" })
+}

@@ -1,0 +1,21 @@
+namespace rectangle_puzzle_ii
+
+priv fn common(one: i64, other: i64) -> i64 {
+    if other == 0 { one } else { common(other, one % other) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let n = numbers[0]
+    let m = numbers[1]
+    let divisor = common(numbers[4], numbers[5])
+    let wide = numbers[4] / divisor
+    let high = numbers[5] / divisor
+    let times = std.num.min(n / wide, m / high)
+    let width = times * wide
+    let height = times * high
+    let left = std.num.min(std.num.max(0, numbers[2] - (width + 1) / 2), n - width)
+    let low = std.num.min(std.num.max(0, numbers[3] - (height + 1) / 2), m - height)
+    shared.print("$left $low ${left + width} ${low + height}")
+}

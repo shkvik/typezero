@@ -1,0 +1,45 @@
+namespace ehab_and_the_expected_gcd_problem
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let size = input.int()
+    let twos: u64 = 0
+
+    while 2i64 << twos.to_i64() <= size {
+        twos += 1
+    }
+
+    // The multiples of 2^two * 3^three and the ways to have such a divisor after some places.
+    let multiples: Vec<Vec<i64>> = [[], []]
+    let ways: Vec<Vec<i64>> = [Vec.filled(twos + 2, 0), Vec.filled(twos + 2, 0)]
+
+    for two in 0..=twos.to_i64() + 1 {
+        multiples[0].push(size / (1i64 << two))
+        multiples[1].push(size / (3i64 << two))
+    }
+
+    ways[0][twos] = 1
+
+    if twos > 0 && multiples[1][twos - 1] > 0 {
+        ways[1][twos - 1] = 1
+    }
+
+    for place in 1..size {
+        for two in 0..=twos {
+            for three in 0u64..2 {
+                let own = multiples[three][two]
+                let sum = ways[three][two] * std.num.max(0, own - place)
+                sum += ways[three][two + 1] * (own - multiples[three][two + 1])
+
+                if three == 0 {
+                    sum += ways[1][two] * (own - multiples[1][two])
+                }
+
+                ways[three][two] = sum % modulo
+            }
+        }
+    }
+
+    shared.print("${ways[0][0]}")
+}

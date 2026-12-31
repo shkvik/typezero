@@ -1,0 +1,23 @@
+namespace congruence_equation
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let value = numbers[1]
+    let modulo = numbers[2]
+    let most = numbers[3]
+    let inverse = shared.power(numbers[0], modulo - 2, modulo)
+    let period = modulo * (modulo - 1)
+    let count: i64 = 0
+
+    for index in 1..modulo {
+        value = value * inverse % modulo
+        let first = index + (modulo - 1) * ((index - value + modulo) % modulo)
+
+        if first <= most {
+            count += (most - first) / period + 1
+        }
+    }
+
+    shared.print("$count")
+}

@@ -1,0 +1,20 @@
+namespace polycarp_and_letters
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.text()
+    let most: u64 = 0
+    let letters: Set<u8> = Set.new()
+
+    for letter in std.bytes.of_str(input.text()) {
+        if std.text.is_ascii_lower(letter) {
+            letters.insert(letter)
+        } else {
+            letters.clear()
+        }
+
+        most = std.num.max(most, letters.len())
+    }
+
+    shared.print("$most")
+}

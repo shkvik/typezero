@@ -1,0 +1,15 @@
+namespace two_buttons
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (start, goal) = input.pair()
+    let number = goal
+    let clicks: i64 = 0
+
+    while number > start {
+        number = if number % 2 == 0 { number / 2 } else { number + 1 }
+        clicks += 1
+    }
+
+    shared.print("${clicks + start - number}")
+}

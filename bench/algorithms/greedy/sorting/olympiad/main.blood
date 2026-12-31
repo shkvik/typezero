@@ -1,0 +1,15 @@
+namespace olympiad
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let scores: Set<i64> = Set.new()
+
+    for score in input.ints() {
+        if score > 0 {
+            scores.insert(score)
+        }
+    }
+
+    shared.print("${scores.len()}")
+}

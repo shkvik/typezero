@@ -1,0 +1,28 @@
+namespace sequence_transformation
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let left = input.int()
+    let step: i64 = 1
+    let result: Vec<str> = []
+
+    while left > 3 {
+        let odd = (left + 1) / 2
+
+        for _ in 0..odd {
+            result.push("$step")
+        }
+
+        left -= odd
+        step *= 2
+    }
+    if left == 3 {
+        result.push("$step $step ${3 * step}")
+    } else {
+        for index in 1..=left {
+            result.push("${index * step}")
+        }
+    }
+
+    shared.print(std.text.join(result, " "))
+}

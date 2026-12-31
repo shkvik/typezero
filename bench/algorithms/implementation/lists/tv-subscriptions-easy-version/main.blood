@@ -1,0 +1,23 @@
+namespace tv_subscriptions_easy_version
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+
+    for _ in 0..input.int() {
+        let (size, _, days) = input.triple()
+        let shows = input.ints()
+        let best = days.to_u64()
+
+        for start in 0..=(size - days).to_u64() {
+            let different: Set<i64> = Set.new()
+
+            for index in start..start + days.to_u64() {
+                different.insert(shows[index])
+            }
+
+            best = std.num.min(best, different.len())
+        }
+
+        shared.print("$best")
+    }
+}

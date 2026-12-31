@@ -1,0 +1,14 @@
+namespace two_bases
+
+priv fn number_of(digits: Vec<i64>, base: i64) -> i64 {
+    digits.fold(0, { value, digit => value * base + digit })
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, first) = input.pair()
+    let x = number_of(input.ints(), first)
+    let (_, second) = input.pair()
+    let y = number_of(input.ints(), second)
+    shared.print(if x < y { "<" } else if x > y { ">" } else { "=" })
+}

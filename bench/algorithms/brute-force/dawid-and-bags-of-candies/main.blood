@@ -1,0 +1,22 @@
+namespace dawid_and_bags_of_candies
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let bags = input.ints()
+    let total = bags[0] + bags[1] + bags[2] + bags[3]
+    let can_share = false
+
+    for mask in 0..16u64 {
+        let part: i64 = 0
+
+        for index in 0..4u64 {
+            if mask >> index & 1 == 1 {
+                part += bags[index]
+            }
+        }
+
+        can_share = can_share || 2 * part == total
+    }
+
+    shared.print(if can_share { "YES" } else { "NO" })
+}

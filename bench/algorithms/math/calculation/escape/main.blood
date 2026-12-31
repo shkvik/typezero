@@ -1,0 +1,25 @@
+namespace escape
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let princess = input.int().to_f64()
+    let dragon = input.int().to_f64()
+    let delay = input.int().to_f64()
+    let fixing = input.int().to_f64()
+    let castle = input.int().to_f64()
+    let bijous: i64 = 0
+    let place = princess * delay
+
+    while dragon > princess {
+        place += princess * place / (dragon - princess)
+
+        if place > castle - 0.000000001 {
+            break
+        }
+
+        bijous += 1
+        place += princess * (place / dragon + fixing)
+    }
+
+    shared.print("$bijous")
+}

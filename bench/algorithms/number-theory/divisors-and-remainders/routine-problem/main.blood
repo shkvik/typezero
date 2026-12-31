@@ -1,0 +1,16 @@
+namespace routine_problem
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let first = numbers[0] * numbers[3]
+    let second = numbers[1] * numbers[2]
+    let large = std.num.max(first, second)
+    let empty = (first - second).abs()
+    let divisor = common(large, empty)
+    shared.print("${empty / divisor}/${large / divisor}")
+}

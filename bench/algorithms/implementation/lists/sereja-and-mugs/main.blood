@@ -1,0 +1,15 @@
+namespace sereja_and_mugs
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, volume) = input.pair()
+    let sum: i64 = 0
+    let largest: i64 = 0
+
+    for mug in input.ints() {
+        sum += mug
+        largest = std.num.max(largest, mug)
+    }
+
+    shared.print(if sum - largest <= volume { "YES" } else { "NO" })
+}

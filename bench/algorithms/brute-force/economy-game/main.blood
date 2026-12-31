@@ -1,0 +1,24 @@
+namespace economy_game
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let score = input.int()
+    let is_possible = false
+    let houses: i64 = 0
+
+    while houses <= score {
+        let cars = houses
+
+        while cars <= score {
+            if (score - cars) % 1234 == 0 {
+                is_possible = true
+            }
+
+            cars += 123456
+        }
+
+        houses += 1234567
+    }
+
+    shared.print(if is_possible { "YES" } else { "NO" })
+}

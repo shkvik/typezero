@@ -1,0 +1,45 @@
+namespace knapsack
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let block: i64 = 840
+    let limit = input.int()
+    let size = block.to_u64() * 8 + 1
+    // The most whole blocks of one weight that are left for each sum of the others.
+    let most: Vec<i64> = Vec.filled(size, -1)
+    let weight: u64 = 0
+    most[0] = 0
+
+    for count in input.ints() {
+        weight += 1
+        let whole = block / weight.to_i64()
+        let next: Vec<i64> = Vec.filled(size, -1)
+
+        for sum in 0..size {
+            let blocks = most[sum]
+
+            if blocks < 0 {
+                continue
+            }
+
+            for taken in 0..std.num.min(whole, count + 1) {
+                let place = sum + taken.to_u64() * weight
+                next[place] = std.num.max(next[place], blocks + (count - taken) / whole)
+            }
+        }
+
+        most = next
+    }
+
+    let best: i64 = 0
+
+    for place in 0..size {
+        let sum = place.to_i64()
+
+        if most[place] >= 0 && sum <= limit {
+            best = std.num.max(best, sum + std.num.min(most[place], (limit - sum) / block) * block)
+        }
+    }
+
+    shared.print("$best")
+}

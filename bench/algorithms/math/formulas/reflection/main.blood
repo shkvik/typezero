@@ -1,0 +1,30 @@
+namespace reflection
+
+priv fn weight(number: i64) -> i64 {
+    let unit: i64 = 1
+
+    while unit <= number {
+        unit *= 10
+    }
+
+    number * (unit - 1 - number)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (low, high) = input.pair()
+    let best = std.num.max(weight(low), weight(high))
+    let unit: i64 = 10
+
+    while unit <= 10_000_000_000 {
+        let middle = unit / 2
+
+        if middle >= low && middle <= high {
+            best = std.num.max(best, weight(middle))
+        }
+
+        unit *= 10
+    }
+
+    shared.print("$best")
+}

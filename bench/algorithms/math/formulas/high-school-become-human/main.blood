@@ -1,0 +1,16 @@
+namespace high_school_become_human
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (x, y) = input.pair()
+
+    if x == y || std.num.min(x, y) == 2 && std.num.max(x, y) == 4 {
+        shared.print("=")
+
+        return
+    }
+
+    let first = y.to_f64() * x.to_f64().ln()
+    let second = x.to_f64() * y.to_f64().ln()
+    shared.print(if first < second { "<" } else { ">" })
+}

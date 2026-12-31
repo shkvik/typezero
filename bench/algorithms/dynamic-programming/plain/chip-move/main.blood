@@ -1,0 +1,34 @@
+namespace chip_move
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (length, first) = input.pair()
+    let size = length.to_u64()
+    let answer: Vec<i64> = Vec.filled(size + 1, 0)
+    let ways: Vec<i64> = Vec.filled(size + 1, 0)
+    ways[0] = 1
+    let step = first.to_u64()
+    let least = step
+
+    while least <= size {
+        let next: Vec<i64> = Vec.filled(size + 1, 0)
+
+        for place in least..=size {
+            next[place] = (ways[place - step] + next[place - step]) % modulo
+            answer[place] = (answer[place] + next[place]) % modulo
+        }
+
+        ways = next
+        step += 1
+        least += step
+    }
+
+    let texts: Vec<str> = []
+
+    for place in 1..=size {
+        texts.push("${answer[place]}")
+    }
+
+    shared.print(std.text.join(texts, " "))
+}

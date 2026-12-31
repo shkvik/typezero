@@ -1,0 +1,80 @@
+namespace igor_and_interesting_numbers
+
+priv fn choose_table() -> Vec<Vec<i64>> {
+    let table: Vec<Vec<i64>> = []
+
+    for size in 0u64..20 {
+        let row: Vec<i64> = Vec.filled(20, 0)
+        row[0] = 1
+
+        for taken in 1..=size {
+            row[taken] = table[size - 1][taken - 1] + table[size - 1][taken]
+        }
+
+        table.push(row)
+    }
+
+    table
+}
+
+/// The strings of a length where each digit can still be used so many times.
+priv fn count(choose: Vec<Vec<i64>>, left: Vec<u64>, length: u64) -> i64 {
+    let most: i64 = 4_000_000_000
+    let ways: Vec<i64> = Vec.filled(length + 1, 0)
+    ways[0] = 1
+
+    for room in left {
+        let next: Vec<i64> = Vec.filled(length + 1, 0)
+
+        for used in 0..=length {
+            for added in 0..=std.num.min(room, length - used) {
+                let sum = std.num.min(most, ways[used] * choose[length - used][added])
+                next[used + added] = std.num.min(most, next[used + added] + sum)
+            }
+        }
+
+        ways = next
+    }
+
+    ways[length]
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (wanted, most) = input.pair()
+    let choose = choose_table()
+    let digits = "0123456789abcdef"
+    let left: Vec<u64> = Vec.filled(16, most.to_u64())
+    let rank = wanted
+    let length: u64 = 1
+    left[1] -= 1
+
+    while 15 * count(choose, left, length - 1) < rank {
+        rank -= 15 * count(choose, left, length - 1)
+        length += 1
+    }
+
+    left[1] += 1
+    let answer: Vec<str> = []
+
+    for place in 0..length {
+        for digit in 0u64..16 {
+            if left[digit] == 0 || place == 0 && digit == 0 {
+                continue
+            }
+
+            left[digit] -= 1
+            let own = count(choose, left, length - place - 1)
+
+            if own >= rank {
+                answer.push(digits[digit..digit + 1].clone())
+                break
+            }
+
+            rank -= own
+            left[digit] += 1
+        }
+    }
+
+    shared.print(std.text.join(answer, ""))
+}

@@ -1,0 +1,14 @@
+namespace unary
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let program = input.text()
+    let size: u64 = 0
+
+    for index in 0..program.len() {
+        let code = "><+-.,[]".find(program[index..index + 1]) ?? 0
+        size = (size * 16 + code + 8) % 1_000_003
+    }
+
+    shared.print("$size")
+}

@@ -1,0 +1,65 @@
+namespace take_metro
+
+@derive(Copy)
+priv struct Metro {
+    stations: i64
+    red: i64
+}
+
+priv fn Metro.ride(metro: Metro, station: i64, length: i64) -> i64 {
+    let step = length % metro.stations
+
+    if station < metro.red {
+        (station + step) % metro.stations
+    } else {
+        (station - step + metro.stations) % metro.stations
+    }
+}
+
+priv fn Metro.last(metro: Metro, start: i64, rides: i64) -> i64 {
+    let station = start
+    let left = rides
+
+    while left % metro.stations != 0 {
+        station = metro.ride(station, left)
+        left -= 1
+    }
+
+    // A block of rides starts at a station with a length that divides by the number of stations.
+    let seen: Vec<i64> = Vec.filled(metro.stations.to_u64(), -1)
+    let blocks = left / metro.stations
+
+    while blocks > 0 {
+        let before = seen[station.to_u64()]
+
+        if before >= 0 {
+            blocks %= before - blocks
+
+            if blocks == 0 {
+                break
+            }
+
+            seen = Vec.filled(metro.stations.to_u64(), -1)
+        }
+
+        seen[station.to_u64()] = blocks
+        let length = metro.stations
+
+        while length > 0 {
+            station = metro.ride(station, length)
+            length -= 1
+        }
+
+        blocks -= 1
+    }
+
+    station
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (stations, red) = input.pair()
+    let (start, rides) = input.pair()
+    let metro = Metro { stations, red }
+    shared.print("${metro.last(start - 1, rides) + 1}")
+}

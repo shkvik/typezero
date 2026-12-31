@@ -1,0 +1,15 @@
+namespace fly_freebies_fly
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let times = input.ints()
+    let span = input.int()
+    let most: u64 = 0
+
+    for start in times {
+        most = std.num.max(most, times.filter({ time => time >= start && time <= start + span }).len())
+    }
+
+    shared.print("$most")
+}

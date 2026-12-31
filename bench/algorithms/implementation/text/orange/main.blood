@@ -1,0 +1,15 @@
+namespace orange
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let text = std.bytes.of_str(input.text().lower())
+    let count = input.int()
+    let painted = ""
+
+    for letter in text {
+        let is_large = (letter - 'a').to_i64() < count
+        painted.push_byte(if is_large { std.text.ascii_upper(letter) } else { letter })
+    }
+
+    shared.print(painted)
+}

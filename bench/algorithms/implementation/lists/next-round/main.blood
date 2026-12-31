@@ -1,0 +1,9 @@
+namespace next_round
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, place) = input.pair()
+    let scores = input.ints()
+    let least = std.num.max(1, shared.at(scores, place - 1))
+    shared.print("${scores.filter({ score => score >= least }).len()}")
+}

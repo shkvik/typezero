@@ -1,0 +1,23 @@
+namespace tritonic_iridescence
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.text()
+    let canvas = "?${input.text()}?"
+    let is_wrong = false
+    let is_free = false
+
+    for index in 1..canvas.len() - 1 {
+        let before = canvas.byte(index - 1)
+        let color = canvas.byte(index)
+        let after = canvas.byte(index + 1)
+
+        if color != '?' {
+            is_wrong = is_wrong || color == before
+        } else {
+            is_free = is_free || before == after || before == '?' || after == '?'
+        }
+    }
+
+    shared.print(if !is_wrong && is_free { "Yes" } else { "No" })
+}

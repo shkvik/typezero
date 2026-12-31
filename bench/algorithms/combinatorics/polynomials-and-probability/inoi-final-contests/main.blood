@@ -1,0 +1,94 @@
+namespace inoi_final_contests
+
+priv struct Contest {
+    seats: u64
+    people: u64
+    modulo: i64
+    choices: Vec<Vec<i64>>
+    /// The ways to fill a block of seats and the sums of the steps over them.
+    ways: Vec<i64>
+    sums: Vec<i64>
+}
+
+priv fn choices_of(people: u64, modulo: i64) -> Vec<Vec<i64>> {
+    let choices: Vec<Vec<i64>> = []
+
+    for all in 0..=people {
+        let row: Vec<i64> = Vec.filled(people + 1, 0)
+        row[0] = 1
+
+        for taken in 1..=all {
+            row[taken] = (choices[all - 1][taken - 1] + choices[all - 1][taken]) % modulo
+        }
+
+        choices.push(row)
+    }
+
+    choices
+}
+
+priv fn fill_blocks(mut own: Contest) {
+    let modulo = own.modulo
+
+    for size in 1..=own.people {
+        let sum: i64 = 0
+
+        for left in 0..size {
+            let right = size - 1 - left
+            let both = own.ways[left] * own.ways[right] % modulo
+            let old = (own.sums[left] * own.ways[right] + own.ways[left] * own.sums[right]) % modulo
+            let walked = ((left * (left + 1) + right * (right + 1)) / 2).to_i64()
+            let here = (old * (size.to_i64() + 1) + both * walked) % modulo
+            sum = (sum + here * own.choices[size - 1][left]) % modulo
+        }
+
+        let free = shared.power(size.to_i64() + 1, size.to_i64() - 1, modulo)
+        own.ways.push(free * shared.power(2, size.to_i64(), modulo) % modulo)
+        own.sums.push(sum)
+    }
+}
+
+priv fn join_blocks(own: Contest) -> i64 {
+    let modulo = own.modulo
+    let ways: Vec<i64> = Vec.filled(own.people + 1, 0)
+    let sums: Vec<i64> = Vec.filled(own.people + 1, 0)
+    ways[0] = 1
+
+    for _ in 0..=own.seats - own.people {
+        let next_ways: Vec<i64> = []
+        let next_sums: Vec<i64> = []
+
+        for total in 0..=own.people {
+            let way: i64 = 0
+            let sum: i64 = 0
+
+            for size in 0..=total {
+                let chosen = own.choices[total][size]
+                let before = ways[total - size] * chosen % modulo
+                let before_sum = sums[total - size] * chosen % modulo
+                way = (way + before * own.ways[size]) % modulo
+                sum = (sum + before_sum * own.ways[size] % modulo + before * own.sums[size] % modulo) % modulo
+            }
+
+            next_ways.push(way)
+            next_sums.push(sum)
+        }
+
+        ways = next_ways
+        sums = next_sums
+    }
+
+    sums[own.people]
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (seats, given, modulo) = input.triple()
+    let people = given.to_u64()
+    let contest = Contest {
+        seats: seats.to_u64(), people, modulo, choices: choices_of(people, modulo), ways: [1], sums: [0]
+    }
+
+    fill_blocks(mut contest)
+    shared.print("${join_blocks(contest)}")
+}

@@ -1,0 +1,22 @@
+namespace snowball
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (start, top) = input.pair()
+    let stones: Map<i64, i64> = Map.new()
+
+    for _ in 0..2u64 {
+        let (stone, place) = input.pair()
+        stones.insert(place, stone)
+    }
+
+    let weight = start
+    let height = top
+
+    while height > 0 {
+        weight = std.num.max(0, weight + height - (stones.lookup(height) ?? 0))
+        height -= 1
+    }
+
+    shared.print("$weight")
+}

@@ -1,0 +1,20 @@
+namespace memory_and_de_evolution
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (large, small) = input.pair()
+    let low = small
+    let middle = small
+    let high = small
+    let seconds: i64 = 0
+
+    while low < large {
+        let next = std.num.min(large, middle + high - 1)
+        low = middle
+        middle = high
+        high = next
+        seconds += 1
+    }
+
+    shared.print("$seconds")
+}

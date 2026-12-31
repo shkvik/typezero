@@ -1,0 +1,20 @@
+namespace unlucky_ticket
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int().to_u64()
+    let digits = std.bytes.of_str(input.text())
+    let first = digits.slice(0, size)
+    let second = digits.slice(size, 2 * size)
+    first.sort()
+    second.sort()
+    let is_less = true
+    let is_more = true
+
+    for index in 0..size {
+        is_less = is_less && first[index] < second[index]
+        is_more = is_more && first[index] > second[index]
+    }
+
+    shared.print(if is_less || is_more { "YES" } else { "NO" })
+}

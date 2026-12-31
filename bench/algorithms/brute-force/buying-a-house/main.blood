@@ -1,0 +1,18 @@
+namespace buying_a_house
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (houses, girl, money) = input.triple()
+    let prices = input.ints()
+    let best = std.i64.MAX
+
+    for house in 1..=houses {
+        let price = prices[(house - 1).to_u64()]
+
+        if price > 0 && price <= money {
+            best = std.num.min(best, (house - girl).abs() * 10)
+        }
+    }
+
+    shared.print("$best")
+}

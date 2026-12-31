@@ -1,0 +1,27 @@
+namespace inscribed_figures
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let figures = input.ints()
+    let points: i64 = 0
+
+    for index in 1..figures.len() {
+        let pair = figures[index - 1] * figures[index]
+
+        if pair == 6 {
+            shared.print("Infinite")
+
+            return
+        }
+
+        points += (if pair == 2 { 3 } else { 4 })
+
+        if index > 1 && figures[index - 2] == 3 && figures[index - 1] == 1 && figures[index] == 2 {
+            points -= 1
+        }
+    }
+
+    shared.print("Finite")
+    shared.print("$points")
+}

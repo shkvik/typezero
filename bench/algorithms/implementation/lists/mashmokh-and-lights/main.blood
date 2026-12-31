@@ -1,0 +1,15 @@
+namespace mashmokh_and_lights
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (lights, _) = input.pair()
+    let buttons = input.ints()
+    let turned: Vec<str> = []
+
+    for light in 1..=lights {
+        let button = buttons.find({ button => button <= light }) ?? 0
+        turned.push("$button")
+    }
+
+    shared.print(std.text.join(turned, " "))
+}

@@ -1,0 +1,18 @@
+namespace vitya_in_the_countryside
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let days = input.int()
+    let sizes = input.ints()
+    let last = shared.at(sizes, days - 1)
+
+    if last == 15 {
+        shared.print("DOWN")
+    } else if last == 0 {
+        shared.print("UP")
+    } else if days == 1 {
+        shared.print("-1")
+    } else {
+        shared.print(if last > shared.at(sizes, days - 2) { "UP" } else { "DOWN" })
+    }
+}

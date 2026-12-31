@@ -1,0 +1,29 @@
+namespace painting_numbers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int().to_u64()
+    let gains: Vec<i64> = Vec.filled(size, 0)
+
+    for divisor in 1..=size {
+        gains[divisor - 1] -= (size / divisor).to_i64()
+        let number = divisor
+
+        while number <= size {
+            gains[number - 1] += 1
+            number += divisor
+        }
+    }
+
+    gains.sort()
+    gains.reverse()
+    let sum: i64 = 0
+    let costs: Vec<str> = []
+
+    for gain in gains {
+        sum += gain
+        costs.push("$sum")
+    }
+
+    shared.print(std.text.join(costs, " "))
+}

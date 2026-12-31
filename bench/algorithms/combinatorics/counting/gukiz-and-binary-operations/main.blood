@@ -1,0 +1,48 @@
+namespace gukiz_and_binary_operations
+
+@derive(Copy)
+struct Matrix { a: i64, b: i64, c: i64, d: i64 }
+
+priv fn multiply(first: Matrix, second: Matrix, modulo: i64) -> Matrix {
+    Matrix {
+        a: (first.a * second.a + first.b * second.c) % modulo
+        b: (first.a * second.b + first.b * second.d) % modulo
+        c: (first.c * second.a + first.d * second.c) % modulo
+        d: (first.c * second.b + first.d * second.d) % modulo
+    }
+}
+
+priv fn power(base: Matrix, exponent: i64, modulo: i64) -> Matrix {
+    let result = Matrix { a: 1, b: 0, c: 0, d: 1 }
+    let square = base
+    let left = exponent
+
+    while left > 0 {
+        if left % 2 == 1 {
+            result = multiply(result, square, modulo)
+        }
+
+        square = multiply(square, square, modulo)
+        left /= 2
+    }
+
+    result
+}
+
+pub fn count_arrays(length: i64, wanted: i64, bits: i64, modulo: i64) -> i64 {
+    let pairs = power(Matrix { a: 1, b: 1, c: 1, d: 0 }, length, modulo)
+    let doubled = power(Matrix { a: 2, b: 0, c: 0, d: 1 }, length, modulo)
+    let zeros = (pairs.a + pairs.b) % modulo
+    let ones = (doubled.a - zeros + modulo) % modulo
+    let left = wanted
+    let result = 1 % modulo
+
+    for _ in 0..bits {
+        let ways = if left % 2 == 1 { ones } else { zeros }
+
+        result = result * ways % modulo
+        left /= 2
+    }
+
+    if left > 0 { 0 } else { result }
+}

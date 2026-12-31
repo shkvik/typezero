@@ -1,0 +1,20 @@
+namespace perfect_permutation
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int()
+
+    if size % 2 == 1 {
+        shared.print("-1")
+
+        return
+    }
+
+    let numbers: Vec<str> = []
+
+    for pair in 1..=size / 2 {
+        numbers.push("${2 * pair} ${2 * pair - 1}")
+    }
+
+    shared.print(std.text.join(numbers, " "))
+}

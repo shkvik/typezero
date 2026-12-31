@@ -1,0 +1,22 @@
+namespace destroyer
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+
+    for _ in 0..input.int() {
+        input.int()
+        let counts: Vec<i64> = Vec.filled(101, 0)
+
+        for report in input.ints() {
+            counts[report.to_u64()] += 1
+        }
+
+        let is_possible = true
+
+        for report in 1u64..=100 {
+            is_possible = is_possible && counts[report] <= counts[report - 1]
+        }
+
+        shared.print(if is_possible { "YES" } else { "NO" })
+    }
+}

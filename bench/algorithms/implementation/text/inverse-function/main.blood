@@ -1,0 +1,199 @@
+namespace inverse_function
+
+/// A node of the tree; "left" and "right" are places in the list of nodes.
+priv struct Node {
+    kind: str
+    left: u64
+    right: u64
+}
+
+priv struct Step {
+    has_check: bool
+    check: u64
+    value: u64
+}
+
+priv struct Parser {
+    tokens: Vec<str>
+    nodes: Vec<Node>
+    place: u64
+}
+
+priv fn tokens_of(text: str) -> Vec<str> {
+    let tokens: Vec<str> = []
+    let word = ""
+
+    for index in 0..text.len() {
+        if std.text.is_ascii_alnum(text.byte(index)) {
+            word.push(text[index..index + 1])
+            continue
+        }
+        if !word.is_empty() {
+            tokens.push(word)
+            word = ""
+        }
+        if text.byte(index) > ' ' {
+            tokens.push(text[index..index + 1].clone())
+        }
+    }
+
+    tokens
+}
+
+priv fn take(mut parser: Parser) -> str {
+    parser.place += 1
+    parser.tokens[parser.place - 1].clone()
+}
+
+priv fn is_next(parser: Parser, token: str) -> bool {
+    parser.tokens[parser.place] == token
+}
+
+priv fn node(mut parser: Parser, move kind: str, left: u64, right: u64) -> u64 {
+    parser.nodes.push(Node { kind, left, right })
+    parser.nodes.len() - 1
+}
+
+priv fn factor(mut parser: Parser) -> u64 {
+    let token = take(mut parser)
+
+    if token == "f" {
+        parser.place += 1
+        let inner = sum(mut parser)
+        parser.place += 1
+
+        return node(mut parser, "f", inner, 0)
+    }
+    if token == "n" {
+        return node(mut parser, "n", 0, 0)
+    }
+
+    node(mut parser, "number", std.num.parse_u64(token) ?? 0, 0)
+}
+
+priv fn product(mut parser: Parser) -> u64 {
+    let left = factor(mut parser)
+
+    while is_next(parser, "*") || is_next(parser, "/") {
+        let kind = take(mut parser)
+        let right = factor(mut parser)
+        left = node(mut parser, kind, left, right)
+    }
+
+    left
+}
+
+priv fn sum(mut parser: Parser) -> u64 {
+    let left = product(mut parser)
+
+    while is_next(parser, "+") || is_next(parser, "-") {
+        let kind = take(mut parser)
+        let right = product(mut parser)
+        left = node(mut parser, kind, left, right)
+    }
+
+    left
+}
+
+priv fn condition(mut parser: Parser) -> u64 {
+    let left = sum(mut parser)
+    let kind = take(mut parser)
+
+    if kind == "=" {
+        parser.place += 1
+    }
+
+    let right = sum(mut parser)
+    node(mut parser, kind, left, right)
+}
+
+priv fn program(mut parser: Parser) -> Vec<Step> {
+    let steps: Vec<Step> = []
+
+    while take(mut parser) != "{" {
+        continue
+    }
+
+    while !is_next(parser, "}") {
+        let has_check = is_next(parser, "if")
+        let check: u64 = 0
+
+        if has_check {
+            parser.place += 2
+            check = condition(mut parser)
+            parser.place += 1
+        }
+
+        parser.place += 1
+        let value = sum(mut parser)
+        steps.push(Step { has_check, check, value })
+        parser.place += 1
+    }
+
+    steps
+}
+
+priv fn evaluate(nodes: Vec<Node>, place: u64, n: u64, values: Vec<u64>) -> u64 {
+    let kind = nodes[place].kind.byte(0)
+
+    if nodes[place].kind == "number" {
+        return nodes[place].left
+    }
+    if kind == 'n' {
+        return n
+    }
+
+    let left = evaluate(nodes, nodes[place].left, n, values)
+
+    if kind == 'f' {
+        return values[left]
+    }
+
+    let right = evaluate(nodes, nodes[place].right, n, values)
+
+    if kind == '+' {
+        return (left + right) % 32768
+    }
+    if kind == '-' {
+        return (left + 32768 - right) % 32768
+    }
+    if kind == '*' {
+        return left * right % 32768
+    }
+    if kind == '/' {
+        return left / right
+    }
+
+    let holds = if kind == '<' { left < right } else if kind == '>' { left > right } else { left == right }
+    if holds { 1 } else { 0 }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let wanted = input.int().to_u64()
+    let text = ""
+
+    while !text.contains("}") {
+        text.push("${input.text()} ")
+    }
+
+    let parser = Parser { tokens: tokens_of(text), nodes: [], place: 0 }
+    let steps = program(mut parser)
+    let values: Vec<u64> = []
+    let answer: i64 = -1
+
+    for n in 0..32768u64 {
+        for step in steps {
+            if !step.has_check || evaluate(parser.nodes, step.check, n, values) == 1 {
+                let value = evaluate(parser.nodes, step.value, n, values)
+                values.push(value)
+                break
+            }
+        }
+        if values[n] == wanted {
+            answer = n.to_i64()
+        }
+    }
+
+    shared.print("$answer")
+}

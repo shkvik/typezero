@@ -1,0 +1,16 @@
+namespace fox_and_box_accumulation
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int()
+    let strengths = input.ints()
+    strengths.sort()
+    let piles: i64 = 1
+
+    for index in 0..size {
+        let height = shared.at(strengths, index) + 1
+        piles = std.num.max(piles, (index + height) / height)
+    }
+
+    shared.print("$piles")
+}

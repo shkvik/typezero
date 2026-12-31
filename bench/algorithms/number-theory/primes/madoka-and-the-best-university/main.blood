@@ -1,0 +1,49 @@
+namespace madoka_and_the_best_university
+
+priv fn gcd(first: i64, second: i64) -> i64 {
+    if second == 0 { first } else { gcd(second, first % second) }
+}
+
+priv fn totients(size: u64) -> Vec<i64> {
+    let values: Vec<i64> = []
+
+    for index in 0..=size {
+        values.push(index.to_i64())
+    }
+
+    for prime in 2..=size {
+        if values[prime] != prime.to_i64() {
+            continue
+        }
+
+        let place = prime
+
+        while place <= size {
+            values[place] -= values[place] / prime.to_i64()
+            place += prime
+        }
+    }
+
+    values
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let total = input.int()
+    let phi = totients(total.to_u64())
+    let sum: i64 = 0
+
+    for divisor in 1..total {
+        let pair = 2 * divisor
+
+        while pair < total {
+            let third = total - pair
+            let least = third / gcd(third, divisor) * divisor
+            sum = (sum + least % modulo * phi[(pair / divisor).to_u64()]) % modulo
+            pair += divisor
+        }
+    }
+
+    shared.print("$sum")
+}

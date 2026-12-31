@@ -1,0 +1,33 @@
+namespace gourmet_cat
+
+/// Fish, rabbit and chicken by their number.
+priv fn food_of(day: u64) -> u64 {
+    let week: Vec<u64> = [0, 1, 2, 0, 2, 1, 0]
+    week[day % 7]
+}
+
+priv fn days_from(start: u64, food: Vec<i64>) -> i64 {
+    let left = food.clone()
+    let days: u64 = 0
+
+    while left[food_of(start + days)] > 0 {
+        left[food_of(start + days)] -= 1
+        days += 1
+    }
+
+    days.to_i64()
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (fish, rabbit, chicken) = input.triple()
+    let weeks = std.num.min(fish / 3, std.num.min(rabbit / 2, chicken / 2))
+    let left: Vec<i64> = [fish - 3 * weeks, rabbit - 2 * weeks, chicken - 2 * weeks]
+    let days: i64 = 0
+
+    for start in 0..7u64 {
+        days = std.num.max(days, days_from(start, left))
+    }
+
+    shared.print("${7 * weeks + days}")
+}

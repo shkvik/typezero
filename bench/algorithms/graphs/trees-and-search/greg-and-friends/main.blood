@@ -1,0 +1,88 @@
+namespace greg_and_friends
+
+@derive(Copy)
+struct State { light: i64, heavy: i64, is_here: bool }
+
+priv fn key_of(state: State) -> str {
+    "${state.light} ${state.heavy} ${state.is_here}"
+}
+
+pub fn cross_river(limit: i64, weights: Vec<i64>) -> Vec<i64> {
+    let modulo: i64 = 1_000_000_007
+    let size = weights.len()
+    let all_light: i64 = 0
+    let choices: Vec<Vec<i64>> = [[1]]
+
+    for weight in weights {
+        if weight == 50 {
+            all_light += 1
+        }
+    }
+
+    let all_heavy = size.to_i64() - all_light
+
+    for all in 1..=size {
+        let row: Vec<i64> = Vec.filled(all + 1, 1)
+
+        for taken in 1..all {
+            row[taken] = (choices[all - 1][taken] + choices[all - 1][taken - 1]) % modulo
+        }
+
+        choices.push(row)
+    }
+
+    let start = State { light: all_light, heavy: all_heavy, is_here: true }
+    let queue: Vec<State> = [start]
+    let rides: Map<str, i64> = Map.new()
+    let ways: Map<str, i64> = Map.new()
+    let at: u64 = 0
+
+    rides.insert(key_of(start), 0)
+    ways.insert(key_of(start), 1)
+
+    while at < queue.len() {
+        let state = queue[at]
+        let key = key_of(state)
+        let rides_here = rides.lookup(key) ?? 0
+        let ways_here = ways.lookup(key) ?? 0
+        let light = if state.is_here { state.light } else { all_light - state.light }
+        let heavy = if state.is_here { state.heavy } else { all_heavy - state.heavy }
+        let sign: i64 = if state.is_here { -1 } else { 1 }
+
+        at += 1
+
+        for first in 0..=light {
+            for second in 0..=heavy {
+                let weight = first * 50 + second * 100
+                if weight == 0 || weight > limit {
+                    continue
+                }
+
+                let next = State {
+                    light: state.light + sign * first
+                    heavy: state.heavy + sign * second
+                    is_here: !state.is_here
+                }
+                let next_key = key_of(next)
+                let known = rides.lookup(next_key)
+
+                if known.is_none() {
+                    rides.insert(next_key.clone(), rides_here + 1)
+                    queue.push(next)
+                }
+                if known.unwrap_or(rides_here + 1) == rides_here + 1 {
+                    let first_ways = choices[light.to_u64()][first.to_u64()]
+                    let second_ways = choices[heavy.to_u64()][second.to_u64()]
+                    let boats = first_ways * second_ways % modulo
+                    let before = ways.lookup(next_key) ?? 0
+
+                    ways.insert(next_key, (before + ways_here * boats) % modulo)
+                }
+            }
+        }
+    }
+
+    let last = key_of(State { light: 0, heavy: 0, is_here: false })
+
+    [rides.lookup(last) ?? -1, ways.lookup(last) ?? 0]
+}

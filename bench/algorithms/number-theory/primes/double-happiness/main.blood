@@ -1,0 +1,62 @@
+namespace double_happiness
+
+priv fn is_prime_among(primes: Vec<i64>, number: i64) -> bool {
+    for prime in primes {
+        if prime * prime > number {
+            break
+        }
+        if number % prime == 0 {
+            return false
+        }
+    }
+
+    true
+}
+
+/// The numbers of the form 4k + 1 are looked through; a place in a block is k.
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (low, high) = input.pair()
+    let size: i64 = 262144
+    let primes: Vec<i64> = []
+    let number: i64 = 3
+
+    while number * number <= high {
+        if is_prime_among(primes, number) {
+            primes.push(number)
+        }
+
+        number += 2
+    }
+
+    let nexts = primes.map { prime => (prime * prime - 1) / 4 }
+    let from = std.num.max(1, (low + 2) / 4)
+    let to = (high - 1) / 4
+    let days: i64 = if low <= 2 && high >= 2 { 1 } else { 0 }
+    let block: i64 = 0
+
+    while block <= to {
+        let is_composite: Vec<bool> = Vec.filled(size.to_u64(), false)
+
+        for index in 0..primes.len() {
+            let place = nexts[index] - block
+
+            while place < size {
+                is_composite[place.to_u64()] = true
+                place += primes[index]
+            }
+
+            nexts[index] = place + block
+        }
+
+        for place in std.num.max(0, from - block)..=std.num.min(size - 1, to - block) {
+            if !is_composite[place.to_u64()] {
+                days += 1
+            }
+        }
+
+        block += size
+    }
+
+    shared.print("$days")
+}

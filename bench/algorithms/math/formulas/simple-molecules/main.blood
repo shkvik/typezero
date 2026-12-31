@@ -1,0 +1,13 @@
+namespace simple_molecules
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (a, b, c) = input.triple()
+    let bonds: Vec<i64> = [a + b - c, b + c - a, a + c - b]
+
+    if bonds.any({ bond => bond < 0 || bond % 2 != 0 }) {
+        shared.print("Impossible")
+    } else {
+        shared.print("${bonds[0] / 2} ${bonds[1] / 2} ${bonds[2] / 2}")
+    }
+}

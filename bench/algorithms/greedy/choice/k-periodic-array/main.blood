@@ -1,0 +1,28 @@
+namespace k_periodic_array
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, period) = input.pair()
+    let values = input.ints()
+    let changes: i64 = 0
+
+    for start in 0..period {
+        let ones: i64 = 0
+        let twos: i64 = 0
+        let index = start
+
+        while index < size {
+            if shared.at(values, index) == 1 {
+                ones += 1
+            } else {
+                twos += 1
+            }
+
+            index += period
+        }
+
+        changes += std.num.min(ones, twos)
+    }
+
+    shared.print("$changes")
+}

@@ -1,0 +1,24 @@
+namespace our_tanya_is_crying_out_loud
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let left = input.int()
+    let divisor = input.int()
+    let step = input.int()
+    let split = input.int()
+    let spent: i64 = 0
+
+    while left > 1 {
+        if divisor == 1 || left < divisor {
+            spent += (left - 1) * step
+            break
+        }
+
+        let rest = left % divisor
+        let next = left / divisor
+        spent += rest * step + std.num.min(split, (left - rest - next) * step)
+        left = next
+    }
+
+    shared.print("$spent")
+}

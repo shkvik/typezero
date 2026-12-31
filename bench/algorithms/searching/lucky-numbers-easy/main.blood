@@ -1,0 +1,19 @@
+namespace lucky_numbers_easy
+
+priv fn smallest(value: i64, fours: i64, sevens: i64, least: i64) -> i64 {
+    let best = if fours == sevens && value >= least { value } else { std.i64.MAX }
+
+    if fours < 5 {
+        best = std.num.min(best, smallest(value * 10 + 4, fours + 1, sevens, least))
+    }
+    if sevens < 5 {
+        best = std.num.min(best, smallest(value * 10 + 7, fours, sevens + 1, least))
+    }
+
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    shared.print("${smallest(0, 0, 0, input.int())}")
+}

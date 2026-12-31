@@ -1,0 +1,36 @@
+namespace zs_and_the_birthday_paradox
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_003
+    let (exponent, people) = input.pair()
+
+    if exponent < 62 && people > 1i64 << exponent {
+        shared.print("1 1")
+
+        return
+    }
+
+    let twos: i64 = 0
+    let rest = (people - 1) / 2
+
+    while rest > 0 {
+        twos += rest
+        rest /= 2
+    }
+
+    let days = shared.power(2, exponent, modulo)
+    let share = shared.power(shared.power(2, modulo - 2, modulo), twos, modulo)
+    let under = shared.power(days, people - 1, modulo) * share % modulo
+    let different: i64 = 0
+
+    if people - 1 < modulo {
+        different = share
+
+        for index in 1..people {
+            different = different * ((days - index + 2 * modulo) % modulo) % modulo
+        }
+    }
+
+    shared.print("${(under - different + modulo) % modulo} $under")
+}

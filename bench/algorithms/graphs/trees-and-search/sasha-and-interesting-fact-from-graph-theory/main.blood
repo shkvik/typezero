@@ -1,0 +1,30 @@
+namespace sasha_and_interesting_fact_from_graph_theory
+
+priv fn powers_of(base: i64, size: u64) -> Vec<i64> {
+    let powers: Vec<i64> = [1]
+
+    for index in 0..size {
+        powers.push(powers[index] * base % 1_000_000_007)
+    }
+
+    powers
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (vertices, distance) = input.pair()
+    let factorials = shared.Factorials.new(1_000_000, modulo)
+    let weights = powers_of(distance, vertices.to_u64())
+    let forests = powers_of(vertices, vertices.to_u64())
+    let total: i64 = 0
+    // The path between the two vertices has so many edges, and the others are a forest on its vertices.
+    for edges in 1..std.num.min(vertices, distance + 1) {
+        let rest = (vertices - edges - 1).to_u64()
+        let path = factorials.arrange(vertices - 2, edges - 1) * factorials.choose(distance - 1, edges - 1) % modulo
+        let trees = if rest == 0 { 1 } else { (edges + 1) * forests[rest - 1] % modulo }
+        total = (total + path * weights[rest] % modulo * trees) % modulo
+    }
+
+    shared.print("$total")
+}

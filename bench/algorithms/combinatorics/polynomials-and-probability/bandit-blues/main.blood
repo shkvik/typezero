@@ -1,0 +1,40 @@
+namespace bandit_blues
+
+priv fn size_of(count: i64) -> u64 {
+    let size: u64 = 1
+
+    while size.to_i64() < count {
+        size *= 2
+    }
+
+    size
+}
+
+/// The product of x + number for all the numbers of a range.
+priv fn rising(field: series.Series, from: i64, to: i64) -> Vec<i64> {
+    if from > to {
+        return [1]
+    }
+    if from == to {
+        return [from, 1]
+    }
+
+    let middle = (from + to) / 2
+    field.product(rising(field, from, middle), rising(field, middle + 1, to), size_of(to - from + 2))
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (bags, front, back) = input.triple()
+    let picks = front + back - 2
+
+    if front == 0 || back == 0 || picks > bags - 1 {
+        shared.print("0")
+
+        return
+    }
+
+    let cycles = rising(series.Series.new(2 * size_of(bags + 1), modulo), 0, bags - 2)
+    shared.print("${cycles[picks.to_u64()] * shared.Factorials.new(picks, modulo).choose(picks, front - 1) % modulo}")
+}

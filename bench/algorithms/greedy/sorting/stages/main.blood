@@ -1,0 +1,21 @@
+namespace stages
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, wanted) = input.pair()
+    let letters = std.bytes.of_str(input.text())
+    letters.sort()
+    let last: u8 = 0
+    let taken: i64 = 0
+    let sum: i64 = 0
+
+    for letter in letters {
+        if taken < wanted && letter >= last + 2 {
+            last = letter
+            taken += 1
+            sum += (letter - 'a').to_i64() + 1
+        }
+    }
+
+    shared.print("${if taken == wanted { sum } else { -1 }}")
+}

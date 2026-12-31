@@ -1,0 +1,24 @@
+namespace a_trivial_problem
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let wanted = input.int()
+    let zeros: i64 = 0
+    let number: i64 = 0
+
+    while zeros < wanted {
+        number += 5
+        let left = number
+
+        while left % 5 == 0 {
+            left /= 5
+            zeros += 1
+        }
+    }
+    if zeros == wanted {
+        shared.print("5")
+        shared.print("$number ${number + 1} ${number + 2} ${number + 3} ${number + 4}")
+    } else {
+        shared.print("0")
+    }
+}

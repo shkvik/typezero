@@ -1,0 +1,62 @@
+namespace nephren_gives_a_riddle
+
+pub fn find_letters(questions: Vec<Vec<i64>>) -> str {
+    let zero: [u8] = "What are you doing at the end of the world? Are you busy? Will you save us?"
+    let head: [u8] = "What are you doing while sending \""
+    let middle: [u8] = "\"? Are you busy? Will you send \""
+    let tail: [u8] = "\"?"
+    let most: i64 = 1_000_000_000_000_000_000
+    let head_size = head.len().to_i64()
+    let middle_size = middle.len().to_i64()
+    let length = zero.len().to_i64()
+    let lengths: Vec<i64> = [length]
+    let answer = ""
+
+    while length < most {
+        length = length * 2 + head_size + middle_size + tail.len().to_i64()
+        lengths.push(length)
+    }
+
+    for question in questions {
+        let level = question[0].to_u64()
+        let at = question[1] - 1
+
+        if at >= (lengths.get_cloned(level) ?? most) {
+            answer.push_byte('.')
+            continue
+        }
+
+        let letter = loop {
+            if level == 0 {
+                break zero[at.to_u64()]
+            }
+            if at < head_size {
+                break head[at.to_u64()]
+            }
+
+            level -= 1
+            at -= head_size
+
+            let inner = lengths.get_cloned(level) ?? most
+            if at < inner {
+                continue
+            }
+
+            at -= inner
+
+            if at < middle_size {
+                break middle[at.to_u64()]
+            }
+
+            at -= middle_size
+
+            if at >= inner {
+                break tail[(at - inner).to_u64()]
+            }
+        }
+
+        answer.push_byte(letter)
+    }
+
+    answer
+}

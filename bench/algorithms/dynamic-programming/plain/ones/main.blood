@@ -1,0 +1,75 @@
+namespace ones
+
+/// Numbers of 52 decimal digits, the highest one first.
+priv fn minus(one: Vec<i64>, other: Vec<i64>) -> Vec<i64> {
+    let result = one.clone()
+    let borrow: i64 = 0
+    let place = one.len()
+
+    while place > 0 {
+        place -= 1
+        let value = one[place] - other[place] - borrow
+        borrow = if value < 0 { 1 } else { 0 }
+        result[place] = value + 10 * borrow
+    }
+
+    result
+}
+
+priv fn is_less(one: Vec<i64>, other: Vec<i64>) -> bool {
+    for place in 0..one.len() {
+        if one[place] != other[place] {
+            return one[place] < other[place]
+        }
+    }
+
+    false
+}
+
+/// The fewest ones for a number, if the numbers of ones are not longer than so many digits.
+priv fn ones(number: Vec<i64>, size: u64, mut known: Map<str, i64>) -> i64 {
+    if size == 1 {
+        return number[50] * 10 + number[51]
+    }
+
+    let digits = std.text.join(number.map({ digit => "$digit" }), "")
+    let key = "$size $digits"
+    let ready = known.lookup(key) ?? -1
+
+    if ready >= 0 {
+        return ready
+    }
+
+    let unit: Vec<i64> = Vec.filled(52, 0)
+
+    for place in 52 - size..52 {
+        unit[place] = 1
+    }
+
+    let rest = number.clone()
+    let count: i64 = 0
+
+    while !is_less(rest, unit) {
+        rest = minus(rest, unit)
+        count += 1
+    }
+
+    let own = size.to_i64()
+    let under = count * own + ones(rest, size - 1, mut known)
+    let best = std.num.min(under, (count + 1) * own + ones(minus(unit, rest), size - 1, mut known))
+    known.insert(key, best)
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let text = input.text()
+    let number: Vec<i64> = Vec.filled(52 - text.len(), 0)
+
+    for place in 0..text.len() {
+        number.push(text.byte(place).to_i64() - 48)
+    }
+
+    let known: Map<str, i64> = Map.new()
+    shared.print("${ones(number, 51, mut known)}")
+}

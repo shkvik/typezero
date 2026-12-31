@@ -1,0 +1,17 @@
+namespace drazil_and_factorial
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let parts: Vec<str> = ["", "", "2", "3", "322", "5", "53", "7", "7222", "7332"]
+    input.int()
+    let text = ""
+
+    for digit in std.bytes.of_str(input.text()) {
+        text.push(parts[(digit - '0').to_u64()])
+    }
+
+    let digits = std.bytes.of_str(text)
+    digits.sort()
+    digits.reverse()
+    shared.print(digits.to_str() ?? "")
+}

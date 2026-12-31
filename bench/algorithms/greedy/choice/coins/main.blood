@@ -1,0 +1,7 @@
+namespace coins
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (largest, sum) = input.pair()
+    shared.print("${(sum + largest - 1) / largest}")
+}

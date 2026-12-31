@@ -1,0 +1,181 @@
+namespace three_minimums
+
+priv struct Solver {
+    size: u64
+    limit: u64
+    /// The signs between the neighbours, from the first place on.
+    signs: str
+    factorials: shared.Factorials
+    shares: Vec<i64>
+}
+
+priv fn modulo() -> i64 {
+    998_244_353
+}
+
+priv fn inverse_of(value: u64) -> i64 {
+    shared.power(value.to_i64(), modulo() - 2, modulo())
+}
+
+priv fn is_sign(own: Solver, place: u64, sign: u8) -> bool {
+    place <= own.limit && own.signs.byte(place) == sign
+}
+
+priv fn is_free(own: Solver, place: u64, sign: u8) -> bool {
+    place < 1 || place > own.limit || own.signs.byte(place) == sign
+}
+
+/// The orders of a part that begins at a place and has only one top, by the length.
+priv fn hills(own: Solver, from: u64) -> Vec<i64> {
+    let peak = from
+
+    while is_sign(own, peak, 60) {
+        peak += 1
+    }
+
+    let end = peak
+
+    while is_sign(own, end, 62) {
+        end += 1
+    }
+
+    let rise = (peak - from).to_i64()
+    let counts: Vec<i64> = [1]
+    let sum: i64 = 1
+
+    for place in from..=own.size {
+        let steps = (place - from).to_i64()
+
+        if steps <= rise {
+            counts.push(1)
+        } else if peak > own.limit {
+            sum = (2 * sum + own.factorials.choose(steps - 1, rise - 1)) % modulo()
+            counts.push(sum)
+        } else if std.num.min(place - 1, own.limit) >= end {
+            counts.push(0)
+        } else {
+            counts.push(own.factorials.choose(steps, rise))
+        }
+    }
+
+    counts
+}
+
+priv fn permutations(own: Solver) -> i64 {
+    let size = own.size
+    let least = own.limit + 1
+    let whole: u64 = 1
+
+    while whole < size + 2 {
+        whole *= 2
+    }
+
+    let field = series.Series.new(2 * whole, modulo())
+    let both: Vec<i64> = [0, 1]
+    let two: i64 = 1
+
+    for index in 1..size {
+        both.push(two * own.shares[index + 1] % modulo())
+        two = two * 2 % modulo()
+    }
+
+    let single = field.exponent(both, whole)
+    // The orders of a part after each place, over the factorial of the length.
+    let inner: Vec<Vec<i64>> = []
+
+    for place in 0..=least {
+        let row = hills(own, place + 1)
+
+        for length in 0..row.len() {
+            row[length] = row[length] * own.shares[length] % modulo()
+        }
+
+        inner.push(row)
+    }
+
+    let known: Vec<i64> = Vec.filled(least + 1, 0)
+    known[0] = 1
+
+    for last in 1..=std.num.min(least, size) {
+        let sum: i64 = 0
+
+        for place in 1..=last {
+            if is_free(own, place - 1, 62) && (place == last || is_free(own, place, 60)) {
+                sum = (sum + known[place - 1] * inner[place][last - place]) % modulo()
+            }
+        }
+
+        known[last] = sum * inverse_of(last) % modulo()
+    }
+
+    let later: Vec<i64> = Vec.filled(size + 1, 0)
+    later[own.limit] = known[least] * least.to_i64() % modulo()
+
+    for place in 1..=least {
+        if !is_free(own, place - 1, 62) || !is_free(own, place, 60) {
+            continue
+        }
+
+        for last in least + 1..=size {
+            later[last - 1] = (later[last - 1] + known[place - 1] * inner[place][last - place]) % modulo()
+        }
+    }
+
+    let ratio = field.product(later, field.inverse(single, whole), whole)
+    let grown: Vec<i64> = [0]
+
+    for index in 1..=size {
+        grown.push(ratio[index - 1] * inverse_of(index) % modulo())
+    }
+
+    let left = field.product(single, grown, whole)
+
+    for index in 0..least {
+        left[index] = known[index]
+    }
+
+    let right: Vec<i64> = Vec.filled(size + 1, 0)
+
+    for place in own.limit..=size {
+        right[place] = single[size - place]
+    }
+
+    let place = own.limit
+
+    while place > 1 {
+        place -= 1
+        let sum: i64 = 0
+
+        for next in place + 1..=size {
+            if (next == place + 1 || is_free(own, next - 1, 62)) && is_free(own, next, 60) {
+                sum = (sum + inner[place][next - place - 1] * right[next]) % modulo()
+            }
+        }
+
+        right[place] = sum * inverse_of(size - place) % modulo()
+    }
+
+    let total: i64 = 0
+
+    for index in 1..=size {
+        if is_free(own, index - 1, 62) && (index == size || is_free(own, index, 60)) {
+            total = (total + left[index - 1] * right[index]) % modulo()
+        }
+    }
+
+    total * own.factorials.of(size.to_i64() - 1) % modulo()
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, limit) = input.pair()
+    let signs = " ${input.text()}"
+    let shares: Vec<i64> = [1]
+
+    for index in 1..=size.to_u64() + 1 {
+        shares.push(shares[index - 1] * inverse_of(index) % modulo())
+    }
+
+    let factorials = shared.Factorials.new(size + 1, modulo())
+    shared.print("${permutations(Solver { size: size.to_u64(), limit: limit.to_u64(), signs, factorials, shares })}")
+}

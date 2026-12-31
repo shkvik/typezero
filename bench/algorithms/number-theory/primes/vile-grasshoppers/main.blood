@@ -1,0 +1,27 @@
+namespace vile_grasshoppers
+
+priv fn is_free(branch: i64, taken: i64) -> bool {
+    let factor: i64 = 2
+
+    while factor <= taken && factor * factor <= branch {
+        if branch % factor == 0 {
+            return false
+        }
+
+        factor += 1
+    }
+
+    true
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (taken, top) = input.pair()
+    let branch = top
+
+    while branch > taken && !is_free(branch, taken) {
+        branch -= 1
+    }
+
+    shared.print("${if branch > taken { branch } else { -1 }}")
+}

@@ -1,0 +1,46 @@
+namespace frog_jumping
+
+priv fn gcd(one: i64, other: i64) -> i64 {
+    if other == 0 { one } else { gcd(other, one % other) }
+}
+
+/// The sum of the reached places for all the limits up to the last, when all the multiples of the step are reached.
+priv fn sum_to(last: i64, step: i64) -> i64 {
+    let blocks = (last + 1) / step
+    let rest = (last + 1) % step
+    step * blocks * (blocks + 1) / 2 + rest * (blocks + 1)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (most, a, b) = input.triple()
+    let step = gcd(a, b)
+    let width = std.num.min(most, a + b)
+    let seen: Vec<bool> = Vec.filled(width.to_u64() + 1, false)
+    let count: i64 = 1
+    let total: i64 = 1
+    seen[0] = true
+
+    for limit in 1..=width {
+        if limit >= a && seen[(limit - a).to_u64()] && !seen[limit.to_u64()] {
+            let stack: Vec<i64> = [limit]
+            seen[limit.to_u64()] = true
+
+            while stack.len() > 0 {
+                let place = stack.pop() ?? 0
+                count += 1
+
+                for next in [place - b, place + a] {
+                    if next >= 0 && next <= limit && !seen[next.to_u64()] {
+                        seen[next.to_u64()] = true
+                        stack.push(next)
+                    }
+                }
+            }
+        }
+
+        total += count
+    }
+
+    shared.print("${total + sum_to(most, step) - sum_to(width, step)}")
+}

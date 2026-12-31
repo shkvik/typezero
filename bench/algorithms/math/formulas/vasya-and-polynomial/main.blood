@@ -1,0 +1,71 @@
+namespace vasya_and_polynomial
+
+priv fn is_solved(point: i64, value: i64, twice: i64) -> bool {
+    if value < 2 || twice < value {
+        return false
+    }
+
+    let sum: i64 = 0
+    let scale: i64 = 1
+    let is_large = false
+    let rest = twice
+
+    while rest > 0 {
+        let digit = rest % value
+
+        if digit > 0 {
+            if is_large || digit > (value - sum) / scale {
+                return false
+            }
+
+            sum += digit * scale
+        }
+        if is_large || scale > value / point {
+            is_large = true
+        } else {
+            scale *= point
+        }
+
+        rest /= value
+    }
+
+    sum == value
+}
+
+priv fn is_power(value: i64, twice: i64) -> bool {
+    if value < 2 {
+        return false
+    }
+
+    let rest = twice
+    let count: i64 = 0
+
+    while rest % value == 0 {
+        rest /= value
+        count += 1
+    }
+
+    rest == 1 && count >= 2
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (point, value, twice) = input.triple()
+
+    if value == 1 && point == 1 {
+        shared.print(if twice == 1 { "inf" } else { "0" })
+
+        return
+    }
+
+    let count: i64 = if value == twice { 1 } else { 0 }
+
+    if is_solved(point, value, twice) {
+        count += 1
+    }
+    if point == 1 && is_power(value, twice) {
+        count += 1
+    }
+
+    shared.print("$count")
+}

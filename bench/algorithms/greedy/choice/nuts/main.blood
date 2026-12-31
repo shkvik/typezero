@@ -1,0 +1,18 @@
+namespace nuts
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let left = numbers[1]
+    let spare = numbers[2]
+    let boxes: i64 = 0
+
+    while left > 0 {
+        let used = std.num.min(numbers[0] - 1, spare)
+        spare -= used
+        left -= (used + 1) * numbers[3]
+        boxes += 1
+    }
+
+    shared.print("$boxes")
+}

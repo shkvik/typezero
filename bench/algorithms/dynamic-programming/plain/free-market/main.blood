@@ -1,0 +1,42 @@
+namespace free_market
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, justice) = input.pair()
+    let prices = input.ints()
+    let most = shared.sum_of(prices)
+    let reachable: Vec<bool> = Vec.filled(most.to_u64() + 1, false)
+    reachable[0] = true
+
+    for price in prices {
+        let sum = most
+
+        while sum >= price {
+            if reachable[(sum - price).to_u64()] {
+                reachable[sum.to_u64()] = true
+            }
+
+            sum -= 1
+        }
+    }
+
+    let price: i64 = 0
+    let days: i64 = 0
+
+    while true {
+        // The most expensive set that can be had for the one of today.
+        let best = std.num.min(most, price + justice)
+
+        while !reachable[best.to_u64()] {
+            best -= 1
+        }
+        if best == price {
+            break
+        }
+
+        price = best
+        days += 1
+    }
+
+    shared.print("$price $days")
+}

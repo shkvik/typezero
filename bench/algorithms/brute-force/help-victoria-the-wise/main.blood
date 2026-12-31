@@ -1,0 +1,52 @@
+namespace help_victoria_the_wise
+
+priv fn arrange(text: str, rest: str, mut orders: Set<str>) {
+    if rest.is_empty() {
+        orders.insert(text.clone())
+    }
+
+    for index in 0..rest.len() {
+        let gem = rest[index..index + 1].clone()
+
+        if (rest.find(gem) ?? 0) == index {
+            arrange("$text$gem", "${rest[0..index]}${rest[index + 1..rest.len()]}", mut orders)
+        }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let turns: Vec<Vec<u64>> = [[2, 3, 1, 0, 4, 5], [0, 1, 4, 5, 3, 2]]
+    let orders: Set<str> = Set.new()
+    let visited: Set<str> = Set.new()
+    let ways: i64 = 0
+    arrange("", input.text(), mut orders)
+
+    for order in orders.items_view() {
+        if !visited.insert(order.clone()) {
+            continue
+        }
+
+        let queue: Vec<str> = [order.clone()]
+        let head: u64 = 0
+        ways += 1
+
+        while head < queue.len() {
+            let text = queue[head].clone()
+            head += 1
+
+            for turn in turns {
+                let turned = ""
+
+                for place in turn {
+                    turned.push_byte(text.byte(place))
+                }
+                if visited.insert(turned.clone()) {
+                    queue.push(turned)
+                }
+            }
+        }
+    }
+
+    shared.print("$ways")
+}

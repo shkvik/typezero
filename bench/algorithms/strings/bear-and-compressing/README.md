@@ -37,15 +37,16 @@ to `a`. Each step makes the strings one letter longer.
 - **Data:** two hash maps from a letter to a count, a new one for every layer; one read of each map
   and one write per operation.
 
-The steps and the data are the same in all four languages. What differs:
+The steps and the data are the same in all the languages. What differs:
 
-- The hash map is the standard one of each language: `Map`, `map`, `HashMap`. They hash strings in
-  different ways.
+- The hash map is the standard one of each language: `Map` in tz, Node and Blood, `map`,
+  `HashMap`, `std::unordered_map`. They hash strings in different ways.
 
 ## Time
 
-| tz | Rust | Go | Node |
-|---|---|---|---|
-| 415 | 850 | 800 | 402 |
+| tz | Rust | Go | Node | C++ | Blood | Rattle (Linux) |
+|---|---|---|---|---|---|---|
+| 415 | 850 | 800 | 402 | 445 | 474 | 295 |
 
-Milliseconds, lower is better. How it was measured: see the [common README](../../README.md).
+Milliseconds, lower is better. Rattle ran on Linux, where the same program in Rust took 694. How it was
+measured: see the [common README](../../README.md).

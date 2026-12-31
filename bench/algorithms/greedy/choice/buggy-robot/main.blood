@@ -1,0 +1,10 @@
+namespace buggy_robot
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.text()
+    let commands = input.text()
+    let sideways = std.num.min(commands.count("L"), commands.count("R"))
+    let upright = std.num.min(commands.count("U"), commands.count("D"))
+    shared.print("${2 * (sideways + upright)}")
+}

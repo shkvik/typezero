@@ -1,0 +1,15 @@
+namespace amr_and_pins
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let x = numbers[1] - numbers[3]
+    let y = numbers[2] - numbers[4]
+    let steps: i64 = 0
+
+    while 4 * numbers[0] * numbers[0] * steps * steps < x * x + y * y {
+        steps += 1
+    }
+
+    shared.print("$steps")
+}

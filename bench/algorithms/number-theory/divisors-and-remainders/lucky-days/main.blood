@@ -1,0 +1,18 @@
+namespace lucky_days
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (start_a, end_a, period_a) = input.triple()
+    let (start_b, end_b, period_b) = input.triple()
+    let step = common(period_a, period_b)
+    let length_a = end_a - start_a + 1
+    let length_b = end_b - start_b + 1
+    let shift = ((start_b - start_a) % step + step) % step
+    let later = std.num.min(length_a - shift, length_b)
+    let earlier = std.num.min(length_b - step + shift, length_a)
+    shared.print("${std.num.max(0, std.num.max(later, earlier))}")
+}

@@ -1,0 +1,53 @@
+namespace nauuo_and_pictures_easy_version
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (_, visits) = input.pair()
+    let likes = input.ints()
+    let weights = input.ints()
+    let good: i64 = 0
+
+    for index in 0..likes.len() {
+        good += likes[index] * weights[index]
+    }
+
+    let bad = shared.sum_of(weights) - good
+    // The chances of each number of good pictures among the visits.
+    let chances: Vec<i64> = [1]
+
+    for visit in 0..visits {
+        let next: Vec<i64> = Vec.filled(visit.to_u64() + 2, 0)
+
+        for added in 0..chances.len() {
+            let first = good + added.to_i64()
+            let second = bad - (visit - added.to_i64())
+
+            if second < 0 {
+                continue
+            }
+
+            let own = chances[added] * shared.power(first + second, modulo - 2, modulo) % modulo
+            next[added + 1] = (next[added + 1] + own * first) % modulo
+            next[added] = (next[added] + own * second) % modulo
+        }
+
+        chances = next
+    }
+
+    let good_after: i64 = 0
+    let bad_after: i64 = 0
+
+    for added in 0..=visits {
+        let chance = chances[added.to_u64()]
+        good_after = (good_after + chance * (good + added)) % modulo
+        bad_after = (bad_after + chance * std.num.max(0, bad - (visits - added))) % modulo
+    }
+
+    let good_share = good_after * shared.power(good, modulo - 2, modulo) % modulo
+    let bad_share = bad_after * shared.power(bad, modulo - 2, modulo) % modulo
+
+    for index in 0..likes.len() {
+        shared.print("${weights[index] * (if likes[index] == 1 { good_share } else { bad_share }) % modulo}")
+    }
+}

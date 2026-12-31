@@ -1,0 +1,77 @@
+namespace sonya_and_informatics
+
+priv fn matrix(size: u64) -> Vec<Vec<i64>> {
+    let rows: Vec<Vec<i64>> = []
+
+    for _ in 0..size {
+        rows.push(Vec.filled(size, 0))
+    }
+
+    rows
+}
+
+priv fn product(one: Vec<Vec<i64>>, other: Vec<Vec<i64>>) -> Vec<Vec<i64>> {
+    let size = one.len()
+    let result = matrix(size)
+
+    for row in 0..size {
+        for middle in 0..size {
+            let value = one[row][middle]
+
+            for column in 0..size {
+                result[row][column] = (result[row][column] + value * other[middle][column]) % 1_000_000_007
+            }
+        }
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (size, steps) = input.pair()
+    let numbers = input.ints()
+    let ones = shared.sum_of(numbers)
+    let noughts = size - ones
+    let most = std.num.min(noughts, ones)
+    let all = size * (size - 1) / 2
+    let share = shared.power(all, modulo - 2, modulo)
+    // The chances to go from one number of wrong ones to another.
+    let square = matrix(most.to_u64() + 1)
+    let result = matrix(most.to_u64() + 1)
+
+    for wrong in 0..=most {
+        let worse = (noughts - wrong) * (ones - wrong)
+        let better = wrong * wrong
+        let row = wrong.to_u64()
+        result[row][row] = 1
+        square[row][row] = (all - worse - better) * share % modulo
+
+        if wrong < most {
+            square[row][row + 1] = worse * share % modulo
+        }
+        if wrong > 0 {
+            square[row][row - 1] = better * share % modulo
+        }
+    }
+
+    let left = steps
+
+    while left > 0 {
+        if left % 2 == 1 {
+            result = product(result, square)
+        }
+
+        square = product(square, square)
+        left /= 2
+    }
+
+    let start: i64 = 0
+
+    for index in 0..noughts.to_u64() {
+        start += numbers[index]
+    }
+
+    shared.print("${result[start.to_u64()][0]}")
+}

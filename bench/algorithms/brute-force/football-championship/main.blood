@@ -1,0 +1,76 @@
+namespace football_championship
+
+priv struct Team {
+    name: str
+    games: i64 = 0
+    points: i64 = 0
+    difference: i64 = 0
+    scored: i64 = 0
+}
+
+priv fn play(mut teams: Vec<Team>, name: str, scored: i64, missed: i64) {
+    let index = teams.find_index({ team => team.name == name }) ?? teams.len()
+
+    if index == teams.len() {
+        teams.push(Team { name: name.clone() })
+    }
+
+    teams[index].games += 1
+    teams[index].points += if scored > missed { 3 } else if scored == missed { 1 } else { 0 }
+    teams[index].difference += scored - missed
+    teams[index].scored += scored
+}
+
+priv fn is_before(a: Team, b: Team) -> bool {
+    if a.points != b.points {
+        return a.points > b.points
+    }
+    if a.difference != b.difference {
+        return a.difference > b.difference
+    }
+    if a.scored != b.scored {
+        return a.scored > b.scored
+    }
+
+    a.name < b.name
+}
+
+priv fn is_enough(teams: Vec<Team>, rival: str, scored: i64, missed: i64) -> bool {
+    let results = teams.clone()
+    play(mut results, "BERLAND", scored, missed)
+    play(mut results, rival, missed, scored)
+    results.sort_by { a, b => if is_before(a, b) { .Less } else { .Greater } }
+    results[0].name == "BERLAND" || results[1].name == "BERLAND"
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let teams: Vec<Team> = []
+
+    for _ in 0..5u64 {
+        let words = input.words()
+        let goals = words[2].split(":").map { goals => std.num.parse_i64(goals) ?? 0 }
+        play(mut teams, words[0], goals[0], goals[1])
+        play(mut teams, words[1], goals[1], goals[0])
+    }
+
+    let rival = ""
+
+    for team in teams {
+        if team.games == 2 && team.name != "BERLAND" {
+            rival = team.name.clone()
+        }
+    }
+
+    for difference in 1i64..=60 {
+        for missed in 0i64..=60 {
+            if is_enough(teams, rival, missed + difference, missed) {
+                shared.print("${missed + difference}:$missed")
+
+                return
+            }
+        }
+    }
+
+    shared.print("IMPOSSIBLE")
+}

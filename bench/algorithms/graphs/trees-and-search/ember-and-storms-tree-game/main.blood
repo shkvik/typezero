@@ -1,0 +1,54 @@
+namespace ember_and_storms_tree_game
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, most, modulo) = input.triple()
+    let size = count.to_u64()
+    let degree = most.to_u64()
+    let choose: Vec<Vec<i64>> = Vec.filled(size + 1, Vec.filled(size + 1, 0))
+
+    for row in 0..=size {
+        choose[row][0] = 1 % modulo
+
+        for taken in 1..=row {
+            choose[row][taken] = (choose[row - 1][taken - 1] + choose[row - 1][taken]) % modulo
+        }
+    }
+
+    // The trees where labels grow from the root, by the size and the children of the root.
+    let ways: Vec<Vec<i64>> = Vec.filled(size + 1, Vec.filled(degree + 1, 0))
+    let inner: Vec<i64> = [0, 1 % modulo]
+    ways[1][0] = 1 % modulo
+
+    for whole in 2..=size {
+        for part in 1..whole {
+            let share = choose[whole - 2][part - 1] * inner[part] % modulo
+
+            for children in 1..=degree {
+                ways[whole][children] = (ways[whole][children] + ways[whole - part][children - 1] * share) % modulo
+            }
+        }
+
+        let sum: i64 = 0
+
+        for children in 0..degree {
+            sum += ways[whole][children]
+        }
+
+        inner.push(sum % modulo)
+    }
+
+    let trees: i64 = 0
+
+    for above in 0..size {
+        for up in 0..=degree {
+            for down in 0..=degree - up {
+                if down != 1 {
+                    trees = (trees + ways[above + 1][up] * ways[size - above][down]) % modulo
+                }
+            }
+        }
+    }
+
+    shared.print("${2 * count * (count - 1) % modulo * trees % modulo}")
+}

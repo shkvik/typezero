@@ -1,0 +1,8 @@
+namespace table_decorations
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (red, green, blue) = input.triple()
+    let all = red + green + blue
+    shared.print("${std.num.min(all / 3, all - std.num.max(red, std.num.max(green, blue)))}")
+}

@@ -1,0 +1,35 @@
+namespace statues
+
+priv fn has_statue(board: Vec<Vec<u8>>, row: i64, column: i64) -> bool {
+    row >= 0 && board[row.to_u64()][column.to_u64()] == 'S'
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let board: Vec<Vec<u8>> = []
+
+    for _ in 0..8 {
+        board.push(std.bytes.of_str(input.text()))
+    }
+
+    let places: Set<(i64, i64)> = Set.new()
+    places.insert((7, 0))
+
+    for turn in 0i64..8 {
+        let next: Set<(i64, i64)> = Set.new()
+
+        for (from_row, from_column) in places.items_view() {
+            for row in std.num.max(0, from_row - 1)..=std.num.min(7, from_row + 1) {
+                for column in std.num.max(0, from_column - 1)..=std.num.min(7, from_column + 1) {
+                    if !has_statue(board, row - turn, column) && !has_statue(board, row - turn - 1, column) {
+                        next.insert((row, column))
+                    }
+                }
+            }
+        }
+
+        places = next
+    }
+
+    shared.print(if places.len() > 0 { "WIN" } else { "LOSE" })
+}

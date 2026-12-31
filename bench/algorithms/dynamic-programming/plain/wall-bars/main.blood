@@ -1,0 +1,60 @@
+namespace wall_bars
+
+/// The place of a state: if the last bar can be reached and the distances to the last bars of the other poles.
+priv fn place_of(width: u64, is_on: u64, a: u64, b: u64, c: u64) -> u64 {
+    ((is_on * width + a) * width + b) * width + c
+}
+
+priv fn add_to(mut cells: Vec<i64>, place: u64, count: i64) {
+    cells[place] = (cells[place] + count) % 1_000_000_009
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (height, most) = input.pair()
+    let reach = most.to_u64()
+    let width = reach + 1
+    let size = 2 * width * width * width
+    let ways: Vec<i64> = Vec.filled(size, 0)
+    ways[place_of(width, 1, 0, 0, 0)] = 1
+
+    for _ in 0..height {
+        let next: Vec<i64> = Vec.filled(size, 0)
+
+        for is_on in 0u64..2 {
+            for a in 0..=reach {
+                for b in a..=reach {
+                    for c in b..=reach {
+                        let count = ways[place_of(width, is_on, a, b, c)]
+
+                        if count == 0 {
+                            continue
+                        }
+
+                        let near_a = std.num.min(reach, a + 1)
+                        let near_b = std.num.min(reach, b + 1)
+                        let near_c = std.num.min(reach, c + 1)
+                        add_to(mut next, place_of(width, is_on, near_a, near_b, near_c), count)
+                        let gaps: Vec<u64> = [a, b, c]
+                        let lows: Vec<u64> = [near_b, near_a, near_a]
+                        let highs: Vec<u64> = [near_c, near_c, near_b]
+
+                        for pole in 0u64..3 {
+                            let is_near: u64 = if gaps[pole] < reach { 1 } else { 0 }
+
+                            if is_on == 1 {
+                                add_to(mut next, place_of(width, is_near, 1, lows[pole], highs[pole]), count)
+                            } else {
+                                add_to(mut next, place_of(width, is_near, lows[pole], highs[pole], reach), count)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        ways = next
+    }
+
+    shared.print("${(shared.sum_of(ways) - ways[place_of(width, 0, reach, reach, reach)]) % 1_000_000_009}")
+}

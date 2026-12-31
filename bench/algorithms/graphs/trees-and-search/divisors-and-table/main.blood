@@ -1,0 +1,76 @@
+namespace divisors_and_table
+
+priv fn factors_of(first: i64, second: i64) -> Map<i64, u64> {
+    let factors: Map<i64, u64> = Map.new()
+
+    for value in [first, second] {
+        let left = value
+        let prime: i64 = 2
+
+        while prime * prime <= left {
+            while left % prime == 0 {
+                factors.insert(prime, (factors.lookup(prime) ?? 0) + 1)
+                left /= prime
+            }
+
+            prime += 1
+        }
+        if left > 1 {
+            factors.insert(left, (factors.lookup(left) ?? 0) + 1)
+        }
+    }
+
+    factors
+}
+
+priv fn solve(limit: i64, first: i64, second: i64) -> (i64, i64) {
+    let divisors: Vec<i64> = [1]
+    let strides: Vec<u64> = []
+
+    for (prime, times) in factors_of(first, second).entries() {
+        let stride = divisors.len()
+        strides.push(stride)
+
+        for index in 0..stride * times {
+            divisors.push(divisors[index] * prime)
+        }
+    }
+
+    // The largest divisor of each divisor that is not above the limit.
+    let best: Vec<i64> = []
+    let count: i64 = 0
+    let mixed: i64 = 0
+
+    for index in 0..divisors.len() {
+        let divisor = divisors[index]
+        let largest = if divisor <= limit { divisor } else { 1 }
+
+        if divisor > limit {
+            for stride in strides {
+                if stride <= index && divisor % divisors[index - stride] == 0 {
+                    largest = std.num.max(largest, best[index - stride])
+                }
+            }
+        }
+
+        best.push(largest)
+        let row = divisor / largest
+
+        if row <= limit {
+            count += 1
+            mixed ^= row
+        }
+    }
+
+    (count, mixed)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+
+    for _ in 0..input.int() {
+        let (limit, first, second) = input.triple()
+        let (count, mixed) = solve(limit, first, second)
+        shared.print("$count $mixed")
+    }
+}

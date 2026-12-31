@@ -1,0 +1,30 @@
+namespace kyoya_and_permutation
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (length, order) = input.pair()
+    let size = length.to_u64()
+    let ways: Vec<i64> = [1, 1]
+
+    for index in 2..=size {
+        ways.push(ways[index - 1] + ways[index - 2])
+    }
+
+    let permutation: Vec<str> = []
+    let rest = order
+
+    while permutation.len() < size {
+        let place = permutation.len() + 1
+        let still = ways[size - place]
+
+        if rest <= still {
+            permutation.push("$place")
+        } else {
+            rest -= still
+            permutation.push("${place + 1}")
+            permutation.push("$place")
+        }
+    }
+
+    shared.print(std.text.join(permutation, " "))
+}

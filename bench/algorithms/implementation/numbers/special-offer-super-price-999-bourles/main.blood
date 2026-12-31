@@ -1,0 +1,21 @@
+namespace special_offer_super_price_999_bourles
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (price, lowered) = input.pair()
+    let best = price
+    let nines: i64 = 1
+
+    for _ in 0..18u64 {
+        nines *= 10
+        let candidate = (price + 1) / nines * nines - 1
+
+        if candidate < price - lowered || candidate < 0 {
+            break
+        }
+
+        best = candidate
+    }
+
+    shared.print("$best")
+}

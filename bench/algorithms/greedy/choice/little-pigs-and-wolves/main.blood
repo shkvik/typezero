@@ -1,0 +1,34 @@
+namespace little_pigs_and_wolves
+
+priv fn is_pig(grid: Vec<str>, row: i64, column: i64) -> bool {
+    if row < 0 || column < 0 || row >= grid.len().to_i64() || column >= grid[0].len().to_i64() {
+        return false
+    }
+
+    grid[row.to_u64()].byte(column.to_u64()) == 'P'
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (rows, columns) = input.pair()
+    let grid: Vec<str> = []
+
+    for _ in 0..rows {
+        grid.push(input.text())
+    }
+
+    let eaten: i64 = 0
+
+    for row in 0..rows {
+        for column in 0..columns {
+            let is_wolf = grid[row.to_u64()].byte(column.to_u64()) == 'W'
+            let beside = is_pig(grid, row, column - 1) || is_pig(grid, row, column + 1)
+
+            if is_wolf && (beside || is_pig(grid, row - 1, column) || is_pig(grid, row + 1, column)) {
+                eaten += 1
+            }
+        }
+    }
+
+    shared.print("$eaten")
+}

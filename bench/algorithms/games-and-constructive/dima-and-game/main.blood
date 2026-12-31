@@ -1,0 +1,76 @@
+namespace dima_and_game
+
+/// The gaps up to an end that have one Grundy number.
+@derive(Copy)
+priv struct Gaps {
+    from: i64
+    to: i64
+    nimber: u64
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (count, limit) = input.pair()
+    let ranges: Vec<Gaps> = [Gaps { from: 1, to: 2, nimber: 0 }]
+    let first: u64 = 0
+    let second: u64 = 0
+    let gap: i64 = 3
+
+    while gap < limit {
+        while ranges[first].to < gap / 3 {
+            first += 1
+        }
+
+        while ranges[second].to < gap - gap / 3 {
+            second += 1
+        }
+
+        let one = ranges[first]
+        let other = ranges[second]
+        let to = std.num.max(gap, std.num.min(3 * one.to + 2, 3 * other.to / 2))
+        let nimber: u64 = 0
+
+        while nimber == one.nimber || nimber == other.nimber {
+            nimber += 1
+        }
+
+        let last = ranges.len() - 1
+
+        if ranges[last].nimber == nimber {
+            ranges[last].to = to
+        } else {
+            ranges.push(Gaps { from: gap, to, nimber })
+        }
+
+        gap = to + 1
+    }
+
+    let totals: Vec<i64> = [0, 0, 0]
+
+    for own in ranges {
+        let low = limit - std.num.min(own.to, limit - 1)
+        let high = limit - own.from
+
+        if low <= high {
+            totals[own.nimber] = (totals[own.nimber] + (low + high) * (high - low + 1) / 2) % modulo
+        }
+    }
+
+    let ways: Vec<i64> = [1, 0, 0, 0]
+
+    for _ in 0..count {
+        let next: Vec<i64> = [0, 0, 0, 0]
+
+        for state in 0u64..4 {
+            for nimber in 0u64..3 {
+                let goal = state ^ nimber
+                next[goal] = (next[goal] + ways[state] * totals[nimber]) % modulo
+            }
+        }
+
+        ways = next
+    }
+
+    shared.print("${(ways[1] + ways[2] + ways[3]) % modulo}")
+}

@@ -29,15 +29,17 @@ Go over the letters and collect the answer in a new string.
 - **Complexity:** O(n).
 - **Data:** the vowels are a string searched with `includes` / `contains`.
 
-The steps and the data are the same in all four languages. What differs:
+The steps and the data are the same in all the languages. What differs:
 
-- The answer is built with `+=` in tz and Node, in a buffer in Go (`strings.Builder`) and Rust
-  (`String::push`).
+- The answer is built with `+=` in tz and Node, in a buffer in Go (`strings.Builder`), Rust and
+  Rattle (`String::push`), C++ (`std::string`) and Blood (`push_char`).
+- C++ has no function that makes a whole string lowercase, so it calls `std::tolower` for each letter.
 
 ## Time
 
-| tz | Rust | Go | Node |
-|---|---|---|---|
-| 1080 | 397 | 876 | 1280 |
+| tz | Rust | Go | Node | C++ | Blood | Rattle (Linux) |
+|---|---|---|---|---|---|---|
+| 1080 | 397 | 876 | 1280 | 741 | 419 | 405 |
 
-Milliseconds, lower is better. How it was measured: see the [common README](../../README.md).
+Milliseconds, lower is better. Rattle ran on Linux, where the same program in Rust took 258. How it was
+measured: see the [common README](../../README.md).

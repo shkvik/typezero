@@ -1,0 +1,27 @@
+namespace vasily_the_bear_and_beautiful_strings
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (zeros, ones, wanted) = input.triple()
+
+    if ones == 0 {
+        shared.print(if (zeros - 1) % 2 == wanted { "1" } else { "0" })
+
+        return
+    }
+
+    let factorials = shared.Factorials.new(zeros + ones, modulo)
+    let count: i64 = 0
+
+    for leading in 0..=zeros {
+        let rest = zeros - leading + ones - 1
+        let result = leading + (if rest == 0 { 1 } else { 0 })
+
+        if result % 2 == wanted {
+            count += factorials.choose(rest, ones - 1)
+        }
+    }
+
+    shared.print("${count % modulo}")
+}

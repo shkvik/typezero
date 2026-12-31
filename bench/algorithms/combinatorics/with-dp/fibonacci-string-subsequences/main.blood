@@ -1,0 +1,67 @@
+namespace fibonacci_string_subsequences
+
+/// The ways to find each part of the text in a string, and in how many ways a string can be taken at all.
+priv struct Counts {
+    cells: Vec<Vec<i64>>
+    ways: i64
+}
+
+priv fn new_counts(size: u64, ways: i64) -> Counts {
+    let cells: Vec<Vec<i64>> = []
+
+    for _ in 0..size {
+        cells.push(Vec.filled(size, 0))
+    }
+
+    Counts { cells, ways }
+}
+
+priv fn single(text: str, digit: u8) -> Counts {
+    let result = new_counts(text.len(), 2)
+
+    for place in 0..text.len() {
+        if text.byte(place) == digit {
+            result.cells[place][place] = 1
+        }
+    }
+
+    result
+}
+
+priv fn joined(left: Counts, right: Counts) -> Counts {
+    let modulo: i64 = 1_000_000_007
+    let size = left.cells.len()
+    let result = new_counts(size, left.ways * right.ways % modulo)
+
+    for from in 0..size {
+        for to in from..size {
+            let after = if to == size - 1 { right.ways } else { 1 }
+            let before = if from == 0 { left.ways } else { 1 }
+            let sum = (left.cells[from][to] * after + right.cells[from][to] * before) % modulo
+
+            for middle in from..to {
+                sum += left.cells[from][middle] * right.cells[middle + 1][to] % modulo
+            }
+
+            result.cells[from][to] = sum % modulo
+        }
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, last) = input.pair()
+    let text = input.text()
+    let now = single(text, 48)
+    let next = single(text, 49)
+
+    for _ in 0..last {
+        let after = joined(next, now)
+        now = next
+        next = after
+    }
+
+    shared.print("${now.cells[0][size.to_u64() - 1]}")
+}

@@ -1,0 +1,37 @@
+namespace shower_line
+
+priv fn both(rows: Vec<Vec<i64>>, one: u64, other: u64) -> i64 {
+    rows[one][other] + rows[other][one]
+}
+
+priv fn happiest(rows: Vec<Vec<i64>>, mut order: Vec<u64>) -> i64 {
+    if order.len() == 5 {
+        let start = both(rows, order[0], order[1]) + both(rows, order[1], order[2])
+
+        return start + 2 * both(rows, order[2], order[3]) + 2 * both(rows, order[3], order[4])
+    }
+
+    let best: i64 = 0
+
+    for person in 0..5u64 {
+        if !order.contains(person) {
+            order.push(person)
+            best = std.num.max(best, happiest(rows, mut order))
+            order.truncate(order.len() - 1)
+        }
+    }
+
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let rows: Vec<Vec<i64>> = []
+
+    for _ in 0..5u64 {
+        rows.push(input.ints())
+    }
+
+    let order: Vec<u64> = []
+    shared.print("${happiest(rows, mut order)}")
+}

@@ -1,0 +1,16 @@
+namespace nastya_and_a_wardrobe
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (dresses, months) = input.pair()
+
+    if dresses == 0 {
+        shared.print("0")
+
+        return
+    }
+
+    let start = (2 * (dresses % modulo) - 1 + modulo) % modulo
+    shared.print("${(start * shared.power(2, months, modulo) + 1) % modulo}")
+}

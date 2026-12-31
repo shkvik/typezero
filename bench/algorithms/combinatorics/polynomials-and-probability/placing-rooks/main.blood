@@ -1,0 +1,29 @@
+namespace placing_rooks
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (size, pairs) = input.pair()
+    let factorials = shared.Factorials.new(size, modulo)
+
+    if pairs >= size {
+        shared.print("0")
+
+        return
+    }
+    if pairs == 0 {
+        shared.print("${factorials.of(size)}")
+
+        return
+    }
+
+    let rows = size - pairs
+    let onto: i64 = 0
+
+    for free in 0..rows {
+        let ways = factorials.choose(rows, free) * shared.power(rows - free, size, modulo) % modulo
+        onto += (if free % 2 == 0 { ways } else { modulo - ways })
+    }
+
+    shared.print("${2 * factorials.choose(size, rows) % modulo * (onto % modulo) % modulo}")
+}

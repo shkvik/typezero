@@ -1,0 +1,19 @@
+namespace youre_a_professional
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (friends, items, threshold) = input.triple()
+    let likes: Vec<i64> = Vec.filled(items.to_u64(), 0)
+
+    for _ in 0..friends {
+        let answers = input.text()
+
+        for index in 0..answers.len() {
+            if answers.byte(index) == 'Y' {
+                likes[index] += 1
+            }
+        }
+    }
+
+    shared.print("${likes.filter({ count => count >= threshold }).len()}")
+}

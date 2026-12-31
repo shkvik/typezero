@@ -1,0 +1,52 @@
+namespace required_length
+
+priv fn operations(start: i64, goal: i64) -> i64 {
+    let seen: Set<i64> = Set.new()
+    let level: Vec<i64> = [start]
+    let steps: i64 = 0
+    seen.insert(start)
+
+    while level.len() > 0 {
+        let next: Vec<i64> = []
+
+        for number in level {
+            if number >= goal {
+                return steps
+            }
+
+            let mask: i64 = 0
+            let rest = number
+
+            while rest > 0 {
+                mask |= 1i64 << rest % 10
+                rest /= 10
+            }
+
+            for digit in 2i64..=9 {
+                let product = number * digit
+
+                if mask >> digit & 1 == 1 && !seen.contains(product) {
+                    seen.insert(product)
+                    next.push(product)
+                }
+            }
+        }
+
+        level = next
+        steps += 1
+    }
+
+    -1
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (length, start) = input.pair()
+    let goal: i64 = 1
+
+    for _ in 1..length {
+        goal *= 10
+    }
+
+    shared.print("${operations(start, goal)}")
+}

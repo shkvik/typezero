@@ -1,0 +1,54 @@
+namespace liars_and_serge
+
+priv fn table(size: u64) -> Vec<Vec<i64>> {
+    let result: Vec<Vec<i64>> = []
+
+    for _ in 0..size {
+        result.push(Vec.filled(size, 0))
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 777_777_777
+    let (count, liars) = input.pair()
+    let people = count.to_u64()
+    let choose = table(people + 1)
+
+    for row in 0..=people {
+        choose[row][0] = 1
+
+        for taken in 1..=row {
+            choose[row][taken] = (choose[row - 1][taken - 1] + choose[row - 1][taken]) % modulo
+        }
+    }
+
+    // The ways by the people who have answered and by the liars among them.
+    let ways = table(people + 1)
+    ways[0][0] = 1
+
+    for answer in 1..=people {
+        let next = table(people + 1)
+
+        for used in 0..=people {
+            for lying in 0..=used {
+                let own = ways[used][lying]
+
+                if own == 0 {
+                    continue
+                }
+
+                for said in 0..=people - used {
+                    let goal = lying + (if said == answer { 0 } else { said })
+                    next[used + said][goal] = (next[used + said][goal] + own * choose[people - used][said]) % modulo
+                }
+            }
+        }
+
+        ways = next
+    }
+
+    shared.print("${ways[people][liars.to_u64()]}")
+}

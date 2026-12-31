@@ -1,0 +1,26 @@
+namespace tile_painting
+
+priv fn colors(length: i64) -> i64 {
+    let factor: i64 = 2
+
+    while factor * factor <= length {
+        if length % factor == 0 {
+            let rest = length
+
+            while rest % factor == 0 {
+                rest /= factor
+            }
+
+            return if rest == 1 { factor } else { 1 }
+        }
+
+        factor += 1
+    }
+
+    length
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    shared.print("${colors(input.int())}")
+}

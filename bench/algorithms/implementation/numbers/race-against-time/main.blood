@@ -1,0 +1,19 @@
+namespace race_against_time
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let m = numbers[1]
+    let s = numbers[2]
+    let one = numbers[3] % 12 * 3600
+    let other = numbers[4] % 12 * 3600
+    let between: i64 = 0
+
+    for hand in [numbers[0] % 12 * 3600 + m * 60 + s, m * 720 + s * 12, s * 720] {
+        if std.num.min(one, other) < hand && hand < std.num.max(one, other) {
+            between += 1
+        }
+    }
+
+    shared.print(if between % 3 == 0 { "YES" } else { "NO" })
+}

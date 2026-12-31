@@ -1,0 +1,46 @@
+namespace magic_gems
+
+/// The product of polynomials where x^split = x^(split - 1) + 1.
+priv fn product(one: Vec<i64>, other: Vec<i64>) -> Vec<i64> {
+    let modulo: i64 = 1_000_000_007
+    let split = one.len()
+    let wide: Vec<i64> = Vec.filled(2 * split, 0)
+
+    for i in 0..split {
+        for j in 0..split {
+            wide[i + j] = (wide[i + j] + one[i] * other[j]) % modulo
+        }
+    }
+
+    let degree = 2 * split - 1
+
+    while degree >= split {
+        wide[degree - 1] = (wide[degree - 1] + wide[degree]) % modulo
+        wide[degree - split] = (wide[degree - split] + wide[degree]) % modulo
+        degree -= 1
+    }
+
+    wide.truncate(split)
+    wide
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (space, split) = input.pair()
+    let square: Vec<i64> = Vec.filled(split.to_u64(), 0)
+    let result: Vec<i64> = Vec.filled(split.to_u64(), 0)
+    square[1] = 1
+    result[0] = 1
+    let left = space
+
+    while left > 0 {
+        if left % 2 == 1 {
+            result = product(result, square)
+        }
+
+        square = product(square, square)
+        left /= 2
+    }
+
+    shared.print("${shared.sum_of(result) % 1_000_000_007}")
+}

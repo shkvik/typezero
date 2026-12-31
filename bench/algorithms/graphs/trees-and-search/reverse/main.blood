@@ -1,0 +1,66 @@
+namespace reverse
+
+/// The binary digits from the lowest one.
+priv fn binary(value: i64) -> Vec<i64> {
+    let digits: Vec<i64> = []
+    let rest = value
+
+    while rest > 0 {
+        digits.push(rest % 2)
+        rest /= 2
+    }
+
+    digits
+}
+
+priv fn turned(digits: Vec<i64>) -> Vec<i64> {
+    let result = digits.clone()
+    result.reverse()
+    result
+}
+
+/// Tells if the goal is the core with only ones on both sides.
+priv fn is_reached(goal: Vec<i64>, core: Vec<i64>) -> bool {
+    if core.len() > goal.len() {
+        return false
+    }
+
+    for place in 0..=goal.len() - core.len() {
+        let is_right = true
+
+        for index in 0..goal.len() {
+            let is_inside = index >= place && index < place + core.len()
+            let wanted = if is_inside { core[index - place] } else { 1 }
+
+            if goal[index] != wanted {
+                is_right = false
+            }
+        }
+        if is_right {
+            return true
+        }
+    }
+
+    false
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (from, to) = input.pair()
+    let goal = binary(to)
+    let stripped = from
+
+    while stripped % 2 == 0 {
+        stripped /= 2
+    }
+
+    let is_possible = from == to
+
+    for core in [binary(stripped), binary(2 * from + 1)] {
+        if is_reached(goal, core) || is_reached(goal, turned(core)) {
+            is_possible = true
+        }
+    }
+
+    shared.print(if is_possible { "YES" } else { "NO" })
+}

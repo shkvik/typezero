@@ -1,0 +1,31 @@
+namespace team_work
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (people, degree) = input.pair()
+    // The ways to split so many things into so many parts.
+    let ways: Vec<i64> = Vec.filled(degree.to_u64() + 1, 0)
+    ways[0] = 1
+
+    for row in 1..=degree.to_u64() {
+        let parts = row
+
+        while parts >= 1 {
+            ways[parts] = (ways[parts] * parts.to_i64() + ways[parts - 1]) % modulo
+            parts -= 1
+        }
+
+        ways[0] = 0
+    }
+
+    let total: i64 = 0
+    let falling: i64 = 1
+
+    for parts in 1..=std.num.min(people, degree) {
+        falling = falling * (people - parts + 1) % modulo
+        total = (total + ways[parts.to_u64()] * falling % modulo * shared.power(2, people - parts, modulo)) % modulo
+    }
+
+    shared.print("$total")
+}

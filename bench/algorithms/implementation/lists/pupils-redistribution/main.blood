@@ -1,0 +1,29 @@
+namespace pupils_redistribution
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let counts: Vec<i64> = Vec.filled(6, 0)
+
+    for mark in input.ints() {
+        counts[mark.to_u64()] += 1
+    }
+
+    for mark in input.ints() {
+        counts[mark.to_u64()] -= 1
+    }
+
+    let moves: i64 = 0
+
+    for difference in counts {
+        if difference % 2 != 0 {
+            shared.print("-1")
+
+            return
+        }
+
+        moves += difference.abs() / 2
+    }
+
+    shared.print("${moves / 2}")
+}

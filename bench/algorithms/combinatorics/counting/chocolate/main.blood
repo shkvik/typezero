@@ -1,0 +1,18 @@
+namespace chocolate
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let nuts = input.ints()
+    let last: u64 = 0
+    let ways: i64 = 0
+
+    for index in 0..nuts.len() {
+        if nuts[index] == 1 {
+            ways = if ways == 0 { 1 } else { ways * (index - last).to_i64() }
+            last = index
+        }
+    }
+
+    shared.print("$ways")
+}

@@ -1,0 +1,20 @@
+namespace two_problems
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let points = numbers[0]
+    let possible = points == 0
+
+    for first in 0..numbers[1] {
+        let one = numbers[2] - first * numbers[4]
+        possible = possible || one == points
+
+        for second in 0..numbers[1] {
+            let other = numbers[3] - second * numbers[5]
+            possible = possible || other == points || one + other == points
+        }
+    }
+
+    shared.print(if possible { "YES" } else { "NO" })
+}

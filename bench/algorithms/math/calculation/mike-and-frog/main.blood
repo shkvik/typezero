@@ -1,0 +1,48 @@
+namespace mike_and_frog
+
+priv fn reach(from: i64, to: i64, step: (i64, i64), modulo: i64) -> i64 {
+    let height = from
+
+    for time in 1..=modulo {
+        height = (height * step.0 + step.1) % modulo
+
+        if height == to {
+            return time
+        }
+    }
+
+    0
+}
+
+priv fn meet(first: i64, first_cycle: i64, second: i64, second_cycle: i64, modulo: i64) -> i64 {
+    if first == 0 || second == 0 {
+        return -1
+    }
+
+    let rounds = if first_cycle == 0 { 0 } else { 2 * modulo }
+
+    for round in 0..=rounds {
+        let time = first + round * first_cycle
+        let later = time - second
+
+        if later == 0 || later > 0 && second_cycle > 0 && later % second_cycle == 0 {
+            return time
+        }
+    }
+
+    -1
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo = input.int()
+    let xaniar = input.pair()
+    let xaniar_step = input.pair()
+    let abol = input.pair()
+    let abol_step = input.pair()
+    let first = reach(xaniar.0, xaniar.1, xaniar_step, modulo)
+    let second = reach(abol.0, abol.1, abol_step, modulo)
+    let first_cycle = reach(xaniar.1, xaniar.1, xaniar_step, modulo)
+    let second_cycle = reach(abol.1, abol.1, abol_step, modulo)
+    shared.print("${meet(first, first_cycle, second, second_cycle, modulo)}")
+}

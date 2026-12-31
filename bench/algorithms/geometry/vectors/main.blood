@@ -1,0 +1,31 @@
+namespace vectors
+
+/// If a vector is a sum of steps that can be turned.
+priv fn is_made_of(x: i64, y: i64, step_x: i64, step_y: i64) -> bool {
+    let size = step_x * step_x + step_y * step_y
+
+    if size == 0 {
+        return x == 0 && y == 0
+    }
+
+    (x * step_x + y * step_y) % size == 0 && (x * step_y - y * step_x) % size == 0
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (start_x, start_y) = input.pair()
+    let (to_x, to_y) = input.pair()
+    let (step_x, step_y) = input.pair()
+    let x = start_x
+    let y = start_y
+    let is_found = false
+
+    for _ in 0u64..4 {
+        is_found = is_found || is_made_of(to_x - x, to_y - y, step_x, step_y)
+        let next = y
+        y = -x
+        x = next
+    }
+
+    shared.print(if is_found { "YES" } else { "NO" })
+}

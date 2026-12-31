@@ -1,0 +1,13 @@
+namespace the_eternal_immortality
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (a, b) = input.pair()
+    let digit: i64 = 1
+
+    for factor in a + 1..=std.num.min(b, a + 10) {
+        digit = digit * (factor % 10) % 10
+    }
+
+    shared.print("$digit")
+}

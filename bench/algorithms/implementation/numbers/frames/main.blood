@@ -1,0 +1,20 @@
+namespace frames
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let width = numbers[1]
+    let first = numbers[2]
+    let last = numbers[3]
+    let rows = (last - 1) / width - (first - 1) / width
+    let left = (first - 1) % width
+    let right = if last == numbers[0] { width - 1 } else { (last - 1) % width }
+    let starts = left == 0
+    let ends = right == width - 1
+
+    if rows == 0 || starts && ends {
+        shared.print("1")
+    } else {
+        shared.print(if starts || ends || rows == 1 || left == right + 1 { "2" } else { "3" })
+    }
+}

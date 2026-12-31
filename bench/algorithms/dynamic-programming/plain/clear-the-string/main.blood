@@ -1,0 +1,31 @@
+namespace clear_the_string
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let length = input.int().to_u64()
+    let text = input.text()
+    // The fewest moves for each part of the text.
+    let best: Vec<Vec<i64>> = []
+
+    for _ in 0..=length {
+        best.push(Vec.filled(length + 1, 0))
+    }
+
+    for back in 1..=length {
+        let from = length - back
+
+        for to in from + 1..=length {
+            let fewest = 1 + best[from + 1][to]
+
+            for middle in from + 1..to {
+                if text.byte(middle) == text.byte(from) {
+                    fewest = std.num.min(fewest, best[from + 1][middle] + best[middle][to])
+                }
+            }
+
+            best[from][to] = fewest
+        }
+    }
+
+    shared.print("${best[0][length]}")
+}

@@ -1,0 +1,39 @@
+namespace given_length_and_sum_of_digits
+
+priv fn smallest(length: i64, sum: i64) -> str {
+    let left = sum
+    let text = ""
+
+    for place in 0..length {
+        let least: i64 = if place == 0 && length > 1 { 1 } else { 0 }
+        let digit = std.num.max(least, left - 9 * (length - place - 1))
+        text.push_i64(digit)
+        left -= digit
+    }
+
+    text
+}
+
+priv fn largest(length: i64, sum: i64) -> str {
+    let left = sum
+    let text = ""
+
+    for _ in 0..length {
+        let digit = std.num.min(9, left)
+        text.push_i64(digit)
+        left -= digit
+    }
+
+    text
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (length, sum) = input.pair()
+
+    if sum <= 9 * length && (sum > 0 || length == 1) {
+        shared.print("${smallest(length, sum)} ${largest(length, sum)}")
+    } else {
+        shared.print("-1 -1")
+    }
+}

@@ -1,0 +1,10 @@
+namespace quadcopter_competition
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (x1, y1) = input.pair()
+    let (x2, y2) = input.pair()
+    let width = std.num.max(1, (x1 - x2).abs()) + 1
+    let height = std.num.max(1, (y1 - y2).abs()) + 1
+    shared.print("${2 * (width + height)}")
+}

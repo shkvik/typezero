@@ -1,0 +1,19 @@
+namespace cows_and_primitive_roots
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int() - 1
+    let roots: i64 = 0
+
+    for number in 1..=size {
+        if common(number, size) == 1 {
+            roots += 1
+        }
+    }
+
+    shared.print("$roots")
+}

@@ -1,0 +1,7 @@
+namespace home_numbers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (houses, house) = input.pair()
+    shared.print("${if house % 2 == 1 { (house + 1) / 2 } else { (houses - house) / 2 + 1 }}")
+}

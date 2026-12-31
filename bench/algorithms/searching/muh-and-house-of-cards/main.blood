@@ -1,0 +1,18 @@
+namespace muh_and_house_of_cards
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let cards = input.int()
+    let heights: i64 = 0
+    let floors: i64 = 1
+
+    while floors * (3 * floors + 1) / 2 <= cards {
+        if (cards + floors) % 3 == 0 {
+            heights += 1
+        }
+
+        floors += 1
+    }
+
+    shared.print("$heights")
+}

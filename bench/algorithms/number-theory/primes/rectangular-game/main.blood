@@ -1,0 +1,23 @@
+namespace rectangular_game
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let left = input.int()
+    let sum = left
+    let factor: i64 = 2
+
+    while left > 1 {
+        if factor * factor > left {
+            sum += 1
+            break
+        }
+        if left % factor == 0 {
+            left /= factor
+            sum += left
+        } else {
+            factor += 1
+        }
+    }
+
+    shared.print("$sum")
+}

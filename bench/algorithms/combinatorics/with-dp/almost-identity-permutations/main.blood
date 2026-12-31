@@ -1,0 +1,16 @@
+namespace almost_identity_permutations
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, most) = input.pair()
+    let moved: Vec<i64> = [1, 0, 1, 2, 9]
+    let total: i64 = 0
+    let ways: i64 = 1
+
+    for count in 0..=most {
+        total += ways * moved[count.to_u64()]
+        ways = ways * (size - count) / (count + 1)
+    }
+
+    shared.print("$total")
+}

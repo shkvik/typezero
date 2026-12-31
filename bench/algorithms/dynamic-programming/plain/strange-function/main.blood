@@ -1,0 +1,84 @@
+namespace strange_function
+
+priv fn partitions(size: u64, is_triangular: bool) -> i64 {
+    let modulo: i64 = 998_244_353
+    let ways: Vec<i64> = Vec.filled(size + 1, 0)
+    ways[0] = 1
+
+    for index in 1..=size {
+        let part = if is_triangular { index * (index + 1) / 2 } else { index }
+
+        for sum in part..=size {
+            ways[sum] = (ways[sum] + ways[sum - part]) % modulo
+        }
+    }
+
+    (shared.sum_of(ways) - 1) % modulo
+}
+
+/// If the shortest sequence that ends with these counts is short enough.
+priv fn is_possible(counts: Vec<i64>, size: i64, times: i64) -> bool {
+    let list = counts.clone()
+
+    for _ in 1..times {
+        let next: Vec<i64> = []
+        let sum: i64 = 0
+
+        for index in 0..list.len() {
+            let own = index.to_i64() + 1
+            sum += own * list[index]
+
+            if sum > size {
+                return false
+            }
+
+            for _ in 0..list[index] {
+                next.push(own)
+            }
+        }
+        if next.len() == 1 {
+            return true
+        }
+
+        next.reverse()
+        list = next
+    }
+
+    shared.sum_of(list) <= size
+}
+
+priv fn search(mut counts: Vec<i64>, size: i64, times: i64) -> i64 {
+    let last = if counts.is_empty() { size } else { counts[counts.len() - 1] }
+    let found: i64 = 0
+
+    for count in 1..=last {
+        counts.push(count)
+        let is_good = is_possible(counts, size, times)
+
+        if is_good {
+            found += 1 + search(mut counts, size, times)
+        }
+
+        counts.pop() ?? 0
+
+        if !is_good {
+            break
+        }
+    }
+
+    found
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, times) = input.pair()
+
+    if times <= 2 {
+        shared.print("${partitions(size.to_u64(), times == 2)}")
+
+        return
+    }
+
+    let counts: Vec<i64> = []
+    shared.print("${search(mut counts, size, times) % 998_244_353}")
+}

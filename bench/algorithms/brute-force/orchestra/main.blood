@@ -1,0 +1,34 @@
+namespace orchestra
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let violas: Vec<(i64, i64)> = []
+
+    for _ in 0..numbers[2] {
+        violas.push(input.pair())
+    }
+
+    let pictures: i64 = 0
+
+    for top in 1..=numbers[0] {
+        for bottom in top..=numbers[0] {
+            for left in 1..=numbers[1] {
+                for right in left..=numbers[1] {
+                    let inside: i64 = 0
+
+                    for place in violas {
+                        if place.0 >= top && place.0 <= bottom && place.1 >= left && place.1 <= right {
+                            inside += 1
+                        }
+                    }
+                    if inside >= numbers[3] {
+                        pictures += 1
+                    }
+                }
+            }
+        }
+    }
+
+    shared.print("$pictures")
+}

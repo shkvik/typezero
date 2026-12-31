@@ -1,0 +1,19 @@
+namespace cifera
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let base = input.int()
+    let number = input.int()
+    let value = base
+    let importance: i64 = 0
+
+    while value < number {
+        value *= base
+        importance += 1
+    }
+    if value == number {
+        shared.print("YES\n$importance")
+    } else {
+        shared.print("NO")
+    }
+}

@@ -1,0 +1,36 @@
+namespace mr_bender_and_square
+
+priv fn lit(walls: Vec<i64>, time: i64) -> i64 {
+    let count = 2 * time * (time + 1) + 1
+
+    for index in 0..4u64 {
+        let over = std.num.max(0, time - walls[index])
+        let corner = std.num.max(0, time - walls[index] - walls[(index + 1) % 4] - 1)
+        count += corner * (corner + 1) / 2 - over * over
+    }
+
+    count
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let size = numbers[0]
+    let x = numbers[1]
+    let y = numbers[2]
+    let walls: Vec<i64> = [x - 1, size - y, size - x, y - 1]
+    let low: i64 = -1
+    let high: i64 = 100_000
+
+    while high - low > 1 {
+        let middle = (low + high) / 2
+
+        if lit(walls, middle) >= numbers[3] {
+            high = middle
+        } else {
+            low = middle
+        }
+    }
+
+    shared.print("$high")
+}

@@ -1,0 +1,27 @@
+namespace code_for_1
+
+priv fn ones(value: i64, start: i64, length: i64, from: i64, to: i64) -> i64 {
+    if value == 0 || start > to || start + length - 1 < from {
+        return 0
+    }
+    if length == 1 {
+        return value
+    }
+
+    let half = length / 2
+    let middle = start + half
+    let own = if middle >= from && middle <= to { value % 2 } else { 0 }
+    ones(value / 2, start, half, from, to) + own + ones(value / 2, middle + 1, half, from, to)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (number, from, to) = input.triple()
+    let whole: i64 = 1
+
+    while whole <= number {
+        whole *= 2
+    }
+
+    shared.print("${ones(number, 1, whole - 1, from, to)}")
+}

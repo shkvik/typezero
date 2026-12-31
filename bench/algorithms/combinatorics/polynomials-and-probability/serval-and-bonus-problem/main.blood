@@ -1,0 +1,29 @@
+namespace serval_and_bonus_problem
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (count, least, length) = input.triple()
+    let factorials = shared.Factorials.new(2 * count + 1, modulo)
+    let shares: Vec<i64> = []
+
+    for exponent in 0..=count {
+        let whole = factorials.choose(2 * exponent, exponent) * (2 * exponent + 1) % modulo
+        shares.push(shared.power(whole, modulo - 2, modulo) * shared.power(2, exponent, modulo) % modulo)
+    }
+
+    let answer: i64 = 0
+
+    for covering in least..=count {
+        let own: i64 = 0
+
+        for more in 0..=count - covering {
+            let part = factorials.choose(count - covering, more) * shares[(covering + more).to_u64()] % modulo
+            own += (if more % 2 == 0 { part } else { modulo - part })
+        }
+
+        answer = (answer + own % modulo * factorials.choose(count, covering)) % modulo
+    }
+
+    shared.print("${answer * (length % modulo) % modulo}")
+}

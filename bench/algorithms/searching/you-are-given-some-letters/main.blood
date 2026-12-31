@@ -1,0 +1,28 @@
+namespace you_are_given_some_letters
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (a, b) = input.pair()
+    let size = a + b
+    let count: i64 = 0
+    let first: i64 = 1
+
+    while first <= size {
+        let times = size / first
+        let last = size / times
+        let least_a = (a + times) / (times + 1)
+        let least_b = (b + times) / (times + 1)
+        let most_a = a / times
+        let most_b = b / times
+
+        if least_a <= most_a && least_b <= most_b {
+            let from = std.num.max(first, least_a + least_b)
+            let to = std.num.min(last, most_a + most_b)
+            count += std.num.max(0, to - from + 1)
+        }
+
+        first = last + 1
+    }
+
+    shared.print("$count")
+}

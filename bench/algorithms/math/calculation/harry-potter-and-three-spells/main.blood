@@ -1,0 +1,12 @@
+namespace harry_potter_and_three_spells
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let a = numbers[0]
+    let b = numbers[1]
+    let c = numbers[2]
+    let d = numbers[3]
+    let has_lead = b > 0 && (a == 0 || b * d * numbers[5] > a * c * numbers[4])
+    shared.print(if d > 0 && (c == 0 || has_lead) { "Ron" } else { "Hermione" })
+}

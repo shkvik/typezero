@@ -1,0 +1,14 @@
+namespace quantity_of_strings
+
+priv fn free(length: i64, part: i64) -> i64 {
+    if part == 1 || part > length {
+        return length
+    }
+    if part == length { (length + 1) / 2 } else { part % 2 + 1 }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (length, letters, part) = input.triple()
+    shared.print("${shared.power(letters, free(length, part), 1_000_000_007)}")
+}

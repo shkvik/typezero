@@ -32,15 +32,18 @@ quickly.
 - **Complexity:** O(n log n).
 - **Data:** one array of `n + 1` counters and one array of answers.
 
-The steps and the data are the same in all four languages. What differs:
+The steps and the data are the same in all the languages. What differs:
 
 - Node stores ordinary numbers, the others 64-bit integers.
 - tz makes the program check that the array length is not negative, hence one more `if`.
+- A closure of Blood that uses outer variables cannot be stored, so the two steps of the tree are
+  separate functions there. In Rust and Rattle they are inner functions.
 
 ## Time
 
-| tz | Rust | Go | Node |
-|---|---|---|---|
-| 2543 | 2924 | 2381 | 4480 |
+| tz | Rust | Go | Node | C++ | Blood | Rattle (Linux) |
+|---|---|---|---|---|---|---|
+| 2543 | 2924 | 2381 | 4480 | 2990 | 2624 | 2255 |
 
-Milliseconds, lower is better. How it was measured: see the [common README](../../README.md).
+Milliseconds, lower is better. Rattle ran on Linux, where the same program in Rust took 2419. How it was
+measured: see the [common README](../../README.md).

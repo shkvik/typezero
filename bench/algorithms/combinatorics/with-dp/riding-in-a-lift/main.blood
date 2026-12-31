@@ -1,0 +1,33 @@
+namespace riding_in_a_lift
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let numbers = input.ints()
+    let floors = numbers[0].to_u64()
+    let secret = numbers[2].to_u64()
+    let ways: Vec<i64> = Vec.filled(floors + 1, 0)
+    ways[numbers[1].to_u64()] = 1
+
+    for _ in 0..numbers[3] {
+        let sums: Vec<i64> = [0]
+
+        for floor in 1..=floors {
+            sums.push((sums[floor - 1] + ways[floor]) % modulo)
+        }
+
+        let next: Vec<i64> = Vec.filled(floors + 1, 0)
+
+        for floor in 1..=floors {
+            if floor != secret {
+                let low = if floor < secret { 0 } else { (floor + secret) / 2 }
+                let high = if floor < secret { (floor + secret - 1) / 2 } else { floors }
+                next[floor] = (sums[high] - sums[low] - ways[floor] + 2 * modulo) % modulo
+            }
+        }
+
+        ways = next
+    }
+
+    shared.print("${shared.sum_of(ways) % modulo}")
+}

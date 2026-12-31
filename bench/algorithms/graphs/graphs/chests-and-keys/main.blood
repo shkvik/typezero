@@ -1,0 +1,60 @@
+namespace chests_and_keys
+
+priv struct Chest {
+    steps: Vec<u64>
+    prices: Vec<i64>
+    locks: Vec<i64>
+    goals: Vec<i64>
+}
+
+/// Gives out the coins that are left among the keys from this one on.
+priv fn Chest.spread(mut chest: Chest, state: u64, key: u64, left: i64, paid: i64) {
+    if left == 0 {
+        chest.goals[state] = std.num.min(chest.goals[state], paid)
+
+        return
+    }
+    if key == chest.prices.len() {
+        return
+    }
+
+    let step = chest.steps[key]
+    let room = chest.prices[key] - (state / step % 5).to_i64()
+
+    for own in 0..=std.num.min(room, left) {
+        let cost = if own > 0 { chest.locks[key] } else { 0 }
+        chest.spread(state + own.to_u64() * step, key + 1, left - own, paid + cost)
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let far: i64 = 1_000_000_000_000
+    let (chests, keys) = input.pair()
+    let coins = input.ints()
+    let prices = input.ints()
+    let steps: Vec<u64> = [1]
+
+    for key in 0..keys.to_u64() {
+        steps.push(steps[key] * 5)
+    }
+
+    let states = steps[keys.to_u64()]
+    let costs: Vec<i64> = Vec.filled(states, far)
+    costs[0] = 0
+
+    for index in 0..chests.to_u64() {
+        let chest = Chest { steps: steps.clone(), prices: prices.clone(), locks: input.ints(), goals: Vec.filled(states, far) }
+
+        for state in 0..states {
+            if costs[state] < far {
+                chest.spread(state, 0, coins[index], costs[state])
+            }
+        }
+
+        costs = chest.goals
+    }
+
+    let best = costs.fold(far, { least, cost => std.num.min(least, cost) })
+    shared.print("${if best == far { -1 } else { best }}")
+}

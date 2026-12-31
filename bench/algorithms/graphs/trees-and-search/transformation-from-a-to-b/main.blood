@@ -1,0 +1,23 @@
+namespace transformation_from_a_to_b
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (start, goal) = input.pair()
+    let steps: Vec<i64> = [goal]
+    let number = goal
+
+    while number > start && (number % 2 == 0 || number % 10 == 1) {
+        number /= if number % 2 == 0 { 2 } else { 10 }
+        steps.push(number)
+    }
+    if number != start {
+        shared.print("NO")
+
+        return
+    }
+
+    steps.reverse()
+    shared.print("YES")
+    shared.print("${steps.len()}")
+    shared.print(std.text.join(steps.map { step => "$step" }, " "))
+}

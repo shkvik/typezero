@@ -1,0 +1,86 @@
+namespace jeff_and_brackets
+
+priv fn far() -> i64 {
+    1_000_000_000_000
+}
+
+priv fn product(one: Vec<Vec<i64>>, other: Vec<Vec<i64>>) -> Vec<Vec<i64>> {
+    let result: Vec<Vec<i64>> = []
+
+    for from in 0u64..41 {
+        let row: Vec<i64> = Vec.filled(41, far())
+
+        for middle in 0u64..41 {
+            let start = one[from][middle]
+
+            if start < far() {
+                for to in 0u64..41 {
+                    row[to] = std.num.min(row[to], start + other[middle][to])
+                }
+            }
+        }
+
+        result.push(row)
+    }
+
+    result
+}
+
+/// The least price of a line of brackets that goes from one level to another.
+priv fn period(opened: Vec<i64>, closed: Vec<i64>) -> Vec<Vec<i64>> {
+    let size = 42 + opened.len()
+    let result: Vec<Vec<i64>> = []
+
+    for from in 0u64..41 {
+        let costs: Vec<i64> = Vec.filled(size, far())
+        costs[from] = 0
+
+        for place in 0..opened.len() {
+            let next: Vec<i64> = Vec.filled(size, far())
+
+            for level in 0..size {
+                if level + 1 < size {
+                    next[level + 1] = std.num.min(next[level + 1], costs[level] + opened[place])
+                }
+                if level > 0 {
+                    next[level - 1] = std.num.min(next[level - 1], costs[level] + closed[place])
+                }
+            }
+
+            costs = next
+        }
+
+        costs.truncate(41)
+        result.push(costs)
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, repeats) = input.pair()
+    let opened = input.ints()
+    let closed = input.ints()
+    let square = period(opened, closed)
+    let result: Vec<Vec<i64>> = []
+
+    for level in 0u64..41 {
+        let row: Vec<i64> = Vec.filled(41, far())
+        row[level] = 0
+        result.push(row)
+    }
+
+    let left = repeats
+
+    while left > 0 {
+        if left % 2 == 1 {
+            result = product(result, square)
+        }
+
+        square = product(square, square)
+        left /= 2
+    }
+
+    shared.print("${result[0][0]}")
+}

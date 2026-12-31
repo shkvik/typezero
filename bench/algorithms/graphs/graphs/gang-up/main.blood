@@ -1,0 +1,129 @@
+namespace gang_up
+
+@derive(Copy)
+priv struct Arc {
+    from: u64
+    to: u64
+    room: i64
+    cost: i64
+    is_square: bool
+    flow: i64
+}
+
+/// The price of one more person along the arc, or of one less on the way back.
+priv fn Arc.price(arc: Arc, is_back: bool) -> i64 {
+    let sign: i64 = if is_back { -1 } else { 1 }
+    if arc.is_square { arc.cost * (2 * sign * arc.flow + 1) } else { arc.cost * sign }
+}
+
+priv struct Network {
+    arcs: Vec<Arc>
+    near: Vec<Vec<u64>>
+}
+
+priv fn Network.connect(mut own: Network, from: u64, to: u64, room: i64, cost: i64, is_square: bool) {
+    let index = own.arcs.len()
+    own.near[from].push(index)
+    own.near[to].push(index)
+    own.arcs.push(Arc { from, to, room, cost, is_square, flow: 0 })
+}
+
+/// Sends one more person in the cheapest way.
+priv fn Network.send(mut own: Network, source: u64, sink: u64) -> i64 {
+    let size = own.near.len()
+    let costs: Vec<i64> = Vec.filled(size, 1_000_000_000)
+    let through: Vec<u64> = Vec.filled(size, 0)
+    let is_queued: Vec<bool> = Vec.filled(size, false)
+    let queue: Vec<u64> = [source]
+    let head: u64 = 0
+    costs[source] = 0
+
+    while head < queue.len() {
+        let node = queue[head]
+        head += 1
+        is_queued[node] = false
+
+        for index in own.near[node] {
+            let arc = own.arcs[index]
+            let is_back = arc.to == node
+
+            if arc.flow == (if is_back { 0 } else { arc.room }) {
+                continue
+            }
+
+            let goal = if is_back { arc.from } else { arc.to }
+            let cost = costs[node] + arc.price(is_back)
+
+            if cost < costs[goal] {
+                costs[goal] = cost
+                through[goal] = index
+
+                if !is_queued[goal] {
+                    is_queued[goal] = true
+                    queue.push(goal)
+                }
+            }
+        }
+    }
+
+    let node = sink
+
+    while node != source {
+        let index = through[node]
+        let arc = own.arcs[index]
+
+        if arc.to == node {
+            own.arcs[index].flow += 1
+            node = arc.from
+        } else {
+            own.arcs[index].flow -= 1
+            node = arc.to
+        }
+    }
+
+    costs[sink]
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let limits = input.ints()
+    let crossroads = limits[0].to_u64()
+    let people = limits[2]
+    let time = crossroads + people.to_u64() + 1
+    let source = crossroads * time
+    let sink = source + 1
+    let network = Network { arcs: [], near: Vec.filled(sink + 1, []) }
+
+    for home in input.ints() {
+        network.connect(source, (home - 1).to_u64() * time, 1, 0, false)
+    }
+
+    for moment in 0..time {
+        network.connect(moment, sink, people, moment.to_i64() * limits[3], false)
+    }
+
+    for node in 0..source {
+        if node % time + 1 < time {
+            network.connect(node, node + 1, people, 0, false)
+        }
+    }
+
+    for _ in 0..limits[1] {
+        let (x, y) = input.pair()
+
+        for moment in 0..time - 1 {
+            let first = (x - 1).to_u64() * time + moment
+            let second = (y - 1).to_u64() * time + moment
+            network.connect(first, second + 1, people, limits[4], true)
+            network.connect(second, first + 1, people, limits[4], true)
+        }
+    }
+
+    let discontent: i64 = 0
+
+    for _ in 0..people {
+        discontent += network.send(source, sink)
+    }
+
+    shared.print("$discontent")
+}

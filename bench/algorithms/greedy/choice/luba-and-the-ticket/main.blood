@@ -1,0 +1,35 @@
+namespace luba_and_the_ticket
+
+priv fn cheapest(digits: str) -> Vec<i64> {
+    let best: Vec<i64> = Vec.filled(28, 3)
+
+    for number in 0..1000u64 {
+        let chosen: Vec<u64> = [number / 100, number / 10 % 10, number % 10]
+        let changes: i64 = 0
+
+        for index in 0..3u64 {
+            if chosen[index] != (digits.byte(index) - '0').to_u64() {
+                changes += 1
+            }
+        }
+
+        let sum = chosen[0] + chosen[1] + chosen[2]
+        best[sum] = std.num.min(best[sum], changes)
+    }
+
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let digits = input.text()
+    let left = cheapest(digits[0..3])
+    let right = cheapest(digits[3..6])
+    let best: i64 = 6
+
+    for sum in 0..28u64 {
+        best = std.num.min(best, left[sum] + right[sum])
+    }
+
+    shared.print("$best")
+}

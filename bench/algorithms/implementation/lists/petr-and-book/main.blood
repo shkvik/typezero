@@ -1,0 +1,15 @@
+namespace petr_and_book
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let left = input.int()
+    let pages = input.ints()
+    let day: u64 = 0
+
+    while left > pages[day % 7] {
+        left -= pages[day % 7]
+        day += 1
+    }
+
+    shared.print("${day % 7 + 1}")
+}

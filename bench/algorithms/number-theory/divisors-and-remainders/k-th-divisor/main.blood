@@ -1,0 +1,25 @@
+namespace k_th_divisor
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (value, place) = input.pair()
+    let small: Vec<i64> = []
+    let large: Vec<i64> = []
+    let divisor: i64 = 1
+
+    while divisor * divisor <= value {
+        if value % divisor == 0 {
+            small.push(divisor)
+
+            if divisor * divisor != value {
+                large.push(value / divisor)
+            }
+        }
+
+        divisor += 1
+    }
+
+    large.reverse()
+    small.append_move(move large)
+    shared.print("${small.get_cloned(place.to_u64() - 1) ?? -1}")
+}

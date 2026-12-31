@@ -1,0 +1,13 @@
+namespace little_elephant_and_chess
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let is_proper = true
+
+    for _ in 0..8u64 {
+        let line = input.text()
+        is_proper = is_proper && (line == "WBWBWBWB" || line == "BWBWBWBW")
+    }
+
+    shared.print(if is_proper { "YES" } else { "NO" })
+}

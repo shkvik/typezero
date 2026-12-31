@@ -1,0 +1,20 @@
+namespace restoring_password
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let code = input.text()
+    let digits: Vec<str> = []
+
+    for _ in 0..10u64 {
+        digits.push(input.text())
+    }
+
+    let password = ""
+
+    for part in 0..8u64 {
+        let digit = digits.index_of(code[10 * part..10 * part + 10]) ?? 0
+        password.push("$digit")
+    }
+
+    shared.print(password)
+}

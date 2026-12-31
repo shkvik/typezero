@@ -1,0 +1,9 @@
+namespace compote
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let lemons = input.int()
+    let apples = input.int() / 2
+    let pears = input.int() / 4
+    shared.print("${7 * std.num.min(lemons, std.num.min(apples, pears))}")
+}

@@ -1,0 +1,45 @@
+namespace petya_and_coloring
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (rows, columns, colors) = input.triple()
+
+    if columns == 1 {
+        shared.print("${shared.power(colors, rows, modulo)}")
+
+        return
+    }
+
+    let factorials = shared.Factorials.new(std.num.max(rows, colors), modulo)
+    let most = std.num.min(rows, colors)
+    let middles: Vec<i64> = []
+
+    for count in 0..=most {
+        middles.push(shared.power(count, rows * (columns - 2), modulo))
+    }
+
+    let total: i64 = 0
+
+    for count in 1..=most {
+        let onto: i64 = 0
+
+        for used in 0..=count {
+            let part = factorials.choose(count, used) * shared.power(used, rows, modulo) % modulo
+            onto += (if (count - used) % 2 == 0 { part } else { modulo - part })
+        }
+
+        onto %= modulo
+        let pairs: i64 = 0
+
+        for same in 0..=count {
+            let ways = factorials.choose(count, same) * factorials.choose(colors - count, count - same) % modulo
+            pairs = (pairs + ways * middles[same.to_u64()]) % modulo
+        }
+
+        let sides = onto * onto % modulo * pairs % modulo
+        total = (total + sides * factorials.choose(colors, count)) % modulo
+    }
+
+    shared.print("$total")
+}

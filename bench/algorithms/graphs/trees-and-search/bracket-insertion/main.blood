@@ -1,0 +1,55 @@
+namespace bracket_insertion
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (steps, share) = input.pair()
+    let tenth = shared.power(10_000, modulo - 2, modulo)
+    let up = share * tenth % modulo
+    let down = (10_000 - share) * tenth % modulo
+    let factorials = shared.Factorials.new(steps, modulo)
+    let size = steps.to_u64()
+    // The chances of a good row and of a pair of them after so many steps, by the balance before.
+    let good: Vec<Vec<i64>> = Vec.filled(size + 1, Vec.filled(size + 2, 0))
+    let pairs: Vec<Vec<i64>> = Vec.filled(size + 1, Vec.filled(size + 2, 0))
+    let all: i64 = 1
+
+    for count in 0..=size {
+        let chosen: Vec<i64> = []
+
+        for part in 0..=count {
+            chosen.push(factorials.choose(count.to_i64(), part.to_i64()))
+        }
+
+        for balance in 0..=size - count {
+            let own: i64 = if count == 0 { 1 } else { 0 }
+
+            for part in 0..count {
+                let next = up * good[part][balance + 1]
+
+                if balance > 0 {
+                    next += down * good[part][balance - 1]
+                }
+
+                let ways = factorials.choose(count.to_i64() - 1, part.to_i64())
+                let rest = ways * pairs[count - 1 - part][balance] % modulo
+                own = (own + next % modulo * rest) % modulo
+            }
+
+            good[count][balance] = own
+            let both: i64 = 0
+
+            for part in 0..=count {
+                let first = chosen[part] * good[part][balance] % modulo
+                both = (both + first * good[count - part][balance]) % modulo
+            }
+
+            pairs[count][balance] = both
+        }
+        if count > 0 {
+            all = all * (2 * count.to_i64() - 1) % modulo
+        }
+    }
+
+    shared.print("${good[size][0] * shared.power(all, modulo - 2, modulo) % modulo}")
+}

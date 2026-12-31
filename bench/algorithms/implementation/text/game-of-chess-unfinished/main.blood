@@ -1,0 +1,53 @@
+namespace game_of_chess_unfinished
+
+@derive(Copy, Eq)
+priv struct Cell {
+    x: i64
+    y: i64
+}
+
+priv fn sign(value: i64) -> i64 {
+    std.num.min(1, std.num.max(-1, value))
+}
+
+priv fn is_hit(white: Vec<Cell>, rook: Cell, goal: Cell) -> bool {
+    if rook == goal || rook.x != goal.x && rook.y != goal.y {
+        return false
+    }
+
+    let step_x = sign(goal.x - rook.x)
+    let step_y = sign(goal.y - rook.y)
+    let place = Cell { x: rook.x + step_x, y: rook.y + step_y }
+
+    while place != goal {
+        if white.contains(place) {
+            return false
+        }
+
+        place = Cell { x: place.x + step_x, y: place.y + step_y }
+    }
+
+    true
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let cells = input.words().map { name =>
+        Cell { x: name.byte(0).to_i64() - 'a', y: name.byte(1).to_i64() - '1' }
+    }
+
+    let white = cells.slice(0, 3)
+    let king = cells[2]
+    let black = cells[3]
+    let is_mate = true
+
+    for x in std.num.max(0, black.x - 1)..=std.num.min(7, black.x + 1) {
+        for y in std.num.max(0, black.y - 1)..=std.num.min(7, black.y + 1) {
+            let goal = Cell { x, y }
+            let is_near = (x - king.x).abs() <= 1 && (y - king.y).abs() <= 1
+            is_mate = is_mate && (is_near || is_hit(white, cells[0], goal) || is_hit(white, cells[1], goal))
+        }
+    }
+
+    shared.print(if is_mate { "CHECKMATE" } else { "OTHER" })
+}

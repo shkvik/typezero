@@ -1,0 +1,70 @@
+namespace ever_hungry_krakozyabra
+
+priv struct Bounds {
+    lower: Vec<u64>
+    upper: Vec<u64>
+}
+
+priv fn digits_of(text: str) -> Vec<u64> {
+    let digits: Vec<u64> = []
+
+    for index in 0..text.len() {
+        digits.push(text.byte(index).to_u64() - 48)
+    }
+
+    digits
+}
+
+/// Looks through the sets of digits that can be left after the noughts.
+priv fn count(bounds: Bounds, mut digits: Vec<u64>, digit: u64, left: u64) -> i64 {
+    if digit > 9 {
+        digits[0] = left
+
+        return if left < bounds.upper.len() && fits(bounds, mut digits, 0, true, true) { 1 } else { 0 }
+    }
+
+    let found: i64 = 0
+
+    for taken in 0..=left {
+        digits[digit] = taken
+        found += count(bounds, mut digits, digit + 1, left - taken)
+    }
+
+    found
+}
+
+priv fn fits(bounds: Bounds, mut digits: Vec<u64>, place: u64, is_low: bool, is_high: bool) -> bool {
+    if !is_low && !is_high || place == bounds.upper.len() {
+        return true
+    }
+
+    let from = if is_low { bounds.lower[place] } else { 0 }
+    let to = if is_high { bounds.upper[place] } else { 9 }
+
+    for digit in from..=to {
+        if digits[digit] == 0 {
+            continue
+        }
+
+        digits[digit] -= 1
+        let is_found = fits(bounds, mut digits, place + 1, is_low && digit == from, is_high && digit == to)
+        digits[digit] += 1
+
+        if is_found {
+            return true
+        }
+    }
+
+    false
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let words = input.words()
+    let upper = digits_of(words[1])
+    let lower: Vec<u64> = Vec.filled(upper.len() - words[0].len(), 0)
+    lower.append_move(move digits_of(words[0]))
+    let length = upper.len()
+    let digits: Vec<u64> = Vec.filled(10, 0)
+    shared.print("${count(Bounds { lower, upper }, mut digits, 1, length)}")
+}

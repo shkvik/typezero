@@ -1,0 +1,48 @@
+namespace primes_on_interval
+
+priv fn is_enough(sums: Vec<i64>, from: u64, length: u64, needed: i64) -> bool {
+    for start in from..=sums.len() - length {
+        if sums[start + length - 1] - sums[start - 1] < needed {
+            return false
+        }
+    }
+
+    true
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (first, last, needed) = input.triple()
+    let from = first.to_u64()
+    let to = last.to_u64()
+    let is_composite: Vec<bool> = Vec.filled(to + 1, false)
+    let sums: Vec<i64> = [0, 0]
+
+    for number in 2..=to {
+        sums.push(sums[number - 1] + (if is_composite[number] { 0 } else { 1 }))
+
+        if !is_composite[number] {
+            let other = number * number
+
+            while other <= to {
+                is_composite[other] = true
+                other += number
+            }
+        }
+    }
+
+    let low: u64 = 0
+    let high = to + 2 - from
+
+    while high - low > 1 {
+        let middle = (low + high) / 2
+
+        if is_enough(sums, from, middle, needed) {
+            high = middle
+        } else {
+            low = middle
+        }
+    }
+
+    shared.print(if high > to + 1 - from { "-1" } else { "$high" })
+}

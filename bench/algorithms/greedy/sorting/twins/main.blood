@@ -1,0 +1,19 @@
+namespace twins
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let coins = input.ints()
+    coins.sort()
+    coins.reverse()
+    let all = shared.sum_of(coins)
+    let own: i64 = 0
+    let taken: u64 = 0
+
+    while 2 * own <= all {
+        own += coins[taken]
+        taken += 1
+    }
+
+    shared.print("$taken")
+}

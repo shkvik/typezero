@@ -1,0 +1,34 @@
+namespace candies
+
+priv fn is_enough(candies: i64, portion: i64) -> bool {
+    let left = candies
+    let eaten: i64 = 0
+
+    while left > 0 {
+        let own = std.num.min(portion, left)
+        eaten += own
+        left -= own
+        left -= left / 10
+    }
+
+    eaten >= candies - eaten
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let candies = input.int()
+    let low: i64 = 0
+    let high = candies
+
+    while high - low > 1 {
+        let middle = low + (high - low) / 2
+
+        if is_enough(candies, middle) {
+            high = middle
+        } else {
+            low = middle
+        }
+    }
+
+    shared.print("$high")
+}

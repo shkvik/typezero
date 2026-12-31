@@ -1,0 +1,63 @@
+namespace little_elephant_and_triangle
+
+/// The starts of all the lines along one side that go so many equal steps, by the step.
+priv fn starts(size: i64, step: i64) -> i64 {
+    let count = size / step
+    count * (size + 1) - step * count * (count + 1) / 2
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (width, height) = input.pair()
+    // The points by the parity of both coordinates: the area of a triangle depends only on it.
+    let classes: Vec<i64> = []
+
+    for kind in 0i64..4 {
+        classes.push((width + 2 - kind / 2) / 2 * ((height + 2 - kind % 2) / 2) % modulo)
+    }
+
+    let total: i64 = 0
+
+    for a in 0i64..4 {
+        for b in 0i64..4 {
+            for c in 0i64..4 {
+                let area = (b / 2 - a / 2) * (c % 2 - a % 2) - (c / 2 - a / 2) * (b % 2 - a % 2)
+
+                if area % 2 == 0 {
+                    let pairs = classes[a.to_u64()] * classes[b.to_u64()] % modulo
+                    total = (total + pairs * classes[c.to_u64()]) % modulo
+                }
+            }
+        }
+    }
+
+    let most = std.num.max(width, height).to_u64()
+    let totient: Vec<i64> = []
+
+    for number in 0..=most {
+        totient.push(number.to_i64())
+    }
+
+    let inside: i64 = 0
+
+    for step in 1..=most {
+        let multiple = 2 * step
+
+        while multiple <= most {
+            totient[multiple] -= totient[step]
+            multiple += step
+        }
+
+        let own = if step == 1 { 0 } else { totient[step] }
+        let wide = starts(width, step.to_i64())
+        let high = starts(height, step.to_i64())
+        let pairs = (2 * (wide * high % modulo) + wide * (height + 1) + high * (width + 1)) % modulo
+        inside = (inside + own * pairs) % modulo
+    }
+
+    // The triangles on one line are not counted.
+    let points = (width + 1) * (height + 1) % modulo
+    let same = 3 * (points * (points - 1) % modulo) + points
+    shared.print("${((total - same - 6 * inside) % modulo + modulo) % modulo}")
+}

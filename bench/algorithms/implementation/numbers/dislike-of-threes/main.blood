@@ -1,0 +1,19 @@
+namespace dislike_of_threes
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let liked: Vec<i64> = []
+    let number: i64 = 1
+
+    while liked.len() < 1000 {
+        if number % 3 != 0 && number % 10 != 3 {
+            liked.push(number)
+        }
+
+        number += 1
+    }
+
+    for _ in 0..input.int() {
+        shared.print("${liked[input.int().to_u64() - 1]}")
+    }
+}

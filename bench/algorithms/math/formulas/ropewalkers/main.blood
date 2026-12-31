@@ -1,0 +1,12 @@
+namespace ropewalkers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let distance = numbers[3]
+    let places = numbers.slice(0, 3)
+    places.sort()
+    let left = std.num.max(0, distance - (places[1] - places[0]))
+    let right = std.num.max(0, distance - (places[2] - places[1]))
+    shared.print("${left + right}")
+}

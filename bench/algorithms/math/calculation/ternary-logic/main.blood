@@ -1,0 +1,19 @@
+namespace ternary_logic
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (a, c) = input.pair()
+    let first = a
+    let second = c
+    let unit: i64 = 1
+    let b: i64 = 0
+
+    while first > 0 || second > 0 {
+        b += (second % 3 - first % 3 + 3) % 3 * unit
+        first /= 3
+        second /= 3
+        unit *= 3
+    }
+
+    shared.print("$b")
+}

@@ -1,0 +1,103 @@
+namespace festival_organization
+
+/// The number a + b * sqrt(5).
+@derive(Copy)
+priv struct Surd {
+    a: i64
+    b: i64
+}
+
+priv fn modulo() -> i64 {
+    1_000_000_007
+}
+
+priv fn times(one: Surd, other: Surd) -> Surd {
+    let a = one.a * other.a + one.b * other.b % modulo() * 5
+    let b = one.a * other.b + one.b * other.a
+    Surd { a: a % modulo(), b: b % modulo() }
+}
+
+priv fn minus(one: Surd, other: Surd) -> Surd {
+    Surd { a: (one.a - other.a + modulo()) % modulo(), b: (one.b - other.b + modulo()) % modulo() }
+}
+
+priv fn scaled(own: Surd, factor: i64) -> Surd {
+    Surd { a: own.a * factor % modulo(), b: own.b * factor % modulo() }
+}
+
+priv fn powered(own: Surd, exponent: i64) -> Surd {
+    let result = Surd { a: 1, b: 0 }
+    let square = own
+    let left = exponent
+
+    while left > 0 {
+        if left % 2 == 1 {
+            result = times(result, square)
+        }
+
+        square = times(square, square)
+        left /= 2
+    }
+
+    result
+}
+
+priv fn inverse(own: Surd) -> Surd {
+    let norm = own.a * own.a - own.b * own.b % modulo() * 5
+    let reduced = (norm % modulo() + modulo()) % modulo()
+    scaled(Surd { a: own.a, b: (modulo() - own.b) % modulo() }, shared.power(reduced, modulo() - 2, modulo()))
+}
+
+priv fn series_sum(ratio: Surd, from: i64, to: i64) -> Surd {
+    if ratio.a == 1 && ratio.b == 0 {
+        return Surd { a: (to - from + 1) % modulo(), b: 0 }
+    }
+
+    let top = minus(powered(ratio, to + 1), powered(ratio, from))
+    times(top, inverse(minus(ratio, Surd { a: 1, b: 0 })))
+}
+
+/// The coefficients of x * (x - 1) * ... with so many factors.
+priv fn falling_factorial(count: i64) -> Vec<i64> {
+    let terms: Vec<i64> = [1]
+
+    for step in 0..count {
+        let next: Vec<i64> = Vec.filled(terms.len() + 1, 0)
+
+        for index in 0..terms.len() {
+            next[index + 1] = (next[index + 1] + terms[index]) % modulo()
+            next[index] = (next[index] + terms[index] * (modulo() - step)) % modulo()
+        }
+
+        terms = next
+    }
+
+    terms
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, from, to) = input.triple()
+    let factorials = shared.Factorials.new(count, modulo())
+    let half = (modulo() + 1) / 2
+    let phi = Surd { a: half, b: half }
+    let psi = Surd { a: half, b: modulo() - half }
+    let root = inverse(Surd { a: 0, b: 1 })
+    let terms = falling_factorial(count)
+    let total: i64 = 0
+
+    for degree in 0..=count {
+        let sum = Surd { a: 0, b: 0 }
+
+        for first in 0..=degree {
+            let ratio = times(powered(phi, first), powered(psi, degree - first))
+            let choices = factorials.choose(degree, first)
+            let factor = if (degree - first) % 2 == 0 { modulo() - choices } else { choices }
+            sum = minus(sum, scaled(series_sum(ratio, from + 2, to + 2), factor))
+        }
+
+        total = (total + terms[degree.to_u64()] * times(sum, powered(root, degree)).a) % modulo()
+    }
+
+    shared.print("${total * shared.power(factorials.of(count), modulo() - 2, modulo()) % modulo()}")
+}

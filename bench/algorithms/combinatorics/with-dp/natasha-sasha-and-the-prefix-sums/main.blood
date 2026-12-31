@@ -1,0 +1,15 @@
+namespace natasha_sasha_and_the_prefix_sums
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_853
+    let (ups, downs) = input.pair()
+    let factorials = shared.Factorials.new(ups + downs, modulo)
+    let total: i64 = 0
+
+    for level in 1..=ups {
+        total += factorials.choose(ups + downs, std.num.max(ups, downs + level))
+    }
+
+    shared.print("${total % modulo}")
+}

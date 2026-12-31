@@ -1,0 +1,63 @@
+namespace basis
+
+priv struct Shares {
+    own: Vec<i64>
+    sums: Vec<i64>
+}
+
+priv fn patterns(shares: Shares, size: u64, colors: u64) -> i64 {
+    let modulo: i64 = 998_244_353
+    let most = std.num.min(size, colors)
+    let total: i64 = 0
+
+    for used in 1..=most {
+        let own = shared.power(used.to_i64(), size.to_i64(), modulo) * shares.own[used] % modulo
+        total = (total + own * shares.sums[most - used]) % modulo
+    }
+
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (size, colors) = input.pair()
+
+    if size == 1 || colors == 1 {
+        shared.print("1")
+
+        return
+    }
+
+    let length = size.to_u64()
+    let own: Vec<i64> = [1]
+    let sums: Vec<i64> = [1]
+
+    for index in 1..=length {
+        let share = own[index - 1] * shared.power(index.to_i64(), modulo - 2, modulo) % modulo
+        own.push(share)
+        sums.push((sums[index - 1] + (if index % 2 == 0 { share } else { modulo - share })) % modulo)
+    }
+
+    let shares = Shares { own, sums }
+    let signs: Vec<i64> = Vec.filled(length + 1, 0)
+    signs[1] = 1
+    let answer: i64 = 0
+
+    for factor in 1..length {
+        if signs[factor] == 0 {
+            continue
+        }
+
+        let number = 2 * factor
+
+        while number <= length {
+            signs[number] -= signs[factor]
+            number += factor
+        }
+
+        answer += signs[factor] * (patterns(shares, (length + factor - 1) / factor, colors.to_u64()) - 1)
+    }
+
+    shared.print("${(answer % modulo + modulo) % modulo}")
+}

@@ -1,0 +1,15 @@
+namespace vanya_and_books
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let books = input.int()
+    let digits: i64 = 0
+    let start: i64 = 1
+
+    while start <= books {
+        digits += books - start + 1
+        start *= 10
+    }
+
+    shared.print("$digits")
+}

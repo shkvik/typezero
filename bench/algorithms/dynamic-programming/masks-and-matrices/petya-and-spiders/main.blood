@@ -1,0 +1,53 @@
+namespace petya_and_spiders
+
+priv fn ones(mask: u64) -> i64 {
+    let count: i64 = 0
+    let rest = mask
+
+    while rest > 0 {
+        rest = rest & rest - 1
+        count += 1
+    }
+
+    count
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (first, second) = input.pair()
+    let masks = 1u64 << std.num.min(first, second).to_u64()
+    // The fewest cells with spiders by the cells of the last two rows.
+    let costs: Vec<i64> = Vec.filled(masks * masks, 1000)
+
+    for mask in 0..masks {
+        costs[mask] = ones(mask)
+    }
+
+    for _ in 0..std.num.max(first, second) {
+        let next: Vec<i64> = Vec.filled(masks * masks, 1000)
+
+        for above in 0..masks {
+            for own in 0..masks {
+                let cost = costs[above * masks + own]
+                let near = above | own | own * 2 | own / 2
+
+                for below in 0..masks {
+                    if (near | below) & masks - 1 == masks - 1 {
+                        let goal = own * masks + below
+                        next[goal] = std.num.min(next[goal], cost + ones(below))
+                    }
+                }
+            }
+        }
+
+        costs = next
+    }
+
+    let best: i64 = 1000
+
+    for mask in 0..masks {
+        best = std.num.min(best, costs[mask * masks])
+    }
+
+    shared.print("${first * second - best}")
+}

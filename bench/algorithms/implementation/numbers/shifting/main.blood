@@ -1,0 +1,34 @@
+namespace shifting
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int().to_u64()
+    let numbers: Vec<u64> = Vec.filled(2 * size, 0)
+
+    for index in 0..size {
+        numbers[index] = index + 1
+    }
+
+    for step in 2..=size {
+        let start = step - 2
+        let last = numbers[start]
+        let place = start + step
+
+        while place < start + size {
+            let own = numbers[place]
+            numbers[place] = last
+            last = own
+            place += step
+        }
+
+        numbers[start + size] = last
+    }
+
+    let words: Vec<str> = []
+
+    for index in size - 1..2 * size - 1 {
+        words.push("${numbers[index]}")
+    }
+
+    shared.print(std.text.join(words, " "))
+}

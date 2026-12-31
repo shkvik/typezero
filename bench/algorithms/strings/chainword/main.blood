@@ -1,0 +1,136 @@
+namespace chainword
+
+priv struct Node {
+    goals: Vec<u64>
+    is_end: bool
+}
+
+/// The pairs of nodes that can be reached; a pair is kept with the smaller node first.
+priv struct States {
+    places: Map<u64, u64>
+    list: Vec<u64>
+}
+
+priv fn place_of(mut states: States, one: u64, other: u64) -> u64 {
+    let code = std.num.min(one, other) * 64 + std.num.max(one, other)
+
+    if states.places.lookup(code) is .Some(place) {
+        return place
+    }
+
+    states.places.insert(code, states.list.len())
+    states.list.push(code)
+    states.list.len() - 1
+}
+
+priv fn add_word(mut nodes: Vec<Node>, word: str) {
+    let node: u64 = 0
+
+    for letter in std.bytes.of_str(word) {
+        let place = (letter - 'a').to_u64()
+
+        if nodes[node].goals[place] == 0 {
+            nodes[node].goals[place] = nodes.len()
+            nodes.push(Node { goals: Vec.filled(26, 0), is_end: false })
+        }
+
+        node = nodes[node].goals[place]
+    }
+
+    nodes[node].is_end = true
+}
+
+priv fn squared(matrix: Vec<Vec<i64>>) -> Vec<Vec<i64>> {
+    let size = matrix.len()
+    let result: Vec<Vec<i64>> = Vec.filled(size, Vec.filled(size, 0))
+
+    for row in 0..size {
+        for middle in 0..size {
+            let value = matrix[row][middle]
+
+            if value == 0 {
+                continue
+            }
+
+            for column in 0..size {
+                result[row][column] = (result[row][column] + value * matrix[middle][column]) % 998244353
+            }
+        }
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, length) = input.pair()
+    let nodes: Vec<Node> = [Node { goals: Vec.filled(26, 0), is_end: false }]
+
+    for _ in 0..count {
+        add_word(mut nodes, input.text())
+    }
+
+    let states = States { places: Map.new(), list: [] }
+    let edges: Vec<(u64, u64)> = []
+    let head: u64 = 0
+    place_of(mut states, 0, 0)
+
+    while head < states.list.len() {
+        let code = states.list[head]
+
+        for letter in 0..26u64 {
+            let one = nodes[code / 64].goals[letter]
+            let other = nodes[code % 64].goals[letter]
+
+            if one == 0 || other == 0 {
+                continue
+            }
+
+            edges.push((head, place_of(mut states, one, other)))
+
+            if nodes[one].is_end {
+                edges.push((head, place_of(mut states, 0, other)))
+            }
+            if nodes[other].is_end {
+                edges.push((head, place_of(mut states, one, 0)))
+            }
+            if nodes[one].is_end && nodes[other].is_end {
+                edges.push((head, 0))
+            }
+        }
+
+        head += 1
+    }
+
+    let size = states.list.len()
+    let square: Vec<Vec<i64>> = Vec.filled(size, Vec.filled(size, 0))
+    let row: Vec<i64> = Vec.filled(size, 0)
+    row[0] = 1
+
+    for edge in edges {
+        square[edge.0][edge.1] += 1
+    }
+
+    let left = length
+
+    while left > 0 {
+        if left % 2 == 1 {
+            let next: Vec<i64> = Vec.filled(size, 0)
+
+            for from in 0..size {
+                for to in 0..size {
+                    next[to] = (next[to] + row[from] * square[from][to]) % 998244353
+                }
+            }
+
+            row = next
+        }
+        if left > 1 {
+            square = squared(square)
+        }
+
+        left /= 2
+    }
+
+    shared.print("${row[0]}")
+}

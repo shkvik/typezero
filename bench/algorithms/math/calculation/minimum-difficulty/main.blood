@@ -1,0 +1,24 @@
+namespace minimum_difficulty
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let holds = input.ints()
+    let best = std.i64.MAX
+
+    for removed in 1..holds.len() - 1 {
+        let last = holds[0]
+        let difficulty: i64 = 0
+
+        for index in 1..holds.len() {
+            if index != removed {
+                difficulty = std.num.max(difficulty, holds[index] - last)
+                last = holds[index]
+            }
+        }
+
+        best = std.num.min(best, difficulty)
+    }
+
+    shared.print("$best")
+}

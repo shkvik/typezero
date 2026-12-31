@@ -1,0 +1,13 @@
+namespace vasya_and_isolated_vertices
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (vertices, edges) = input.pair()
+    let busy: i64 = 0
+
+    while busy * (busy - 1) / 2 < edges {
+        busy += 1
+    }
+
+    shared.print("${std.num.max(0, vertices - 2 * edges)} ${vertices - busy}")
+}

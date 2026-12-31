@@ -1,0 +1,38 @@
+namespace minimums_or_medians
+
+priv fn with_prefix(factorials: shared.Factorials, left: i64, actions: i64) -> i64 {
+    let modulo: i64 = 998_244_353
+    let total: i64 = 0
+    let upper = std.num.min(left, 1)
+    let lower: i64 = 0
+    let bound: i64 = -1
+
+    for mins in 0..=actions {
+        let least = std.num.max(0, 2 * mins - actions)
+
+        if least >= left {
+            break
+        }
+
+        while bound < least - 1 {
+            bound += 1
+            lower = (lower + factorials.choose(mins, bound)) % modulo
+        }
+
+        total = (total + upper - lower + modulo) % modulo
+        upper = (2 * upper - factorials.choose(mins, left - 1) + modulo) % modulo
+        lower = (2 * lower - factorials.choose(mins, bound) + modulo) % modulo
+    }
+
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (half, actions) = input.pair()
+    let left = half - actions
+    let factorials = shared.Factorials.new(half + 1, modulo)
+    let without_prefix = if actions < left { 0 } else { factorials.choose((actions - left) / 2 + left, left) }
+    shared.print("${(with_prefix(factorials, left, actions) + without_prefix) % modulo}")
+}

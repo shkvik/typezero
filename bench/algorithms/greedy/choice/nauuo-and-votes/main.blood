@@ -1,0 +1,14 @@
+namespace nauuo_and_votes
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (up, down, unknown) = input.triple()
+
+    if up > down + unknown {
+        shared.print("+")
+    } else if down > up + unknown {
+        shared.print("-")
+    } else {
+        shared.print(if up == down && unknown == 0 { "0" } else { "?" })
+    }
+}

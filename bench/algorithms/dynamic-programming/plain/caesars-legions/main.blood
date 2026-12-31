@@ -1,0 +1,35 @@
+namespace caesars_legions
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 100_000_000
+    let numbers = input.ints()
+    let footmen = numbers[0].to_u64()
+    let horsemen = numbers[1].to_u64()
+    // The lines by the numbers of men and by who stands at the end.
+    let last_foot: Vec<Vec<i64>> = []
+    let last_horse: Vec<Vec<i64>> = []
+
+    for foot in 0..=footmen {
+        last_foot.push(Vec.filled(horsemen + 1, 0))
+        last_horse.push(Vec.filled(horsemen + 1, 0))
+
+        for horse in 0..=horsemen {
+            let first: i64 = if foot + horse == 0 { 1 } else { 0 }
+            let second = first
+
+            for run in 1..=std.num.min(numbers[2].to_u64(), foot) {
+                first += last_horse[foot - run][horse]
+            }
+
+            for run in 1..=std.num.min(numbers[3].to_u64(), horse) {
+                second += last_foot[foot][horse - run]
+            }
+
+            last_foot[foot][horse] = first % modulo
+            last_horse[foot][horse] = second % modulo
+        }
+    }
+
+    shared.print("${(last_foot[footmen][horsemen] + last_horse[footmen][horsemen]) % modulo}")
+}

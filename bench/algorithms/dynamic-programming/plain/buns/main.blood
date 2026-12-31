@@ -1,0 +1,25 @@
+namespace buns
+
+priv fn bake(mut earned: Vec<i64>, weight: u64, price: i64, most: i64) {
+    for _ in 0..most {
+        for back in 1..=earned.len() - std.num.min(weight, earned.len()) {
+            let left = earned.len() - back
+            earned[left] = std.num.max(earned[left], earned[left - weight] + price)
+        }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let dough = numbers[0]
+    let earned: Vec<i64> = Vec.filled(dough.to_u64() + 1, 0)
+    bake(mut earned, numbers[2].to_u64(), numbers[3], dough)
+
+    for _ in 0..numbers[1] {
+        let stuffing = input.ints()
+        bake(mut earned, stuffing[2].to_u64(), stuffing[3], stuffing[0] / stuffing[1])
+    }
+
+    shared.print("${earned[dough.to_u64()]}")
+}

@@ -1,0 +1,16 @@
+namespace iq_test_287_a
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let rows: Vec<str> = [input.text(), input.text(), input.text(), input.text()]
+    let passed = false
+
+    for row in 0..3u64 {
+        for column in 0..3u64 {
+            let square = "${rows[row][column..column + 2]}${rows[row + 1][column..column + 2]}"
+            passed = passed || square.count("#") != 2
+        }
+    }
+
+    shared.print(if passed { "YES" } else { "NO" })
+}

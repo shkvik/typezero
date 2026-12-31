@@ -1,0 +1,35 @@
+namespace weak_subsequence
+
+/// The strings where so many first letters are different and so many last ones too.
+priv fn strings(factorials: shared.Factorials, letters: i64, length: i64, distinct: i64) -> i64 {
+    let modulo: i64 = 1_000_000_007
+
+    if distinct > letters {
+        return 0
+    }
+
+    let first = factorials.arrange(letters, distinct)
+    let common = 2 * distinct - length
+
+    if common <= 0 {
+        return first * first % modulo * shared.power(letters, -common, modulo) % modulo
+    }
+
+    first * factorials.arrange(letters - common, distinct - common) % modulo
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (letters, wanted) = input.pair()
+    let factorials = shared.Factorials.new(letters, modulo)
+    let total: i64 = 0
+
+    for run in 1..=letters {
+        let length = wanted + run
+        let own = strings(factorials, letters, length, run) - strings(factorials, letters, length, run + 1)
+        total = (total + own + modulo) % modulo
+    }
+
+    shared.print("$total")
+}

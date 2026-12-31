@@ -1,0 +1,20 @@
+namespace after_training
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (balls, baskets) = input.pair()
+    let order: Vec<i64> = []
+
+    for basket in 1..=baskets {
+        order.push(basket)
+    }
+
+    order.sort_by_key { basket => (baskets + 1 - 2 * basket).abs() * 1000000 + basket }
+    let chosen: Vec<str> = []
+
+    for ball in 0..balls {
+        chosen.push("${shared.at(order, ball % baskets)}")
+    }
+
+    shared.print(std.text.join(chosen, "\n"))
+}

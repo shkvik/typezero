@@ -1,0 +1,19 @@
+namespace generous_kefa
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, friends) = input.pair()
+    let counts: Map<u8, i64> = Map.new()
+
+    for color in std.bytes.of_str(input.text()) {
+        counts.insert(color, (counts.lookup(color) ?? 0) + 1)
+    }
+
+    let fits = true
+
+    for count in counts.values_view() {
+        fits = fits && count <= friends
+    }
+
+    shared.print(if fits { "YES" } else { "NO" })
+}

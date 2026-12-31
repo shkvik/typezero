@@ -1,0 +1,77 @@
+namespace openstreetmap
+
+/// The smallest value among the last "width" ones; the places and the values are in one list.
+priv struct Window {
+    width: u64
+    places: Vec<u64>
+    values: Vec<i64>
+    head: u64
+    tail: u64
+}
+
+priv fn new_window(width: u64, size: u64) -> Window {
+    Window { width, places: Vec.filled(size, 0), values: Vec.filled(size, 0), head: 0, tail: 0 }
+}
+
+priv fn push(mut window: Window, place: u64, value: i64) -> i64 {
+    while window.tail > window.head && window.values[window.tail - 1] >= value {
+        window.tail -= 1
+    }
+
+    window.places[window.tail] = place
+    window.values[window.tail] = value
+    window.tail += 1
+
+    if window.places[window.head] + window.width <= place {
+        window.head += 1
+    }
+
+    window.values[window.head]
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let sizes = input.ints().map { size => size.to_u64() }
+    let numbers = input.ints()
+    let rows = sizes[0]
+    let columns = sizes[1]
+    let height = sizes[2]
+    let width = sizes[3]
+    let value = numbers[0]
+    let wide = columns - width + 1
+    let least: Vec<i64> = Vec.filled(rows * wide, 0)
+    let line = new_window(width, columns)
+
+    for row in 0..rows {
+        line.head = 0
+        line.tail = 0
+
+        for column in 0..columns {
+            let own = push(mut line, column, value)
+
+            if column >= width - 1 {
+                least[row * wide + column + 1 - width] = own
+            }
+
+            value = (value * numbers[1] + numbers[2]) % numbers[3]
+        }
+    }
+
+    let total: i64 = 0
+    let across = new_window(height, rows)
+
+    for column in 0..wide {
+        across.head = 0
+        across.tail = 0
+
+        for row in 0..rows {
+            let own = push(mut across, row, least[row * wide + column])
+
+            if row >= height - 1 {
+                total += own
+            }
+        }
+    }
+
+    shared.print("$total")
+}

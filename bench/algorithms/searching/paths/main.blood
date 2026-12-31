@@ -1,0 +1,60 @@
+namespace paths
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int().to_u64()
+    let smallest: Vec<u64> = Vec.filled(size + 1, 0)
+    let totient: Vec<u64> = Vec.filled(size + 1, 0)
+    let counts: Vec<i64> = Vec.filled(size + 1, 0)
+    let primes: Vec<u64> = []
+    let near: i64 = 0
+    let linked: i64 = 0
+
+    for number in 2..=size {
+        if smallest[number] == 0 {
+            smallest[number] = number
+            totient[number] = number - 1
+            primes.push(number)
+        }
+
+        let own = smallest[number]
+
+        for prime in primes {
+            let product = prime * number
+
+            if prime > own || product > size {
+                break
+            }
+
+            smallest[product] = prime
+            totient[product] = totient[number] * (if prime == own { prime } else { prime - 1 })
+        }
+
+        near += (number - 1 - totient[number]).to_i64()
+
+        if own != number || 2 * number <= size {
+            counts[own] += 1
+            linked += 1
+        }
+    }
+
+    let sums: Vec<i64> = [0]
+
+    for number in 1..=size {
+        sums.push(sums[number - 1] + counts[number])
+    }
+
+    let close: i64 = 0
+
+    for prime in 2..=size {
+        close += counts[prime] * sums[size / prime]
+
+        if prime * prime <= size {
+            close -= counts[prime]
+        }
+    }
+
+    close /= 2
+    let pairs = linked * (linked - 1) / 2
+    shared.print("${near + 2 * (close - near) + 3 * (pairs - close)}")
+}

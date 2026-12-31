@@ -1,0 +1,38 @@
+namespace pawnchess
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let rows: Vec<str> = []
+
+    for _ in 0..8u64 {
+        rows.push(input.text())
+    }
+
+    let white: u64 = 8
+    let black: u64 = 8
+
+    for column in 0..8u64 {
+        let first: u64 = 0
+
+        while first < 8 && rows[first].byte(column) == '.' {
+            first += 1
+        }
+        if first == 8 {
+            continue
+        }
+
+        let last: u64 = 7
+
+        while rows[last].byte(column) == '.' {
+            last -= 1
+        }
+        if rows[first].byte(column) == 'W' {
+            white = std.num.min(white, first)
+        }
+        if rows[last].byte(column) == 'B' {
+            black = std.num.min(black, 7 - last)
+        }
+    }
+
+    shared.print(if white <= black { "A" } else { "B" })
+}

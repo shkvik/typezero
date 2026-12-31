@@ -1,0 +1,50 @@
+namespace tidying_up
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let far: i64 = 1000
+    let (rows, count) = input.pair()
+    let columns = count.to_u64()
+    let shoes: Vec<i64> = []
+
+    for _ in 0..rows {
+        for shoe in input.ints() {
+            shoes.push(shoe)
+        }
+    }
+
+    // The least changes by the set of the taken places among the next ones, one for each column.
+    let masks = 1u64 << columns
+    let costs: Vec<i64> = Vec.filled(masks, far)
+    costs[0] = 0
+
+    for cell in 0..shoes.len() {
+        let column = cell % columns
+        let bit = 1u64 << column
+        let next: Vec<i64> = Vec.filled(masks, far)
+
+        for mask in 0..masks {
+            let cost = costs[mask]
+
+            if cost == far {
+                continue
+            }
+            if mask & bit != 0 {
+                next[mask ^ bit] = std.num.min(next[mask ^ bit], cost)
+                continue
+            }
+            if cell + columns < shoes.len() {
+                let own = cost + (if shoes[cell + columns] == shoes[cell] { 0 } else { 1 })
+                next[mask | bit] = std.num.min(next[mask | bit], own)
+            }
+            if column + 1 < columns && mask & (2 * bit) == 0 {
+                let own = cost + (if shoes[cell + 1] == shoes[cell] { 0 } else { 1 })
+                next[mask | 2 * bit] = std.num.min(next[mask | 2 * bit], own)
+            }
+        }
+
+        costs = next
+    }
+
+    shared.print("${costs[0]}")
+}

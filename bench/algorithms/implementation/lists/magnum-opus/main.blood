@@ -1,0 +1,14 @@
+namespace magnum_opus
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let have = input.ints()
+    let recipe: Vec<i64> = [1, 1, 2, 7, 4]
+    let best = have[0]
+
+    for index in 0..5u64 {
+        best = std.num.min(best, have[index] / recipe[index])
+    }
+
+    shared.print("$best")
+}

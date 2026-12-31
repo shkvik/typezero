@@ -1,0 +1,11 @@
+namespace quiz
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_009
+    let (questions, right, row) = input.triple()
+    let wrong = questions - right
+    let doubled = std.num.max(0, questions / row - wrong)
+    let start = row * (shared.power(2, doubled + 1, modulo) + modulo - 2)
+    shared.print("${(start + right - doubled * row) % modulo}")
+}

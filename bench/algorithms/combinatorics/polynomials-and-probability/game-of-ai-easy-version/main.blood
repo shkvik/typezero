@@ -1,0 +1,36 @@
+namespace game_of_ai_easy_version
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, modulo) = input.pair()
+    let factorials = shared.Factorials.new(size, modulo)
+    let inverses: Vec<i64> = [1]
+    let long_powers: Vec<i64> = [1]
+
+    for index in 0..size.to_u64() {
+        inverses.push(inverses[index] * shared.power(index.to_i64() + 1, modulo - 2, modulo) % modulo)
+        long_powers.push(long_powers[index] * (size - 1) % modulo)
+    }
+
+    let total: i64 = 0
+
+    for paths in 1..size {
+        let alone: i64 = 1
+
+        for single in 0..paths {
+            let long = paths - single
+            let rest = size - single
+
+            if rest >= 2 * long {
+                let orders = inverses[single.to_u64()] * inverses[long.to_u64()] % modulo
+                let cuts = factorials.choose(rest - long - 1, long - 1)
+                let goals = alone * long_powers[long.to_u64()] % modulo
+                total = (total + orders * cuts % modulo * goals) % modulo
+            }
+
+            alone = alone * (size - paths) % modulo
+        }
+    }
+
+    shared.print("${total * factorials.of(size) % modulo}")
+}

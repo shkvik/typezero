@@ -1,0 +1,15 @@
+namespace fafa_and_his_company
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let employees = input.int()
+    let ways: i64 = 0
+
+    for leaders in 1..employees {
+        if employees % leaders == 0 {
+            ways += 1
+        }
+    }
+
+    shared.print("$ways")
+}

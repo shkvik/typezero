@@ -1,0 +1,33 @@
+namespace a_polyline
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (order, distance) = input.pair()
+    let x: i64 = 0
+    let y: i64 = 0
+    let rest = distance
+    let side: i64 = 1
+
+    for _ in 0..order {
+        let right = rest / 2 % 2
+        let up = (rest ^ right) & 1
+
+        if up == 0 {
+            if right == 1 {
+                x = side - 1 - x
+                y = side - 1 - y
+            }
+
+            let own = x
+            x = y
+            y = own
+        }
+
+        x += side * right
+        y += side * up
+        rest /= 4
+        side *= 2
+    }
+
+    shared.print("$x $y")
+}

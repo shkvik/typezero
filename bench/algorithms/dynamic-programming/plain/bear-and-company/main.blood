@@ -1,0 +1,61 @@
+namespace bear_and_company
+
+/// The letters that a letter has to pass to come right after the used ones.
+priv fn moves_to(kinds: Vec<Vec<u64>>, used: Vec<u64>, kind: u64) -> i64 {
+    let place = kinds[kind][used[kind]]
+    let moves: i64 = 0
+
+    for other in 0u64..3 {
+        for index in used[other]..kinds[other].len() {
+            if kinds[other][index] < place {
+                moves += 1
+            }
+        }
+    }
+
+    moves
+}
+
+priv fn cheapest(kinds: Vec<Vec<u64>>, mut known: Map<u64, i64>, used: Vec<u64>, is_after_v: bool) -> i64 {
+    if used[0] == kinds[0].len() && used[1] == kinds[1].len() && used[2] == kinds[2].len() {
+        return 0
+    }
+
+    let code = ((used[0] * 80 + used[1]) * 80 + used[2]) * 2 + (if is_after_v { 1 } else { 0 })
+    let ready = known.lookup(code) ?? -1
+
+    if ready >= 0 {
+        return ready
+    }
+
+    let best: i64 = 1_000_000
+
+    for kind in 0u64..3 {
+        if used[kind] == kinds[kind].len() || kind == 1 && is_after_v {
+            continue
+        }
+
+        let next = used.clone()
+        next[kind] += 1
+        best = std.num.min(best, moves_to(kinds, used, kind) + cheapest(kinds, mut known, next, kind == 0))
+    }
+
+    known.insert(code, best)
+    best
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let letters = input.text()
+    // The places of the letters V, K and all the others.
+    let kinds: Vec<Vec<u64>> = [[], [], []]
+
+    for index in 0..letters.len() {
+        let letter = letters.byte(index)
+        kinds[if letter == 86 { 0 } else if letter == 75 { 1 } else { 2 }].push(index)
+    }
+
+    let known: Map<u64, i64> = Map.new()
+    shared.print("${cheapest(kinds, mut known, [0, 0, 0], false)}")
+}

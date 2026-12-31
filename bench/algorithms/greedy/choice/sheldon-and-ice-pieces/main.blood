@@ -1,0 +1,27 @@
+namespace sheldon_and_ice_pieces
+
+priv fn count_digits(text: str) -> Vec<u64> {
+    let same = text.replace("9", "6").replace("5", "2")
+    let counts: Vec<u64> = []
+
+    for digit in 0..10u64 {
+        counts.push(same.count("$digit"))
+    }
+
+    counts
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let wanted = count_digits(input.text())
+    let pieces = count_digits(input.text())
+    let instances: u64 = 200
+
+    for digit in 0..10u64 {
+        if wanted[digit] > 0 {
+            instances = std.num.min(instances, pieces[digit] / wanted[digit])
+        }
+    }
+
+    shared.print("$instances")
+}

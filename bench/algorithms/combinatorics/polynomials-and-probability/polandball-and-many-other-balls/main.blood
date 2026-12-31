@@ -1,0 +1,63 @@
+namespace polandball_and_many_other_balls
+
+priv fn at_before(list: Vec<i64>, place: u64) -> i64 {
+    if place > 0 { list[place - 1] } else { 0 }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (balls, groups) = input.pair()
+    let size: u64 = 2
+
+    while size.to_i64() <= groups {
+        size *= 2
+    }
+
+    let field = series.Series.new(2 * size, modulo)
+    // The ways for so many balls and for one ball less, by the number of groups.
+    let now: Vec<i64> = Vec.filled(size, 0)
+    let before: Vec<i64> = Vec.filled(size, 0)
+    now[0] = 1
+    now[1] = 1
+    before[0] = 1
+    let top: i64 = 1
+
+    while 2 * top <= balls {
+        top *= 2
+    }
+
+    let bit = top / 2
+
+    while bit > 0 {
+        let square = field.product(now, now, size)
+        let old = field.product(before, before, size)
+        let both = field.product(now, before, size)
+
+        for place in 0..size {
+            let shifted = at_before(old, place)
+            now[place] = (square[place] + shifted) % modulo
+            before[place] = (2 * both[place] - old[place] - shifted + 2 * modulo) % modulo
+        }
+        if balls & bit != 0 {
+            let next: Vec<i64> = []
+
+            for place in 0..size {
+                next.push((now[place] + at_before(now, place) + at_before(before, place)) % modulo)
+            }
+
+            before = now
+            now = next
+        }
+
+        bit /= 2
+    }
+
+    let answers: Vec<str> = []
+
+    for place in 1..=groups.to_u64() {
+        answers.push("${now[place]}")
+    }
+
+    shared.print(std.text.join(answers, " "))
+}

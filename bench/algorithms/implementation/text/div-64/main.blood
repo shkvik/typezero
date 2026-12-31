@@ -1,0 +1,8 @@
+namespace div_64
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let digits = input.text()
+    let first = digits.find("1") ?? digits.len()
+    shared.print(if digits[first..digits.len()].count("0") >= 6 { "yes" } else { "no" })
+}

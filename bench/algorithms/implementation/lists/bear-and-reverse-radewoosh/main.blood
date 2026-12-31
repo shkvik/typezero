@@ -1,0 +1,30 @@
+namespace bear_and_reverse_radewoosh
+
+priv fn points_for(scores: Vec<i64>, times: Vec<i64>, speed: i64) -> i64 {
+    let points: i64 = 0
+    let passed: i64 = 0
+
+    for problem in 0..scores.len() {
+        passed += times[problem]
+        points += std.num.max(0, scores[problem] - speed * passed)
+    }
+
+    points
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, speed) = input.pair()
+    let scores = input.ints()
+    let times = input.ints()
+    let limak = points_for(scores, times, speed)
+    scores.reverse()
+    times.reverse()
+    let radewoosh = points_for(scores, times, speed)
+
+    if limak == radewoosh {
+        shared.print("Tie")
+    } else {
+        shared.print(if limak > radewoosh { "Limak" } else { "Radewoosh" })
+    }
+}

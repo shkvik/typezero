@@ -1,0 +1,51 @@
+namespace train
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let far: u64 = 1_000_000
+    let (count, start, controller) = input.triple()
+    let wagons = count.to_u64()
+    let step: i64 = if input.text() == "to head" { -1 } else { 1 }
+    let states = input.text()
+    let places: Vec<u64> = [controller.to_u64()]
+
+    for minute in 0..states.len() {
+        let place = (places[minute].to_i64() + step).to_u64()
+        places.push(place)
+
+        if place == 1 || place == wagons {
+            step = -step
+        }
+    }
+
+    // The latest minute when the stowaway from each wagon is caught.
+    let latest: Vec<u64> = Vec.filled(wagons + 1, far)
+    let minute = states.len()
+
+    while minute > 0 {
+        minute -= 1
+        let before = places[minute]
+        let after = places[minute + 1]
+        let is_stop = states.byte(minute) == 49
+        let next: Vec<u64> = [0]
+
+        for own in 1..=wagons {
+            let best: u64 = if is_stop && minute == states.len() - 1 { far } else { 0 }
+
+            for goal in 1..=wagons {
+                if is_stop && goal != after {
+                    best = std.num.max(best, latest[goal])
+                } else if !is_stop && goal + 1 >= own && goal <= own + 1 {
+                    best = std.num.max(best, if goal == before || goal == after { minute + 1 } else { latest[goal] })
+                }
+            }
+
+            next.push(best)
+        }
+
+        latest = next
+    }
+
+    let caught = latest[start.to_u64()]
+    shared.print(if caught == far { "Stowaway" } else { "Controller $caught" })
+}

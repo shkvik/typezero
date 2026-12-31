@@ -1,0 +1,44 @@
+namespace the_top_scorer
+
+/// The ways to give a total to some players so that everyone is below the bound.
+priv fn below(factorials: shared.Factorials, total: i64, count: i64, bound: i64) -> i64 {
+    let modulo: i64 = 998_244_353
+
+    if count == 0 {
+        return if total == 0 { 1 } else { 0 }
+    }
+
+    let ways: i64 = 0
+    let over: i64 = 0
+
+    while over <= count && over * bound <= total {
+        let left = total - over * bound + count - 1
+        let term = factorials.choose(count, over) * factorials.choose(left, count - 1) % modulo
+        ways += (if over % 2 == 0 { term } else { modulo - term })
+        over += 1
+    }
+
+    ways % modulo
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (players, sum, least) = input.triple()
+    let factorials = shared.Factorials.new(sum + players + 1, modulo)
+    let wins: i64 = 0
+
+    for score in least..=sum {
+        let top: i64 = 1
+
+        while top <= players && top * score <= sum {
+            let ways = below(factorials, sum - top * score, players - top, score)
+            let share = factorials.choose(players - 1, top - 1) * shared.power(top, modulo - 2, modulo) % modulo
+            wins = (wins + ways * share) % modulo
+            top += 1
+        }
+    }
+
+    let all = factorials.choose(sum - least + players - 1, players - 1)
+    shared.print("${wins * shared.power(all, modulo - 2, modulo) % modulo}")
+}

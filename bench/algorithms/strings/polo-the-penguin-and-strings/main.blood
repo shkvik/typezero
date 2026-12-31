@@ -1,0 +1,16 @@
+namespace polo_the_penguin_and_strings
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (length, distinct) = input.pair()
+
+    if distinct > length || distinct == 1 && length > 1 {
+        shared.print("-1")
+    } else if distinct == 1 {
+        shared.print("a")
+    } else {
+        let pairs = (length - distinct + 2).to_u64()
+        let start = "ab".repeat(pairs / 2 + 1)
+        shared.print("${start[0..pairs]}${"cdefghijklmnopqrstuvwxyz"[0..(distinct - 2).to_u64()]}")
+    }
+}

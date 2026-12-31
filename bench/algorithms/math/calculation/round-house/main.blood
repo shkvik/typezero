@@ -1,0 +1,7 @@
+namespace round_house
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (entrances, start, walk) = input.triple()
+    shared.print("${(start - 1 + walk % entrances + entrances) % entrances + 1}")
+}

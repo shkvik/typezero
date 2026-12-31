@@ -1,0 +1,35 @@
+namespace binary_search
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (size, value, place) = input.triple()
+    let less = value - 1
+    let greater = size - value
+    let ways: i64 = 1
+    let left: i64 = 0
+    let right = size
+
+    while left < right {
+        let middle = (left + right) / 2
+
+        if middle > place {
+            ways = ways * std.num.max(0, greater) % modulo
+            greater -= 1
+            right = middle
+        } else {
+            if middle < place {
+                ways = ways * std.num.max(0, less) % modulo
+                less -= 1
+            }
+
+            left = middle + 1
+        }
+    }
+
+    for count in 1..=less + greater {
+        ways = ways * count % modulo
+    }
+
+    shared.print("$ways")
+}

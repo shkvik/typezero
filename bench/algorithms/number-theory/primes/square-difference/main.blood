@@ -1,0 +1,24 @@
+namespace square_difference
+
+priv fn is_prime(value: i64) -> bool {
+    let factor: i64 = 2
+
+    while factor * factor <= value {
+        if value % factor == 0 {
+            return false
+        }
+
+        factor += 1
+    }
+
+    true
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+
+    for _ in 0..input.int() {
+        let (a, b) = input.pair()
+        shared.print(if a - b == 1 && is_prime(a + b) { "YES" } else { "NO" })
+    }
+}

@@ -1,0 +1,64 @@
+namespace periodical_numbers
+
+priv fn length_of(value: i64) -> u64 {
+    let length: u64 = 0
+    let rest = value
+
+    while rest > 0 {
+        rest /= 2
+        length += 1
+    }
+
+    length
+}
+
+/// The numbers of a length that are not above the limit and repeat a shorter part.
+priv fn of_length(length: u64, limit: i64) -> i64 {
+    let is_full = length == length_of(limit)
+    let exact: Vec<i64> = Vec.filled(length, 0)
+
+    for size in 1..length {
+        if length % size != 0 {
+            continue
+        }
+
+        let count = 1i64 << size.to_i64() - 1
+
+        if is_full {
+            let start = limit >> (length - size).to_i64()
+            let whole: i64 = 0
+
+            for _ in 0..length / size {
+                whole = whole << size.to_i64() | start
+            }
+
+            count = start - count + (if whole <= limit { 1 } else { 0 })
+        }
+
+        for part in 1..size {
+            if size % part == 0 {
+                count -= exact[part]
+            }
+        }
+
+        exact[size] = count
+    }
+
+    shared.sum_of(exact)
+}
+
+priv fn up_to(limit: i64) -> i64 {
+    let total: i64 = 0
+
+    for length in 1..=length_of(limit) {
+        total += of_length(length, limit)
+    }
+
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (low, high) = input.pair()
+    shared.print("${up_to(high) - up_to(low - 1)}")
+}

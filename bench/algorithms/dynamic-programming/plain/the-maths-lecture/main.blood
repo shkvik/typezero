@@ -1,0 +1,35 @@
+namespace the_maths_lecture
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (length, divisor, modulo) = input.triple()
+    let size = divisor.to_u64()
+    // The ends of numbers by their rests, while no end is divisible.
+    let states: Vec<i64> = Vec.filled(size, 0)
+    states[0] = 1 % modulo
+    let shift = 1 % size
+    let answer: i64 = 0
+
+    for place in 1..=length {
+        let rest = length - place
+        let free = if rest == 0 { 1 } else { 9 * shared.power(10, rest - 1, modulo) % modulo }
+        let next: Vec<i64> = Vec.filled(size, 0)
+
+        for digit in 0u64..10 {
+            for before in 0..size {
+                let after = (before + digit * shift) % size
+
+                if after != 0 || before == 0 && digit == 0 {
+                    next[after] = (next[after] + states[before]) % modulo
+                } else if rest > 0 || digit > 0 {
+                    answer = (answer + states[before] * free) % modulo
+                }
+            }
+        }
+
+        states = next
+        shift = shift * 10 % size
+    }
+
+    shared.print("${answer % modulo}")
+}

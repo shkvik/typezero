@@ -1,0 +1,14 @@
+namespace repaintings
+
+priv fn painted(rows: i64, columns: i64, layer: i64) -> i64 {
+    let height = rows - 2 * layer
+    let width = columns - 2 * layer
+    if height > 0 && width > 0 { (height * width + 1) / 2 } else { 0 }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (rows, columns) = input.pair()
+    let times = input.int()
+    shared.print("${painted(rows, columns, times - 1) - painted(rows, columns, times)}")
+}

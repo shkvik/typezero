@@ -1,0 +1,39 @@
+namespace kuro_and_topological_parity
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (_, given) = input.pair()
+    let parity = given.to_u64()
+    // Bit 0 of a state is the parity of the paths, the others say if there is an odd vertex of each color.
+    let states: Vec<i64> = Vec.filled(8, 0)
+    states[0] = 1
+    let arrows: i64 = 1
+    let half: i64 = 0
+
+    for painted in input.ints() {
+        let next: Vec<i64> = Vec.filled(8, 0)
+
+        for state in 0u64..8 {
+            for color in 0u64..2 {
+                if painted >= 0 && painted != color.to_i64() {
+                    continue
+                }
+
+                let odd = state ^ 1 | 2u64 << color
+                let is_met = state & 4u64 >> color != 0
+                next[odd] = (next[odd] + states[state] * (if is_met { half } else { arrows })) % modulo
+
+                if is_met {
+                    next[state] = (next[state] + states[state] * half) % modulo
+                }
+            }
+        }
+
+        states = next
+        half = arrows
+        arrows = arrows * 2 % modulo
+    }
+
+    shared.print("${(states[parity] + states[parity + 2] + states[parity + 4] + states[parity + 6]) % modulo}")
+}

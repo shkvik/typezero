@@ -1,0 +1,8 @@
+namespace petr_and_a_calendar
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let days: Vec<i64> = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    let (month, weekday) = input.pair()
+    shared.print("${(days[(month - 1).to_u64()] + weekday - 1 + 6) / 7}")
+}

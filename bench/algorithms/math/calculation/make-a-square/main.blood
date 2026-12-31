@@ -1,0 +1,31 @@
+namespace make_a_square
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let digits = std.bytes.of_str(input.text())
+    let best: i64 = -1
+
+    for mask in 1u64..1 << digits.len() {
+        let value: i64 = 0
+        let removed: i64 = 0
+        let is_plain = true
+
+        for index in 0..digits.len() {
+            if mask >> index & 1 == 0 {
+                removed += 1
+                continue
+            }
+
+            is_plain = is_plain && (value > 0 || digits[index] != '0')
+            value = value * 10 + (digits[index] - '0').to_i64()
+        }
+
+        let root = value.to_f64().sqrt().round().to_i64()
+
+        if is_plain && root * root == value && (best < 0 || removed < best) {
+            best = removed
+        }
+    }
+
+    shared.print("$best")
+}

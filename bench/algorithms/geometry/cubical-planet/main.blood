@@ -1,0 +1,8 @@
+namespace cubical_planet
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (x1, y1, z1) = input.triple()
+    let (x2, y2, z2) = input.triple()
+    shared.print(if x1 == x2 || y1 == y2 || z1 == z2 { "YES" } else { "NO" })
+}

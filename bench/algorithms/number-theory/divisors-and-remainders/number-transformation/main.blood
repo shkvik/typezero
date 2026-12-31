@@ -1,0 +1,46 @@
+namespace number_transformation
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+priv fn seconds(start: i64, goal: i64, most: i64) -> i64 {
+    let steps: Vec<i64> = [0]
+
+    for value in goal + 1..=start {
+        let least = value - 1
+
+        for divisor in 2..=most {
+            let next = value - value % divisor
+
+            if next >= goal {
+                least = std.num.min(least, next)
+            }
+        }
+
+        steps.push(steps[(least - goal).to_u64()] + 1)
+    }
+
+    steps[(start - goal).to_u64()]
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (from, to, most) = input.triple()
+    let block: i64 = 1
+
+    for divisor in 2..=most {
+        block = block / common(block, divisor) * divisor
+    }
+
+    let blocks = from / block - to / block
+
+    if blocks == 0 {
+        shared.print("${seconds(from % block, to % block, most)}")
+
+        return
+    }
+
+    let middle = (blocks - 1) * seconds(block, 0, most)
+    shared.print("${seconds(from % block, 0, most) + middle + seconds(block, to % block, most)}")
+}

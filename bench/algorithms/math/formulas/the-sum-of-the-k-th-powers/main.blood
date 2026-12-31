@@ -1,0 +1,59 @@
+namespace the_sum_of_the_k_th_powers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (last, degree) = input.pair()
+    let size = (degree + 2).to_u64()
+    let smallest: Vec<u64> = Vec.filled(size + 1, 0)
+    let powers: Vec<i64> = Vec.filled(size + 1, 0)
+    powers[1] = 1
+
+    for number in 2..=size {
+        if smallest[number] != 0 {
+            let factor = smallest[number]
+            powers[number] = powers[factor] * powers[number / factor] % modulo
+            continue
+        }
+
+        powers[number] = shared.power(number.to_i64(), degree, modulo)
+        let multiple = number
+
+        while multiple <= size {
+            if smallest[multiple] == 0 {
+                smallest[multiple] = number
+            }
+
+            multiple += number
+        }
+    }
+
+    let sums: Vec<i64> = Vec.filled(size + 1, 0)
+
+    for number in 1..=size {
+        sums[number] = (sums[number - 1] + powers[number]) % modulo
+    }
+    if last <= size.to_i64() {
+        shared.print("${sums[last.to_u64()]}")
+
+        return
+    }
+
+    let factorials = shared.Factorials.new(degree + 2, modulo)
+    let product: i64 = 1
+
+    for number in 0..=degree + 2 {
+        product = product * (last - number) % modulo
+    }
+
+    let answer: i64 = 0
+
+    for index in 1..=degree + 2 {
+        let under = factorials.of(index) * factorials.of(degree + 2 - index) % modulo
+        let near = under * (last - index) % modulo
+        let share = sums[index.to_u64()] * shared.power(near, modulo - 2, modulo) % modulo
+        answer += if (degree - index) % 2 == 0 { share } else { modulo - share }
+    }
+
+    shared.print("${answer % modulo * product % modulo}")
+}

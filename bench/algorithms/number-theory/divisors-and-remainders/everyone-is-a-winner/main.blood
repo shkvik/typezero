@@ -1,0 +1,22 @@
+namespace everyone_is_a_winner
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+
+    for _ in 0..input.int() {
+        let rating = input.int()
+        let values: Vec<i64> = [0]
+        let people: i64 = 1
+
+        while people * people <= rating {
+            values.push(people)
+            values.push(rating / people)
+            people += 1
+        }
+
+        values.sort()
+        values.dedup()
+        shared.print("${values.len()}")
+        shared.print(std.text.join(values.map({ value => "$value" }), " "))
+    }
+}

@@ -1,0 +1,101 @@
+namespace shake_it
+
+/// The worlds by the number of changes and the size of the least cut.
+priv struct Worlds {
+    changes: u64
+    size: u64
+    modulo: i64
+    worlds: Vec<Vec<i64>>
+    /// The worlds with a cut of this size or a larger one.
+    suffixes: Vec<Vec<i64>>
+    inverses: Vec<i64>
+}
+
+/// The ways to make a pair of worlds in a row in place of an edge, by the size of the least cut.
+priv fn Worlds.pairs(own: Worlds, used: u64) -> Vec<i64> {
+    let result: Vec<i64> = Vec.filled(own.size + 1, 0)
+
+    for size in 1..own.size {
+        let total: i64 = 0
+
+        for left in 0..used {
+            total = (total + own.suffixes[left][size] * own.suffixes[used - 1 - left][size]) % own.modulo
+        }
+
+        result[size] = total
+    }
+
+    result
+}
+
+/// Adds some worlds of so many kinds, each with such changes and such a cut, next to each other.
+priv fn Worlds.take(mut own: Worlds, used: u64, size: u64, kinds: i64) {
+    let modulo = own.modulo
+    let row = own.changes
+
+    while row >= used {
+        let column = own.size - 1
+
+        while column > size {
+            let choices: i64 = 1
+            let total = own.worlds[row][column]
+            let copies: u64 = 1
+
+            while copies * used <= row && copies * size < column {
+                choices = choices * ((kinds + copies.to_i64() - 1) % modulo) % modulo
+                choices = choices * own.inverses[copies] % modulo
+                total = (total + choices * own.worlds[row - copies * used][column - copies * size]) % modulo
+                copies += 1
+            }
+
+            own.worlds[row][column] = total
+            column -= 1
+        }
+
+        row -= 1
+    }
+}
+
+priv fn Worlds.close_row(mut own: Worlds, row: u64) {
+    let size = own.size
+
+    while size > 0 {
+        size -= 1
+        own.suffixes[row][size] = (own.suffixes[row][size + 1] + own.worlds[row][size]) % own.modulo
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let size: u64 = 52
+    let (count, cut) = input.pair()
+    let changes = count.to_u64()
+    let inverses: Vec<i64> = []
+
+    for index in 0..size {
+        inverses.push(shared.power(index.to_i64(), modulo - 2, modulo))
+    }
+
+    let worlds: Vec<Vec<i64>> = Vec.filled(changes + 1, Vec.filled(size, 0))
+    let suffixes: Vec<Vec<i64>> = Vec.filled(changes + 1, Vec.filled(size + 1, 0))
+    let all = Worlds { changes, size, modulo, worlds, suffixes, inverses }
+    all.worlds[0][1] = 1
+    all.close_row(0)
+
+    for used in 1..=changes {
+        let pairs = all.pairs(used)
+
+        for cell in 1..size - 1 {
+            let kinds = (pairs[cell] - pairs[cell + 1] + modulo) % modulo
+
+            if kinds != 0 {
+                all.take(used, cell, kinds)
+            }
+        }
+
+        all.close_row(used)
+    }
+
+    shared.print("${all.worlds[changes][cut.to_u64()]}")
+}

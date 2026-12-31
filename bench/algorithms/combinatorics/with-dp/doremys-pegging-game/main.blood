@@ -1,0 +1,20 @@
+namespace doremys_pegging_game
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (pegs, modulo) = input.pair()
+    let factorials = shared.Factorials.new(pegs, modulo)
+    let half = pegs / 2
+    let total: i64 = 0
+
+    for run in half..2 * half {
+        let free = std.num.max(0, pegs - run - 2)
+
+        for removed in 0..=free {
+            let orders = factorials.choose(free, removed) * factorials.of(run - 1 + removed) % modulo
+            total = (total + orders * (2 * half - run)) % modulo
+        }
+    }
+
+    shared.print("${total * pegs % modulo}")
+}

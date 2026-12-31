@@ -1,0 +1,25 @@
+namespace a_and_b_and_chess
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let pieces = "QRBNPqrbnp"
+    let weights: Vec<i64> = [9, 5, 3, 3, 1, -9, -5, -3, -3, -1]
+    let balance: i64 = 0
+
+    for _ in 0..8u64 {
+        let row = input.text()
+
+        for column in 0..row.len() {
+            let kind = pieces.find(row[column..column + 1]) ?? 10
+
+            if kind < 10 {
+                balance += weights[kind]
+            }
+        }
+    }
+    if balance == 0 {
+        shared.print("Draw")
+    } else {
+        shared.print(if balance > 0 { "White" } else { "Black" })
+    }
+}

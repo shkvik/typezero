@@ -1,0 +1,7 @@
+namespace arpa_and_a_research_in_mexican_wave
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, wave, time) = input.triple()
+    shared.print("${std.num.min(std.num.min(time, wave), count + wave - time)}")
+}

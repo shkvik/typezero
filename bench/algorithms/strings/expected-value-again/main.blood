@@ -1,0 +1,59 @@
+namespace expected_value_again
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (length, letters) = input.pair()
+    let size = (2 * length).to_u64()
+    let signs: Vec<i64> = Vec.filled(size + 1, 0)
+    let divisors: Vec<Vec<i64>> = Vec.filled(size + 1, Vec.new())
+    signs[1] = 1
+
+    for divisor in 1..=size {
+        let sign = signs[divisor]
+
+        if sign == 0 {
+            continue
+        }
+
+        let number = divisor
+
+        while number <= size {
+            divisors[number].push(divisor.to_i64())
+
+            if number > divisor {
+                signs[number] -= sign
+            }
+
+            number += divisor
+        }
+    }
+
+    let powers: Vec<i64> = [1]
+
+    for index in 0..length.to_u64() {
+        powers.push(powers[index] * letters % modulo)
+    }
+
+    let total: i64 = 0
+
+    for common in 1..length {
+        let most = (length - 1) / common
+
+        for sum in 2..=2 * most {
+            let from = std.num.max(1, sum - most)
+            let to = std.num.min(most, sum - 1)
+            let pairs: i64 = 0
+
+            for divisor in divisors[sum.to_u64()] {
+                pairs += signs[divisor.to_u64()] * (to / divisor - (from - 1) / divisor)
+            }
+
+            let free = std.num.max(common, sum * common - length)
+            total = (total + pairs * powers[free.to_u64()]) % modulo
+        }
+    }
+
+    let all = shared.power(powers[length.to_u64()], modulo - 2, modulo)
+    shared.print("${total * all % modulo}")
+}

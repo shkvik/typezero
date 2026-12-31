@@ -30,12 +30,13 @@ smallest of `n`, `m` and `(n + m) / 3`.
 - **Complexity:** O(1).
 - **Data:** three integers.
 
-The four versions are the same line by line.
+All the versions are the same line by line.
 
 ## Time
 
-| tz | Rust | Go | Node |
-|---|---|---|---|
-| 458 | 409 | 464 | 588 |
+| tz | Rust | Go | Node | C++ | Blood | Rattle (Linux) |
+|---|---|---|---|---|---|---|
+| 458 | 409 | 464 | 588 | 466 | 450 | 742 |
 
-Milliseconds, lower is better. How it was measured: see the [common README](../../../README.md).
+Milliseconds, lower is better. Rattle ran on Linux, where the same program in Rust took 527. How it was
+measured: see the [common README](../../../README.md).

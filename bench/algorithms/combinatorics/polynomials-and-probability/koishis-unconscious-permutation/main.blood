@@ -1,0 +1,193 @@
+namespace koishis_unconscious_permutation
+
+/// What a block of places does with the numbers that come from the blocks after it.
+priv struct Block {
+    factor: Vec<i64>
+    outer: Vec<i64>
+    slope: Vec<i64>
+    sum: Vec<i64>
+    known: Vec<i64>
+}
+
+priv struct Solver {
+    degree: u64
+    size: u64
+    field: series.Series
+    factorials: shared.Factorials
+    inverses: Vec<i64>
+}
+
+priv fn modulo() -> i64 {
+    998_244_353
+}
+
+priv fn signed(value: i64, index: u64) -> i64 {
+    if index % 2 == 0 { value } else { modulo() - value }
+}
+
+priv fn weights(own: Solver) -> Vec<i64> {
+    let log: Vec<i64> = []
+
+    for index in 0..own.size {
+        log.push(signed(own.inverses[index + 1], index))
+    }
+
+    let result = own.field.power(log, -own.degree.to_i64() - 1, own.size)
+    let last: i64 = 0
+
+    for index in 0..own.size {
+        last = (result[index] - last + modulo()) % modulo()
+        result[index] = last
+    }
+
+    result
+}
+
+priv fn stepped(list: Vec<i64>, place: i64, share: i64) -> Vec<i64> {
+    let result: Vec<i64> = Vec.filled(list.len() + 1, 0)
+    let still = place * share % modulo()
+
+    for index in 0..list.len() {
+        result[index] = (result[index] + modulo() - list[index] * still % modulo()) % modulo()
+        result[index + 1] = (result[index + 1] + modulo() - list[index] * share % modulo()) % modulo()
+    }
+
+    result
+}
+
+priv fn leaf(own: Solver, from: u64, length: u64, weight: Vec<i64>) -> Block {
+    let factor: Vec<i64> = [1]
+    let outer: Vec<i64> = [0]
+    let slope: Vec<i64> = [0]
+    let sum: Vec<i64> = [0]
+    let known: Vec<i64> = []
+
+    for done in 0..length {
+        let place = (from + length - 1 - done).to_i64()
+        let share = own.inverses[place.to_u64() + 1]
+        let value = shared.at(weight, own.degree.to_i64() - place)
+        factor = stepped(factor, place, share)
+        outer = stepped(outer, place, share)
+        slope = stepped(slope, place, share)
+        sum = stepped(sum, place, share)
+        outer[done + 1] += done.to_i64() + 2
+        slope[done + 1] += 1
+        sum[0] += value
+
+        for index in 0..known.len() {
+            sum[index + 1] = (sum[index + 1] + (index.to_i64() + 2) * known[index]) % modulo()
+        }
+
+        known.insert(0, value) ?? ()
+    }
+
+    Block { factor, outer, slope, sum, known }
+}
+
+priv fn joined(own: Solver, first: Block, second: Block, half: u64) -> Block {
+    let whole = 2 * half
+    let factor_spectrum = own.field.spectrum(first.factor, whole)
+    let turned: Vec<i64> = []
+
+    for index in 0..half {
+        turned.push(second.known[index] * index.to_i64() % modulo())
+    }
+
+    let factor = own.field.joined(factor_spectrum, own.field.spectrum(second.factor, whole))
+    let outer = own.field.joined(factor_spectrum, own.field.spectrum(second.outer, whole))
+    let slope = own.field.joined(factor_spectrum, own.field.spectrum(second.slope, whole))
+    let straight = own.field.joined(factor_spectrum, own.field.spectrum(second.sum, whole))
+    let inner = own.field.joined(own.field.spectrum(first.outer, whole), own.field.spectrum(second.known, whole))
+    let last = own.field.joined(own.field.spectrum(first.slope, whole), own.field.spectrum(turned, whole))
+    let sum = own.field.sum(own.field.sum(straight, inner), last)
+    own.field.restore(mut factor)
+    own.field.restore(mut outer)
+    own.field.restore(mut slope)
+    own.field.restore(mut sum)
+    // The highest coefficient of each product came to the place of the lowest one.
+    let top = first.factor[half] * second.factor[half] % modulo()
+    factor[0] = (factor[0] - top + modulo()) % modulo()
+    factor.push(top)
+    outer.push(outer[0])
+    slope.push(slope[0])
+    outer[0] = 0
+    slope[0] = 0
+
+    for index in 1..=half {
+        let share = first.slope[index]
+        outer[index + half] = (outer[index + half] + first.outer[index] + half.to_i64() * share) % modulo()
+        slope[index + half] = (slope[index + half] + share) % modulo()
+    }
+
+    for index in 0..half {
+        sum[index] = (sum[index] + first.sum[index]) % modulo()
+    }
+
+    let known = first.known.clone()
+    known.append_move(move second.known.clone())
+    Block { factor, outer, slope, sum, known }
+}
+
+priv fn block(own: Solver, from: u64, length: u64, weight: Vec<i64>) -> Block {
+    if length <= 32 {
+        return leaf(own, from, length, weight)
+    }
+
+    let half = length / 2
+    joined(own, block(own, from, half, weight), block(own, from + half, half, weight), half)
+}
+
+priv fn plain(own: Solver) -> Vec<i64> {
+    let parts = block(own, 0, own.size, weights(own))
+    let left: Vec<i64> = []
+    let right: Vec<i64> = []
+    let shares: Vec<i64> = [1]
+    let whole = own.factorials.of(own.degree.to_i64())
+
+    for index in 0..=own.degree {
+        if index > 0 {
+            shares.push(shares[index - 1] * own.inverses[index] % modulo())
+        }
+
+        let value = parts.sum[index] * own.factorials.of((own.degree - index).to_i64()) % modulo()
+        left.push(value * whole % modulo())
+        right.push(signed(shares[index], index))
+    }
+
+    let moved = own.field.product(left, right, own.size)
+    let result: Vec<i64> = []
+
+    for index in 0..=own.degree {
+        result.push(moved[own.degree - index] * shares[index] % modulo())
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, joins) = input.pair()
+    let degree = (count - joins - 1).to_u64()
+    let size: u64 = 1
+
+    while size <= degree {
+        size *= 2
+    }
+
+    let inverses: Vec<i64> = [0, 1]
+
+    for index in 2..=size.to_i64() {
+        inverses.push((modulo() - modulo() / index) * inverses[(modulo() % index).to_u64()] % modulo())
+    }
+
+    let factorials = shared.Factorials.new(std.num.max(count, size.to_i64()), modulo())
+    let ways = factorials.choose(count - 1, joins)
+    let solver = Solver { degree, size, field: series.Series.new(2 * size, modulo()), factorials, inverses }
+    let answers: Vec<str> = Vec.filled(joins.to_u64(), "0")
+
+    for value in plain(solver) {
+        answers.push("${value * ways % modulo()}")
+    }
+
+    shared.print(std.text.join(answers, " "))
+}

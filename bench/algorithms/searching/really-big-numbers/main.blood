@@ -1,0 +1,32 @@
+namespace really_big_numbers
+
+priv fn digit_sum(value: i64) -> i64 {
+    let sum: i64 = 0
+    let rest = value
+
+    while rest > 0 {
+        sum += rest % 10
+        rest /= 10
+    }
+
+    sum
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (most, difference) = input.pair()
+    let low: i64 = 0
+    let high = most + 1
+
+    while high - low > 1 {
+        let middle = (low + high) / 2
+
+        if middle - digit_sum(middle) >= difference {
+            high = middle
+        } else {
+            low = middle
+        }
+    }
+
+    shared.print("${most - high + 1}")
+}

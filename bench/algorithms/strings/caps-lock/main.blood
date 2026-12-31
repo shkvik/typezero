@@ -1,0 +1,16 @@
+namespace caps_lock
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let word = input.text()
+    let rest = word[1..word.len()]
+
+    if rest != rest.upper() {
+        shared.print(word)
+
+        return
+    }
+
+    let first = word[0..1]
+    shared.print("${if first == first.upper() { first.lower() } else { first.upper() }}${rest.lower()}")
+}

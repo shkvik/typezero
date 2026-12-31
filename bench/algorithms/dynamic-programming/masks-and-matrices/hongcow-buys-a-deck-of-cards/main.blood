@@ -1,0 +1,73 @@
+namespace hongcow_buys_a_deck_of_cards
+
+@derive(Copy)
+priv struct Card {
+    is_red: bool
+    red: i64
+    blue: i64
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let count = input.int().to_u64()
+    let cards: Vec<Card> = []
+    let all_reds: i64 = 0
+    let all_blues: i64 = 0
+
+    for _ in 0..count {
+        let words = input.words()
+        let red = std.num.parse_i64(words[1]) ?? 0
+        let blue = std.num.parse_i64(words[2]) ?? 0
+        cards.push(Card { is_red: words[0] == "R", red, blue })
+        all_reds += red
+        all_blues += blue
+    }
+
+    let all = 1u64 << count
+    // The most blue tokens that are saved, by the set of cards and the saved red tokens; -1 if it can not be.
+    let saved: Vec<i64> = Vec.filled(all * 121, -1)
+    saved[0] = 0
+
+    for mask in 0..all {
+        let red_cards: i64 = 0
+        let blue_cards: i64 = 0
+
+        for index in 0..count {
+            if mask >> index & 1 == 1 {
+                if cards[index].is_red {
+                    red_cards += 1
+                } else {
+                    blue_cards += 1
+                }
+            }
+        }
+
+        for red in 0u64..121 {
+            let blue = saved[mask * 121 + red]
+
+            if blue < 0 {
+                continue
+            }
+
+            for index in 0..count {
+                if mask >> index & 1 == 0 {
+                    let more = std.num.min(red_cards, cards[index].red).to_u64()
+                    let goal = (mask | 1u64 << index) * 121 + red + more
+                    saved[goal] = std.num.max(saved[goal], blue + std.num.min(blue_cards, cards[index].blue))
+                }
+            }
+        }
+    }
+
+    let best = all_reds + all_blues
+
+    for red in 0u64..121 {
+        let blue = saved[(all - 1) * 121 + red]
+
+        if blue >= 0 {
+            best = std.num.min(best, std.num.max(all_reds - red.to_i64(), all_blues - blue))
+        }
+    }
+
+    shared.print("${best + count.to_i64()}")
+}

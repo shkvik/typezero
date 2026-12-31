@@ -1,0 +1,75 @@
+namespace sports_betting
+
+/// The chance of each team to win against all the teams of each set.
+priv fn chances(strengths: Vec<i64>) -> Vec<Vec<i64>> {
+    let modulo: i64 = 1_000_000_007
+    let all = 1u64 << strengths.len()
+    let wins: Vec<Vec<i64>> = []
+
+    for own in strengths {
+        let row: Vec<i64> = Vec.filled(all, 1)
+
+        for mask in 1..all {
+            let last: u64 = 0
+
+            while mask >> last & 1 == 0 {
+                last += 1
+            }
+
+            let rest = mask & (mask - 1)
+            row[mask] = if rest == 0 {
+                own * shared.power(own + strengths[last], modulo - 2, modulo) % modulo
+            } else {
+                row[1u64 << last] * row[rest] % modulo
+            }
+        }
+
+        wins.push(row)
+    }
+
+    wins
+}
+
+priv fn beats(wins: Vec<Vec<i64>>, winners: u64, losers: u64) -> i64 {
+    let chance: i64 = 1
+
+    for team in 0..wins.len() {
+        if winners >> team & 1 == 1 {
+            chance = chance * wins[team][losers] % 1_000_000_007
+        }
+    }
+
+    chance
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let teams = input.int().to_u64()
+    let wins = chances(input.ints())
+    let all = 1u64 << teams
+    let strong: Vec<i64> = Vec.filled(all, 0)
+    let expected: i64 = 0
+
+    for mask in 1..all {
+        let weak: i64 = 0
+        let part = (mask - 1) & mask
+
+        while part > 0 {
+            weak = (weak + strong[part] * beats(wins, part, mask ^ part)) % modulo
+            part = (part - 1) & mask
+        }
+
+        let size: i64 = 0
+
+        for team in 0..teams {
+            size += (mask >> team & 1).to_i64()
+        }
+
+        strong[mask] = (modulo + 1 - weak) % modulo
+        let chance = strong[mask] * beats(wins, mask, all - 1 - mask) % modulo
+        expected = (expected + chance * size) % modulo
+    }
+
+    shared.print("$expected")
+}

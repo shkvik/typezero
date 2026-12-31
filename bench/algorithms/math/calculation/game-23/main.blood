@@ -1,0 +1,26 @@
+namespace game_23
+
+priv fn moves_to(from: i64, to: i64) -> i64 {
+    if from == to {
+        return 0
+    }
+    if from > to {
+        return -1
+    }
+
+    for factor in [2i64, 3] {
+        let moves = moves_to(from * factor, to)
+
+        if moves >= 0 {
+            return moves + 1
+        }
+    }
+
+    -1
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (from, to) = input.pair()
+    shared.print("${moves_to(from, to)}")
+}

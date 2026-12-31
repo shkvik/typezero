@@ -1,0 +1,18 @@
+namespace sockets
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, devices, sockets) = input.triple()
+    let filters = input.ints()
+    filters.sort()
+    filters.reverse()
+    let free = sockets
+    let used: u64 = 0
+
+    while free < devices && used < filters.len() {
+        free += filters[used] - 1
+        used += 1
+    }
+
+    shared.print(if free >= devices { "$used" } else { "-1" })
+}

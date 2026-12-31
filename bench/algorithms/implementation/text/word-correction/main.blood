@@ -1,0 +1,21 @@
+namespace word_correction
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.text()
+    let word = input.text()
+    let result = ""
+    let is_vowel = false
+
+    for index in 0..word.len() {
+        let own = "aeiouy".contains(word[index..index + 1])
+
+        if !own || !is_vowel {
+            result.push(word[index..index + 1])
+        }
+
+        is_vowel = own
+    }
+
+    shared.print(result)
+}

@@ -1,0 +1,51 @@
+namespace makoto_and_a_blackboard
+
+priv fn expected(prime: i64, count: u64, steps: i64) -> i64 {
+    let modulo: i64 = 1_000_000_007
+    let values: Vec<i64> = [1]
+    let shares: Vec<i64> = [1]
+
+    for index in 0..count {
+        values.push(values[index] * (prime % modulo) % modulo)
+        shares.push(shared.power(index.to_i64() + 2, modulo - 2, modulo))
+    }
+
+    for _ in 0..steps {
+        let sum: i64 = 0
+
+        for index in 0..=count {
+            sum = (sum + values[index]) % modulo
+            values[index] = sum * shares[index] % modulo
+        }
+    }
+
+    values[count]
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (number, steps) = input.pair()
+    let rest = number
+    let answer: i64 = 1
+    let factor: i64 = 2
+
+    while factor * factor <= rest {
+        let count: u64 = 0
+
+        while rest % factor == 0 {
+            rest /= factor
+            count += 1
+        }
+        if count > 0 {
+            answer = answer * expected(factor, count, steps) % modulo
+        }
+
+        factor += 1
+    }
+    if rest > 1 {
+        answer = answer * expected(rest, 1, steps) % modulo
+    }
+
+    shared.print("$answer")
+}

@@ -1,0 +1,37 @@
+namespace anniversary
+
+priv fn largest(low: i64, high: i64, size: i64) -> i64 {
+    let best: i64 = 1
+    let part: i64 = 1
+
+    while part * part <= high {
+        for divisor in [part, high / part] {
+            if divisor > best && high / divisor - (low - 1) / divisor >= size {
+                best = divisor
+            }
+        }
+
+        part += 1
+    }
+
+    best
+}
+
+priv fn fibonacci(index: i64, modulo: i64) -> (i64, i64) {
+    if index == 0 {
+        return (0, 1)
+    }
+
+    let (a, b) = fibonacci(index / 2, modulo)
+    let even = a * ((2 * b - a + modulo) % modulo) % modulo
+    let odd = (a * a + b * b) % modulo
+    if index % 2 == 0 { (even, odd) } else { (odd, (even + odd) % modulo) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let modulo = numbers[0]
+    let (answer, _) = fibonacci(largest(numbers[1], numbers[2], numbers[3]), modulo)
+    shared.print("${answer % modulo}")
+}

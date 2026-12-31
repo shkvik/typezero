@@ -1,0 +1,30 @@
+namespace icpc_square
+
+priv fn smallest_factor(value: i64) -> i64 {
+    let factor: i64 = 2
+
+    while factor * factor <= value {
+        if value % factor == 0 {
+            return factor
+        }
+
+        factor += 1
+    }
+
+    value
+}
+
+priv fn highest(floors: i64, reach: i64) -> i64 {
+    if floors == 1 || reach == 0 {
+        return 1
+    }
+
+    let top = std.num.min(floors, 2 * reach)
+    if top % 2 == 0 || top - top / smallest_factor(top) <= reach { top } else { top - 1 }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (floors, reach, start) = input.triple()
+    shared.print("${start * highest(floors / start, reach / start)}")
+}

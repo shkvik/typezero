@@ -1,0 +1,14 @@
+namespace generate_a_string
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (length, letter, copy) = input.triple()
+    let best: Vec<i64> = [0, letter]
+
+    for size in 2..=length.to_u64() {
+        let doubled = best[(size + 1) / 2] + copy + (size % 2).to_i64() * letter
+        best.push(std.num.min(best[size - 1] + letter, doubled))
+    }
+
+    shared.print("${best[length.to_u64()]}")
+}

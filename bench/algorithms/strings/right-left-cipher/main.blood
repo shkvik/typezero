@@ -1,0 +1,22 @@
+namespace right_left_cipher
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let text = std.bytes.of_str(input.text())
+    let from: u64 = 0
+    let to = text.len()
+    let result: Vec<u8> = []
+
+    while from < to {
+        if (to - from) % 2 == 0 {
+            to -= 1
+            result.push(text[to])
+        } else {
+            result.push(text[from])
+            from += 1
+        }
+    }
+
+    result.reverse()
+    shared.print(result.to_str() ?? "")
+}

@@ -1,0 +1,29 @@
+namespace color_the_fence
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let left = input.int()
+    let prices = input.ints()
+    let least = prices[0]
+
+    for price in prices {
+        least = std.num.min(least, price)
+    }
+
+    let digits = ""
+    let length = left / least
+
+    while length > 0 {
+        let digit: u64 = 8
+
+        while left - prices[digit] < (length - 1) * least {
+            digit -= 1
+        }
+
+        digits.push("${digit + 1}")
+        left -= prices[digit]
+        length -= 1
+    }
+
+    shared.print(if digits.is_empty() { "-1" } else { digits })
+}

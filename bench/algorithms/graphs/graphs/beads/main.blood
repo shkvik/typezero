@@ -1,0 +1,68 @@
+namespace beads
+
+priv fn is_free(bead: i64, value: i64) -> bool {
+    bead == -1 || bead == value
+}
+
+/// The ways to fill the free beads so that the row is above neither its turned nor its inverted form.
+priv fn strings(beads: Vec<i64>) -> i64 {
+    let size = beads.len()
+    let ways: Vec<i64> = [1, 1, 1, 1]
+    let left_places = (size + 1) / 2
+
+    while left_places > 0 {
+        left_places -= 1
+        let place = left_places
+        let other = size - 1 - place
+        let next: Vec<i64> = [0, 0, 0, 0]
+
+        for state in 0u64..4 {
+            for pair in 0i64..4 {
+                let left = pair / 2
+                let right = pair % 2
+                let is_less = state / 2 == 1
+                let is_less_turned = state % 2 == 1
+                let is_right = (is_less || left <= right) && (is_less_turned || left <= 1 - right)
+
+                if !is_right || !is_free(beads[place], left) || !is_free(beads[other], right) {
+                    continue
+                }
+                if place < other || left == right {
+                    let less: u64 = if is_less || left < right { 2 } else { 0 }
+                    let turned: u64 = if is_less_turned || left < 1 - right { 1 } else { 0 }
+                    next[state] += ways[less + turned]
+                }
+            }
+        }
+
+        ways = next
+    }
+
+    ways[0]
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (size, index) = input.pair()
+    let beads: Vec<i64> = Vec.filled(size.to_u64(), -1)
+    let rank = index + 1
+    beads[0] = 0
+
+    if strings(beads) < rank {
+        shared.print("-1")
+
+        return
+    }
+
+    for place in 1..beads.len() {
+        beads[place] = 0
+        let own = strings(beads)
+
+        if own < rank {
+            rank -= own
+            beads[place] = 1
+        }
+    }
+
+    shared.print(std.text.join(beads.map { bead => "$bead" }, ""))
+}

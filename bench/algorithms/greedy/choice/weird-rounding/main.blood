@@ -1,0 +1,23 @@
+namespace weird_rounding
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let words = input.words()
+    let number = words[0].clone()
+    let wanted = std.num.parse_i64(words[1]) ?? 1
+    let zeroes: i64 = 0
+    let removed: i64 = 0
+    let place = number.len()
+
+    while place > 0 && zeroes < wanted {
+        place -= 1
+
+        if number.byte(place) == '0' {
+            zeroes += 1
+        } else {
+            removed += 1
+        }
+    }
+
+    shared.print("${if zeroes == wanted { removed } else { number.len().to_i64() - 1 }}")
+}

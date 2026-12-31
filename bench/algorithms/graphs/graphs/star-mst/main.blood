@@ -1,0 +1,35 @@
+namespace star_mst
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (vertices, weights) = input.pair()
+    let factorials = shared.Factorials.new(vertices, modulo)
+    let size = vertices.to_u64()
+    // The ways to link so many vertices with the first one by the weights that were seen.
+    let ways: Vec<i64> = Vec.filled(size, 0)
+    ways[0] = 1
+
+    for weight in 1..=weights {
+        let powers: Vec<i64> = [1]
+
+        for index in 0..size * size {
+            powers.push(powers[index] * (weights - weight + 1) % modulo)
+        }
+
+        let next: Vec<i64> = Vec.filled(size, 0)
+
+        for done in 0..size {
+            for all in done..size {
+                let added = all - done
+                let edges = if added == 0 { 0 } else { done * added + added * (added - 1) / 2 }
+                let own = ways[done] * factorials.choose(all.to_i64(), added.to_i64()) % modulo
+                next[all] = (next[all] + own * powers[edges]) % modulo
+            }
+        }
+
+        ways = next
+    }
+
+    shared.print("${ways[size - 1]}")
+}

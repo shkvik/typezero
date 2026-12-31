@@ -1,0 +1,13 @@
+namespace super_agent
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let keys = "${input.text()}${input.text()}${input.text()}"
+    let is_symmetric = true
+
+    for index in 0..4u64 {
+        is_symmetric = is_symmetric && keys.byte(index) == keys.byte(8 - index)
+    }
+
+    shared.print(if is_symmetric { "YES" } else { "NO" })
+}

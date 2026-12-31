@@ -1,0 +1,12 @@
+namespace arpa_and_an_exam_about_geometry
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let first_x = numbers[2] - numbers[0]
+    let first_y = numbers[3] - numbers[1]
+    let second_x = numbers[4] - numbers[2]
+    let second_y = numbers[5] - numbers[3]
+    let is_equal = first_x * first_x + first_y * first_y == second_x * second_x + second_y * second_y
+    shared.print(if is_equal && first_x * second_y != first_y * second_x { "Yes" } else { "No" })
+}

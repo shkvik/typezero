@@ -1,0 +1,28 @@
+namespace matrix_rank_easy_version
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (size, base, limit) = input.triple()
+    let whole = shared.power(base, size, modulo)
+    let answers: Vec<str> = ["1"]
+    let ways: i64 = 1
+    let share: i64 = 1
+
+    for _ in 0..limit {
+        let free = (whole - share + modulo) % modulo
+        let next = share * base % modulo
+        let bases = share * (next - 1 + modulo) % modulo
+
+        if free == 0 || ways == 0 {
+            ways = 0
+        } else {
+            ways = ways * (free * free % modulo) % modulo * shared.power(bases, modulo - 2, modulo) % modulo
+        }
+
+        answers.push("$ways")
+        share = next
+    }
+
+    shared.print(std.text.join(answers, " "))
+}

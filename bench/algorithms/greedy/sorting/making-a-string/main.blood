@@ -1,0 +1,18 @@
+namespace making_a_string
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let limits = input.ints()
+    limits.sort()
+    limits.reverse()
+    let length: i64 = 0
+    let last = std.i64.MAX
+
+    for limit in limits {
+        last = std.num.max(0, std.num.min(limit, last - 1))
+        length += last
+    }
+
+    shared.print("$length")
+}

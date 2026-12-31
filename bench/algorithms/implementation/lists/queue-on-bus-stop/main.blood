@@ -1,0 +1,19 @@
+namespace queue_on_bus_stop
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, seats) = input.pair()
+    let buses: i64 = 1
+    let taken: i64 = 0
+
+    for group in input.ints() {
+        if taken + group > seats {
+            buses += 1
+            taken = 0
+        }
+
+        taken += group
+    }
+
+    shared.print("$buses")
+}

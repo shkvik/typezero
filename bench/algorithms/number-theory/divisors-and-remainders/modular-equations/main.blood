@@ -1,0 +1,33 @@
+namespace modular_equations
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (a, b) = input.pair()
+
+    if a == b {
+        shared.print("infinity")
+
+        return
+    }
+
+    let gap = a - b
+    let count: i64 = 0
+    let divisor: i64 = 1
+
+    while divisor * divisor <= gap {
+        if gap % divisor == 0 {
+            let other = gap / divisor
+
+            if divisor > b {
+                count += 1
+            }
+            if other > b && other != divisor {
+                count += 1
+            }
+        }
+
+        divisor += 1
+    }
+
+    shared.print("$count")
+}

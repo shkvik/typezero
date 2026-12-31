@@ -1,0 +1,25 @@
+namespace up_the_strip
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (length, modulo) = input.pair()
+    let size = length.to_u64()
+    let sums: Vec<i64> = Vec.filled(size + 2, 0)
+    sums[size] = 1
+    let ways: i64 = 1
+    let cell = size - 1
+
+    while cell >= 1 {
+        ways = sums[cell + 1]
+
+        for factor in 2..=size / cell {
+            ways += sums[factor * cell] - sums[std.num.min(size, factor * cell + factor - 1) + 1]
+        }
+
+        ways = (ways % modulo + modulo) % modulo
+        sums[cell] = (sums[cell + 1] + ways) % modulo
+        cell -= 1
+    }
+
+    shared.print("$ways")
+}

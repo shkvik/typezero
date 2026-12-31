@@ -1,0 +1,9 @@
+namespace links_and_pearls
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let necklace = input.text()
+    let pearls = necklace.count("o")
+    let links = necklace.len() - pearls
+    shared.print(if pearls == 0 || links % pearls == 0 { "YES" } else { "NO" })
+}

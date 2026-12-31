@@ -1,0 +1,18 @@
+namespace stock_arbitraging
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, _, money) = input.triple()
+    let buy: i64 = 1000
+    let sell: i64 = 0
+
+    for price in input.ints() {
+        buy = std.num.min(buy, price)
+    }
+
+    for price in input.ints() {
+        sell = std.num.max(sell, price)
+    }
+
+    shared.print("${std.num.max(money, money % buy + money / buy * sell)}")
+}

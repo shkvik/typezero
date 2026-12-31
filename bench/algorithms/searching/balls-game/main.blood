@@ -1,0 +1,39 @@
+namespace balls_game
+
+priv fn destroyed(balls: Vec<i64>, place: u64, color: i64) -> i64 {
+    let row = balls.slice(0, place)
+    row.push(color)
+    row.append_move(balls.slice(place, balls.len()))
+    let from: u64 = 0
+
+    while from < row.len() {
+        let to = from
+
+        while to < row.len() && row[to] == row[from] {
+            to += 1
+        }
+        if to - from >= 3 {
+            let rest = row.slice(to, row.len())
+            row.truncate(from)
+            row.append_move(move rest)
+            from = 0
+        } else {
+            from = to
+        }
+    }
+
+    balls.len().to_i64() - row.len().to_i64()
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (_, _, color) = input.triple()
+    let balls = input.ints()
+    let most: i64 = 0
+
+    for place in 0..=balls.len() {
+        most = std.num.max(most, destroyed(balls, place, color))
+    }
+
+    shared.print("$most")
+}

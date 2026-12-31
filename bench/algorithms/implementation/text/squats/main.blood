@@ -1,0 +1,31 @@
+namespace squats
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let count = input.int()
+    let hamsters = std.bytes.of_str(input.text())
+    let extra = -count / 2
+
+    for hamster in hamsters {
+        if hamster == 'X' {
+            extra += 1
+        }
+    }
+
+    let left = extra.abs()
+    let changed = ""
+    shared.print("$left")
+
+    for hamster in hamsters {
+        let own = hamster
+
+        if left > 0 && own == (if extra > 0 { 'X' } else { 'x' }) {
+            own = if extra > 0 { 'x' } else { 'X' }
+            left -= 1
+        }
+
+        changed.push_byte(own)
+    }
+
+    shared.print(changed)
+}

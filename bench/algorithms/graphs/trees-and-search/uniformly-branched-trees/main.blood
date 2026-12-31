@@ -1,0 +1,74 @@
+namespace uniformly_branched_trees
+
+/// The ways to choose some of the kinds, maybe the same ones.
+priv fn repeated(kinds: i64, times: u64, inverses: Vec<i64>, modulo: i64) -> i64 {
+    let ways: i64 = 1
+
+    for index in 0..times {
+        ways = ways * ((kinds + index.to_i64()) % modulo) % modulo
+        ways = ways * inverses[index + 1] % modulo
+    }
+
+    ways
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, most, modulo) = input.triple()
+
+    if count <= 2 {
+        shared.print("1")
+
+        return
+    }
+
+    let size = count.to_u64()
+    let degree = most.to_u64()
+    let inverses: Vec<i64> = []
+
+    for index in 0..=most {
+        inverses.push(shared.power(index, modulo - 2, modulo))
+    }
+
+    // The trees by the size and the children of the root, when all its subtrees are small enough.
+    let ways: Vec<Vec<i64>> = Vec.filled(size + 1, Vec.filled(degree + 1, 0))
+    ways[1][0] = 1
+
+    for part in 1..=(size - 1) / 2 {
+        let kinds = if part == 1 { 1 } else { ways[part][degree - 1] }
+        let chosen: Vec<i64> = []
+
+        for times in 0..=degree {
+            chosen.push(repeated(kinds, times, inverses, modulo))
+        }
+
+        let whole = size
+
+        while whole > part {
+            let children = degree
+
+            while children >= 1 {
+                let sum = ways[whole][children]
+                let times: u64 = 1
+
+                while times <= children && times * part < whole {
+                    sum = (sum + ways[whole - times * part][children - times] * chosen[times]) % modulo
+                    times += 1
+                }
+
+                ways[whole][children] = sum
+                children -= 1
+            }
+
+            whole -= 1
+        }
+    }
+
+    let total = ways[size][degree]
+
+    if size % 2 == 0 {
+        total += repeated(ways[size / 2][degree - 1], 2, inverses, modulo)
+    }
+
+    shared.print("${total % modulo}")
+}

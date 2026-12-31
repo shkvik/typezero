@@ -1,0 +1,34 @@
+namespace amshz_farm
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let (length, degree) = input.pair()
+    let factorials = shared.Factorials.new(degree, modulo)
+    let size: u64 = 1
+
+    while size <= degree.to_u64() {
+        size *= 2
+    }
+
+    let signs: Vec<i64> = []
+    let powers: Vec<i64> = []
+
+    for index in 0..=degree {
+        let share = shared.power(factorials.of(index), modulo - 2, modulo)
+        signs.push(if index % 2 == 0 { share } else { modulo - share })
+        powers.push(shared.power(index, degree, modulo) * share % modulo)
+    }
+
+    let parts = series.Series.new(2 * size, modulo).product(signs, powers, size)
+    let falling: i64 = 1
+    let total: i64 = 0
+
+    for count in 1..=std.num.min(degree, length) {
+        falling = falling * ((length - count + 1) % modulo) % modulo
+        let rest = shared.power(length + 1, length - count, modulo)
+        total = (total + parts[count.to_u64()] * falling % modulo * rest) % modulo
+    }
+
+    shared.print("$total")
+}

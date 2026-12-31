@@ -1,0 +1,136 @@
+namespace lucky_interval
+
+priv fn far() -> i64 {
+    1_000_000_000_000_000
+}
+
+priv fn lucky_digit(digit: i64) -> i64 {
+    if digit == 4 || digit == 7 { 1 } else { 0 }
+}
+
+priv fn lucky(value: i64) -> i64 {
+    let count: i64 = 0
+    let rest = value
+
+    while rest > 0 {
+        count += lucky_digit(rest % 10)
+        rest /= 10
+    }
+
+    count
+}
+
+priv fn shortened(least: i64, digit: i64) -> i64 {
+    if digit >= least % 10 { least / 10 } else { least / 10 + 1 }
+}
+
+priv fn single(least: i64, count: i64, mut known: Map<i64, i64>) -> i64 {
+    if count < 0 {
+        return far()
+    }
+    if least <= 9 {
+        let value = least
+
+        if count >= 2 {
+            value = 0
+
+            for _ in 0..count {
+                value = value * 10 + 4
+            }
+        }
+
+        while lucky(value) != count {
+            value += 1
+        }
+
+        return value
+    }
+
+    let code = least * 64 + count
+
+    if known.lookup(code) is .Some(ready) {
+        return ready
+    }
+
+    let best = far()
+
+    for digit in 0i64..10 {
+        let head = single(shortened(least, digit), count - lucky_digit(digit), mut known)
+
+        if head < far() {
+            best = std.num.min(best, head * 10 + digit)
+        }
+    }
+
+    known.insert(code, best)
+    best
+}
+
+priv fn heads_of(counts: Vec<i64>, digit: i64) -> Vec<i64> {
+    let heads: Vec<i64> = []
+
+    for index in 0..counts.len() {
+        let place = digit.to_u64() + index
+        let head = counts[index] - lucky_digit((place % 10).to_i64())
+
+        if place / 10 == heads.len() {
+            heads.push(head)
+        }
+        if head < 0 || heads[place / 10] != head {
+            return []
+        }
+    }
+
+    heads
+}
+
+priv fn smallest(counts: Vec<i64>, least: i64, depth: i64, mut known: Map<i64, i64>) -> i64 {
+    if counts.len() == 1 {
+        return single(least, counts[0], mut known)
+    }
+    if depth > 13 {
+        return far()
+    }
+
+    let best = far()
+
+    for digit in 0i64..10 {
+        let heads = heads_of(counts, digit)
+
+        if heads.is_empty() {
+            continue
+        }
+
+        let head = smallest(heads, shortened(least, digit), depth + 1, mut known)
+
+        if head < far() {
+            best = std.num.min(best, head * 10 + digit)
+        }
+    }
+
+    best
+}
+
+priv fn interval(start: i64, length: i64) -> i64 {
+    if length >= 1000 {
+        let head = start / 10
+        let last = (start + length - 1) / 10
+
+        return interval(head, last - head + 1) * 10 + start % 10
+    }
+
+    let counts: Vec<i64> = []
+    let known: Map<i64, i64> = Map.new()
+
+    for index in 0..length {
+        counts.push(lucky(start + index))
+    }
+
+    smallest(counts, start + 1, 0, mut known)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (start, length) = input.pair()
+    shared.print("${interval(start, length)}")
+}

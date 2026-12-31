@@ -1,0 +1,16 @@
+namespace nearest_interesting_number
+
+priv fn digit_sum(value: i64) -> i64 {
+    if value == 0 { 0 } else { value % 10 + digit_sum(value / 10) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let value = input.int()
+
+    while digit_sum(value) % 4 != 0 {
+        value += 1
+    }
+
+    shared.print("$value")
+}

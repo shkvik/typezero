@@ -1,0 +1,21 @@
+namespace chthollys_request
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (count, modulo) = input.pair()
+    let sum: i64 = 0
+
+    for half in 1..=count {
+        let value = half
+        let left = half
+
+        while left > 0 {
+            value = value * 10 + left % 10
+            left /= 10
+        }
+
+        sum += value
+    }
+
+    shared.print("${sum % modulo}")
+}

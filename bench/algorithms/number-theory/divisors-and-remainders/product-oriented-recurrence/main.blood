@@ -1,0 +1,49 @@
+namespace product_oriented_recurrence
+
+/// Matrices of three rows; the powers of the numbers are taken modulo one less than the prime.
+priv fn product(one: Vec<i64>, other: Vec<i64>) -> Vec<i64> {
+    let result: Vec<i64> = Vec.filled(9, 0)
+
+    for row in 0u64..3 {
+        for column in 0u64..3 {
+            let sum: i64 = 0
+
+            for middle in 0u64..3 {
+                sum += one[row * 3 + middle] * other[middle * 3 + column] % 1_000_000_006
+            }
+
+            result[row * 3 + column] = sum % 1_000_000_006
+        }
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let numbers = input.ints()
+    let index = numbers[0]
+    let base = numbers[4]
+    let square: Vec<i64> = [1, 1, 1, 1, 0, 0, 0, 1, 0]
+    let result: Vec<i64> = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+    let left = index - 3
+
+    while left > 0 {
+        if left % 2 == 1 {
+            result = product(result, square)
+        }
+
+        square = product(square, square)
+        left /= 2
+    }
+
+    let answer = shared.power(shared.power(base, index % (modulo - 1), modulo), modulo - 2, modulo)
+
+    for place in 0u64..3 {
+        let start = numbers[3 - place] % modulo * shared.power(base, 3 - place.to_i64(), modulo) % modulo
+        answer = answer * shared.power(start, result[place], modulo) % modulo
+    }
+
+    shared.print("$answer")
+}

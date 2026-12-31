@@ -1,0 +1,30 @@
+namespace mike_and_cellphone
+
+priv fn is_key(row: i64, column: i64) -> bool {
+    row >= 0 && row <= 2 && column >= 0 && column <= 2 || row == 3 && column == 1
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    input.int()
+    let digits = input.text()
+    let numbers: i64 = 0
+
+    for up in -3i64..=3 {
+        for left in -2i64..=2 {
+            let is_inside = true
+
+            for index in 0..digits.len() {
+                let digit = digits.byte(index).to_i64() - 48
+                let row = if digit == 0 { 3 } else { (digit - 1) / 3 }
+                let column = if digit == 0 { 1 } else { (digit - 1) % 3 }
+                is_inside = is_inside && is_key(row + up, column + left)
+            }
+            if is_inside {
+                numbers += 1
+            }
+        }
+    }
+
+    shared.print(if numbers == 1 { "YES" } else { "NO" })
+}

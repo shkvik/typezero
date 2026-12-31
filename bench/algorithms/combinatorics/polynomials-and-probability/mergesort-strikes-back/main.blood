@@ -1,0 +1,72 @@
+namespace mergesort_strikes_back
+
+priv fn add_to(mut sizes: Map<i64, i64>, size: i64, count: i64) {
+    sizes.insert(size, (sizes.lookup(size) ?? 0) + count)
+}
+
+priv fn pieces(length: i64, depth: i64) -> Map<i64, i64> {
+    let sizes: Map<i64, i64> = Map.new()
+    sizes.insert(length, 1)
+
+    for _ in 1..depth {
+        let next: Map<i64, i64> = Map.new()
+
+        for (size, count) in sizes.entries() {
+            if size <= 1 {
+                add_to(mut next, size, count)
+            } else {
+                add_to(mut next, size / 2, count)
+                add_to(mut next, size - size / 2, count)
+            }
+        }
+
+        sizes = next
+
+        if sizes.len() == 1 && sizes.contains(1) {
+            break
+        }
+    }
+
+    sizes
+}
+
+priv fn between(harmonic: Vec<i64>, first: i64, second: i64, half: i64, modulo: i64) -> i64 {
+    let sum = first * second % modulo * half % modulo
+
+    for place in 1..=first.to_u64() {
+        sum += harmonic[place] - harmonic[place + second.to_u64()]
+    }
+
+    (sum % modulo + modulo) % modulo
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (length, depth, modulo) = input.triple()
+    let inverses: Vec<i64> = [0, 1]
+    let harmonic: Vec<i64> = [0, 1]
+
+    for index in 2..=2 * length + 2 {
+        let inverse = (modulo - modulo / index) * inverses[(modulo % index).to_u64()] % modulo
+        inverses.push(inverse)
+        harmonic.push((harmonic[index.to_u64() - 1] + inverse) % modulo)
+    }
+
+    let half = inverses[2]
+    let sizes = pieces(length, depth)
+    let total: i64 = 0
+
+    for (size, count) in sizes.entries() {
+        let inside = size * (size - 1) / 2 % modulo * half % modulo
+        total = (total + inside * count) % modulo
+        total = (total + count * (count - 1) / 2 % modulo * between(harmonic, size, size, half, modulo)) % modulo
+
+        for (other, times) in sizes.entries() {
+            if other > size {
+                total = (total + count * times % modulo * between(harmonic, size, other, half, modulo)) % modulo
+            }
+        }
+    }
+
+    shared.print("$total")
+}

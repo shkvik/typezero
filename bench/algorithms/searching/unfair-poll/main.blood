@@ -1,0 +1,33 @@
+namespace unfair_poll
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let rows = numbers[0]
+    let columns = numbers[1]
+    let questions = numbers[2]
+    let order: Vec<i64> = []
+
+    for row in 0..rows {
+        order.push(row)
+    }
+
+    for index in 2..rows {
+        order.push(rows - index)
+    }
+
+    let period = order.len().to_i64() * columns
+    let counts: Vec<i64> = Vec.filled((rows * columns).to_u64(), 0)
+    let left = questions % period
+
+    for row in order {
+        for column in 0..columns {
+            counts[(row * columns + column).to_u64()] += questions / period + (if left > 0 { 1 } else { 0 })
+            left -= 1
+        }
+    }
+
+    let own = shared.at(counts, (numbers[3] - 1) * columns + numbers[4] - 1)
+    counts.sort()
+    shared.print("${counts[counts.len() - 1]} ${counts[0]} $own")
+}

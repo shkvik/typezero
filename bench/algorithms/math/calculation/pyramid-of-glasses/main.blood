@@ -1,0 +1,26 @@
+namespace pyramid_of_glasses
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (height, seconds) = input.pair()
+    let whole = 1i64 << height
+    let level: Vec<i64> = [seconds * whole]
+    let full: i64 = 0
+
+    for _ in 0..height {
+        let next: Vec<i64> = Vec.filled(level.len() + 1, 0)
+
+        for index in 0..level.len() {
+            if level[index] >= whole {
+                let rest = (level[index] - whole) / 2
+                full += 1
+                next[index] += rest
+                next[index + 1] += rest
+            }
+        }
+
+        level = next
+    }
+
+    shared.print("$full")
+}

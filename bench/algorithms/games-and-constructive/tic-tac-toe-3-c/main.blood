@@ -1,0 +1,45 @@
+namespace tic_tac_toe_3_c
+
+priv fn has_line(grid: str, mark: u8) -> bool {
+    let lines: Vec<u64> = [0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 3, 6, 1, 4, 7, 2, 5, 8, 0, 4, 8, 2, 4, 6]
+
+    for index in 0u64..8 {
+        let is_whole = true
+
+        for place in 0u64..3 {
+            is_whole = is_whole && grid.byte(lines[index * 3 + place]) == mark
+        }
+        if is_whole {
+            return true
+        }
+    }
+
+    false
+}
+
+priv fn verdict(grid: str) -> str {
+    let crosses = grid.count("X").to_i64()
+    let noughts = grid.count("0").to_i64()
+    let is_first = has_line(grid, 88)
+    let is_second = has_line(grid, 48)
+    let lead = crosses - noughts
+
+    if lead < 0 || lead > 1 || is_first && lead == 0 || is_second && lead == 1 {
+        return "illegal"
+    }
+    if is_first {
+        return "the first player won"
+    }
+    if is_second {
+        return "the second player won"
+    }
+    if crosses + noughts == 9 {
+        return "draw"
+    }
+    if lead == 0 { "first" } else { "second" }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    shared.print(verdict("${input.text()}${input.text()}${input.text()}"))
+}

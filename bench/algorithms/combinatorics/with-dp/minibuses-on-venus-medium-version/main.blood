@@ -1,0 +1,62 @@
+namespace minibuses_on_venus_medium_version
+
+/// Adds up two sets of digits modulo the base.
+priv fn product(one: Vec<i64>, other: Vec<i64>, modulo: i64) -> Vec<i64> {
+    let base = one.len()
+    let result: Vec<i64> = Vec.filled(base, 0)
+
+    for i in 0..base {
+        for j in 0..base {
+            let place = if i + j >= base { i + j - base } else { i + j }
+            result[place] = (result[place] + one[i] * other[j]) % modulo
+        }
+    }
+
+    result
+}
+
+/// The numbers by the sum of their digits, if only some digits are allowed.
+priv fn sums(allowed: Vec<i64>, digits: i64, modulo: i64) -> Vec<i64> {
+    let square = allowed.clone()
+    let result: Vec<i64> = Vec.filled(allowed.len(), 0)
+    result[0] = 1
+    let left = digits
+
+    while left > 0 {
+        if left % 2 == 1 {
+            result = product(result, square, modulo)
+        }
+
+        square = product(square, square, modulo)
+        left /= 2
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (digits, size, modulo) = input.triple()
+    let base = size.to_u64()
+    let allowed: Vec<i64> = []
+    let halves: Vec<i64> = Vec.filled(base, -1)
+
+    for digit in 0..base {
+        halves[2 * digit % base] = digit.to_i64()
+        allowed.push(if 2 * digit % base == 0 { 0 } else { 1 })
+    }
+
+    let all = sums(Vec.filled(base, 1), digits, modulo)
+    let free = sums(allowed, digits, modulo)
+    let total = shared.power(size, digits, modulo)
+
+    for sum in 0..base {
+        if halves[sum] < 0 {
+            total += modulo - all[sum]
+        } else {
+            total += modulo - free[((sum.to_i64() + digits % size * (size - halves[sum])) % size).to_u64()]
+        }
+    }
+
+    shared.print("${total % modulo}")
+}

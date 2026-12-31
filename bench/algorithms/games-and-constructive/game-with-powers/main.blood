@@ -1,0 +1,35 @@
+namespace game_with_powers
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int()
+    // The Grundy numbers for a line of so many powers of one base.
+    let nimbers: Vec<i64> = [0, 1, 2, 1, 4, 3, 2, 1, 5, 6, 2, 1, 8, 7, 5, 9, 8, 7, 3, 4, 7, 4, 2, 1, 10, 9, 3, 6, 11, 12]
+    let powers: Set<i64> = Set.new()
+    let single = size
+    let nimber: i64 = 0
+    let base: i64 = 2
+
+    while base * base <= size {
+        if !powers.contains(base) {
+            let count: i64 = 0
+            let value = base
+
+            while value <= size {
+                if value * value <= size {
+                    powers.insert(value)
+                }
+
+                value *= base
+                count += 1
+            }
+
+            single -= count
+            nimber = nimber ^ nimbers[count.to_u64()]
+        }
+
+        base += 1
+    }
+
+    shared.print(if nimber != single % 2 { "Vasya" } else { "Petya" })
+}

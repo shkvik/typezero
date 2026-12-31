@@ -1,0 +1,25 @@
+namespace friends_and_presents
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let first = numbers[0]
+    let second = numbers[1]
+    let x = numbers[2]
+    let y = numbers[3]
+    let low: i64 = 0
+    let high: i64 = 4_000_000_000
+
+    while high - low > 1 {
+        let middle = (low + high) / 2
+        let is_own = middle - middle / x >= first && middle - middle / y >= second
+
+        if is_own && middle - middle / (x * y) >= first + second {
+            high = middle
+        } else {
+            low = middle
+        }
+    }
+
+    shared.print("$high")
+}

@@ -1,0 +1,30 @@
+namespace lucky_number_2
+
+priv fn repeated(text: str, count: i64) -> str {
+    text.repeat(count.to_u64())
+}
+
+priv fn smallest(a: i64, b: i64, c: i64, d: i64) -> str {
+    let pairs = repeated("47", c)
+
+    if c == d + 1 && a >= c && b >= c {
+        return "${repeated("4", a - c)}$pairs${repeated("7", b - c)}"
+    }
+    if c == d && a > c && b >= c {
+        return "${repeated("4", a - c - 1)}$pairs${repeated("7", b - c)}4"
+    }
+    if c == d && a == c && b > c {
+        return "7$pairs${repeated("7", b - c - 1)}"
+    }
+    if d == c + 1 && a >= d && b >= d {
+        return "7${repeated("4", a - d)}$pairs${repeated("7", b - d)}4"
+    }
+
+    "-1"
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    shared.print(smallest(numbers[0], numbers[1], numbers[2], numbers[3]))
+}

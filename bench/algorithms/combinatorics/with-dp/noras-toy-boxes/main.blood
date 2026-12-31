@@ -1,0 +1,121 @@
+namespace noras_toy_boxes
+
+priv fn divides(one: i64, other: i64) -> bool {
+    one != other && other % one == 0
+}
+
+priv fn component(labels: Vec<i64>, start: i64) -> Vec<i64> {
+    let found: Vec<i64> = [start]
+    let head: u64 = 0
+
+    while head < found.len() {
+        let label = found[head]
+
+        for other in labels {
+            if (divides(label, other) || divides(other, label)) && !found.contains(other) {
+                found.push(other)
+            }
+        }
+
+        head += 1
+    }
+
+    found
+}
+
+/// The orders to put all the boxes into piles; a mask has the sources that a box can go to.
+priv fn piles(masks: Vec<u64>, sources: u64) -> i64 {
+    let modulo: i64 = 1_000_000_007
+    let full = (1u64 << sources) - 1
+    let size = masks.len()
+    let ways: Vec<Vec<i64>> = []
+
+    for _ in 0..=full {
+        ways.push(Vec.filled(size + 1, 0))
+    }
+
+    for mask in masks {
+        ways[mask][1] += 1
+    }
+
+    for seen in 1..=full {
+        let inside: u64 = 0
+        let outside: Vec<u64> = []
+
+        for mask in masks {
+            if mask & seen == mask {
+                inside += 1
+            } else if mask & seen != 0 {
+                outside.push(mask)
+            }
+        }
+
+        for taken in 1..size {
+            let count = ways[seen][taken] % modulo
+
+            if count == 0 {
+                continue
+            }
+            if inside > taken {
+                ways[seen][taken + 1] += count * (inside - taken).to_i64() % modulo
+            }
+
+            for mask in outside {
+                ways[seen | mask][taken + 1] += count
+            }
+        }
+    }
+
+    ways[full][size] % modulo
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    input.int()
+    let labels = input.ints()
+    let factorials = shared.Factorials.new(100, modulo)
+    let visited: Set<i64> = Set.new()
+    let total: i64 = 0
+    let answer: i64 = 1
+
+    for label in labels {
+        if visited.contains(label) {
+            continue
+        }
+
+        let boxes = component(labels, label)
+        let sources: Vec<i64> = []
+
+        for box in boxes {
+            if !boxes.any({ other => divides(other, box) }) {
+                sources.push(box)
+            }
+        }
+
+        let masks: Vec<u64> = []
+
+        for box in boxes {
+            visited.insert(box)
+            let mask: u64 = 0
+
+            for index in 0..sources.len() {
+                if divides(sources[index], box) {
+                    mask |= 1u64 << index
+                }
+            }
+            if mask > 0 {
+                masks.push(mask)
+            }
+        }
+        if masks.len() < 2 {
+            continue
+        }
+
+        let moves = masks.len().to_i64() - 1
+        total += moves
+        answer = answer * piles(masks, sources.len()) % modulo * factorials.choose(total, moves) % modulo
+    }
+
+    shared.print("$answer")
+}

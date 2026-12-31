@@ -1,0 +1,9 @@
+namespace bots
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let moves = input.int()
+    let states = shared.Factorials.new(2 * moves + 2, modulo).choose(2 * moves + 2, moves + 1)
+    shared.print("${(states + modulo - 1) % modulo}")
+}

@@ -1,0 +1,13 @@
+namespace irrational_problem
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let numbers = input.ints()
+    let last = numbers[5]
+
+    for index in 0u64..4 {
+        last = std.num.min(last, numbers[index] - 1)
+    }
+
+    shared.print("${std.num.max(0, last - numbers[4] + 1)}")
+}

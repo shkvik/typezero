@@ -1,0 +1,39 @@
+namespace solitaire
+
+priv struct Game {
+    cards: Vec<Vec<u8>>
+    seen: Set<(u64, u64, u64, u64)>
+}
+
+priv fn Game.fits(game: Game, first: u64, second: u64) -> bool {
+    game.cards[first][0] == game.cards[second][0] || game.cards[first][1] == game.cards[second][1]
+}
+
+/// Only the tops of the last three piles can differ from the cards that lay there.
+priv fn Game.is_possible(mut game: Game, piles: u64, last: u64, middle: u64, third: u64) -> bool {
+    if piles == 1 {
+        return true
+    }
+    if game.seen.contains((piles, last, middle, third)) {
+        return false
+    }
+
+    game.seen.insert((piles, last, middle, third))
+    let fourth = if piles > 4 { piles - 4 } else { 0 }
+
+    if game.fits(last, middle) && game.is_possible(piles - 1, last, third, fourth) {
+        return true
+    }
+
+    piles > 3 && game.fits(last, fourth) && game.is_possible(piles - 1, middle, third, last)
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let count = input.int().to_u64()
+    let cards = input.words().map { card => std.bytes.of_str(card) }
+    let game = Game { cards, seen: Set.new() }
+    let middle = if count > 2 { count - 2 } else { 0 }
+    let third = if count > 3 { count - 3 } else { 0 }
+    shared.print(if game.is_possible(count, count - 1, middle, third) { "YES" } else { "NO" })
+}

@@ -1,0 +1,27 @@
+namespace t_shirt_hunt
+
+priv fn is_lucky(score: i64, place: i64) -> bool {
+    let value = score / 50 % 475
+
+    for _ in 0..25u64 {
+        value = (value * 96 + 42) % 475
+
+        if value + 26 == place {
+            return true
+        }
+    }
+
+    false
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (place, points, enough) = input.triple()
+    let score = points % 50
+
+    while score < enough || !is_lucky(score, place) {
+        score += 50
+    }
+
+    shared.print("${std.num.max(0, (score - points + 50) / 100)}")
+}

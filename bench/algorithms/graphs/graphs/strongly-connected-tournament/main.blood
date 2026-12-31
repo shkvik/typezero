@@ -1,0 +1,51 @@
+namespace strongly_connected_tournament
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 998_244_353
+    let count = input.int().to_u64()
+    let (a, b) = input.pair()
+    let chance = a * shared.power(b, modulo - 2, modulo) % modulo
+    let rest = (modulo + 1 - chance) % modulo
+    let wins: Vec<i64> = [1]
+    let losses: Vec<i64> = [1]
+
+    for index in 0..count {
+        wins.push(wins[index] * chance % modulo)
+        losses.push(losses[index] * rest % modulo)
+    }
+
+    // The chance that some players of a size are weaker than all the others.
+    let above: Vec<i64> = Vec.filled(count + 1, 0)
+    let strong: Vec<i64> = [1]
+    let games: Vec<i64> = [0]
+    above[0] = 1
+
+    for size in 1..=count {
+        let next: Vec<i64> = Vec.filled(count + 1, 0)
+        next[0] = 1
+
+        for top in 1..=size {
+            next[top] = (above[top] * wins[top] + above[top - 1] * losses[size - top]) % modulo
+        }
+
+        above = next
+        let weak: i64 = 0
+        let sum: i64 = 0
+
+        for top in 1..size {
+            let share = strong[top] * above[top] % modulo
+            let played = (top * (size - top) + top * (top - 1) / 2).to_i64()
+            weak = (weak + share) % modulo
+            sum = (sum + share * ((played + games[top] + games[size - top]) % modulo)) % modulo
+        }
+
+        let whole = (modulo + 1 - weak) % modulo
+        let all = (size * (size - 1) / 2).to_i64()
+        strong.push(whole)
+        sum = (sum + whole * all) % modulo
+        games.push(if size == 1 { 0 } else { sum * shared.power(weak, modulo - 2, modulo) % modulo })
+    }
+
+    shared.print("${games[count]}")
+}

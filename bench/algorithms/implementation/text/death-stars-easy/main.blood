@@ -1,0 +1,44 @@
+namespace death_stars_easy
+
+priv fn turned(rows: Vec<str>) -> Vec<str> {
+    let size = rows.len()
+    let result: Vec<str> = []
+
+    for column in 0..size {
+        let line = ""
+
+        for index in 0..size {
+            line.push(rows[size - 1 - index][column..column + 1])
+        }
+
+        result.push(line)
+    }
+
+    result
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let size = input.int()
+    let first: Vec<str> = []
+    let second: Vec<str> = []
+
+    for _ in 0..size {
+        first.push(input.text())
+    }
+
+    for _ in 0..size {
+        second.push(input.text())
+    }
+
+    let flipped = second.clone()
+    flipped.reverse()
+    let is_same = false
+
+    for _ in 0..4u64 {
+        is_same = is_same || first == second || first == flipped
+        first = turned(first)
+    }
+
+    shared.print(if is_same { "Yes" } else { "No" })
+}

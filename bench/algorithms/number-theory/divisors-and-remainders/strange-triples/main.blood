@@ -1,0 +1,98 @@
+namespace strange_triples
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+priv fn divisors_of(value: i64) -> Vec<i64> {
+    let divisors: Vec<i64> = []
+    let divisor: i64 = 1
+
+    while divisor * divisor <= value {
+        if value % divisor == 0 {
+            divisors.push(divisor)
+
+            if divisor * divisor != value {
+                divisors.push(value / divisor)
+            }
+        }
+
+        divisor += 1
+    }
+
+    divisors
+}
+
+@derive(Copy)
+priv struct Limits {
+    a: i64
+    b: i64
+    n: i64
+}
+
+/// The triples with a divisor of a number of nines, a part of a power of ten and a scale of a.
+priv fn count(most: Limits, nines: i64, divisor: i64, part: i64, scale: i64, first: i64) -> i64 {
+    let extra = first * part - divisor * scale
+
+    if common(divisor * scale, nines) != divisor {
+        return 0
+    }
+
+    let found: i64 = 0
+    let both = scale
+    let own = nines / divisor
+
+    while both * first < most.a && extra * both < part {
+        let n = first * extra * own
+
+        if 10 * extra * both >= part && n < most.n && n <= nines && 10 * n > nines {
+            let whole: i64 = 10
+
+            while whole <= 100_000 {
+                let free = whole / part
+                let second = extra * free
+
+                if whole % part == 0 && second * both < most.b && common(free, own) == 1 && common(first, second) == 1 {
+                    found += 1
+                }
+
+                whole *= 10
+            }
+        }
+
+        both += scale
+        own += nines / divisor
+    }
+
+    found
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (a, b, n) = input.triple()
+    let most = Limits { a, b, n }
+    let parts = divisors_of(100_000)
+    let triples: i64 = 0
+    let nines: i64 = 9
+
+    while nines < 1_000_000_000 {
+        for divisor in divisors_of(nines) {
+            for part in parts {
+                for scale in 1..a {
+                    let first = divisor * scale / part + 1
+
+                    if first * scale >= a {
+                        break
+                    }
+                    if (first * part - divisor * scale) * scale < part {
+                        triples += count(most, nines, divisor, part, scale, first)
+                    }
+                }
+            }
+        }
+
+        nines = nines * 10 + 9
+    }
+
+    shared.print("$triples")
+}

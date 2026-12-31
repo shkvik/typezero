@@ -1,0 +1,83 @@
+namespace ksenia_and_combinatorics
+
+/// Trees of a size with such a largest matching; if the root is covered, it is in all of them.
+@derive(Copy)
+priv struct Part {
+    size: u64
+    matching: u64
+    is_covered: bool
+    ways: i64
+}
+
+priv struct Trees {
+    factorials: shared.Factorials
+    open: Vec<Vec<i64>>
+    covered: Vec<Vec<i64>>
+}
+
+priv fn Trees.parts(trees: Trees, size: u64) -> Vec<Part> {
+    let result: Vec<Part> = []
+
+    for matching in 0..=size / 2 {
+        if trees.open[size][matching] > 0 {
+            result.push(Part { size, matching, is_covered: false, ways: trees.open[size][matching] })
+        }
+        if trees.covered[size][matching] > 0 {
+            result.push(Part { size, matching, is_covered: true, ways: trees.covered[size][matching] })
+        }
+    }
+
+    result
+}
+
+/// Puts two trees under a new root.
+priv fn Trees.include(mut trees: Trees, size: u64, first: Part, second: Part, share: i64) {
+    let modulo: i64 = 1_000_000_007
+    let matching = first.matching + second.matching
+    let ways = first.ways * second.ways % modulo * share % modulo
+    let labels = trees.factorials.choose(size.to_i64() - 1, first.size.to_i64())
+    let own = ways * labels % modulo * size.to_i64() % modulo
+
+    if first.is_covered && second.is_covered {
+        trees.open[size][matching] = (trees.open[size][matching] + own) % modulo
+    } else {
+        trees.covered[size][matching + 1] = (trees.covered[size][matching + 1] + own) % modulo
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let half: i64 = 500_000_004
+    let (count, wanted) = input.pair()
+    let all = count.to_u64()
+    let open: Vec<Vec<i64>> = Vec.filled(all + 1, Vec.filled(all + 1, 0))
+    let covered: Vec<Vec<i64>> = Vec.filled(all + 1, Vec.filled(all + 1, 0))
+    let trees = Trees { factorials: shared.Factorials.new(count, modulo), open, covered }
+    let nothing = Part { size: 0, matching: 0, is_covered: true, ways: 1 }
+    trees.open[1][0] = 1
+
+    for size in 2..=all {
+        for part in trees.parts(size - 1) {
+            trees.include(size, part, nothing, 1)
+        }
+
+        for first in 1..size - 1 {
+            let others = trees.parts(size - 1 - first)
+
+            for part in trees.parts(first) {
+                for other in others {
+                    trees.include(size, part, other, half)
+                }
+            }
+        }
+    }
+
+    let total: i64 = 0
+
+    if wanted <= count {
+        total = trees.open[all][wanted.to_u64()] + trees.covered[all][wanted.to_u64()]
+    }
+
+    shared.print("${total % modulo * shared.power(count, modulo - 2, modulo) % modulo}")
+}

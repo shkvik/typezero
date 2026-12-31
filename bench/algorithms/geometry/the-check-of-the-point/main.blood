@@ -1,0 +1,9 @@
+namespace the_check_of_the_point
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (side, x, y) = input.triple()
+    let low = std.num.min(x, y)
+    let high = std.num.max(x, y)
+    shared.print(if low > 0 && high < side { "0" } else if low < 0 || high > side { "2" } else { "1" })
+}

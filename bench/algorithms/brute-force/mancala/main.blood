@@ -1,0 +1,37 @@
+namespace mancala
+
+priv fn score_from(holes: Vec<i64>, start: u64) -> i64 {
+    let stones = holes[start]
+
+    if stones == 0 {
+        return 0
+    }
+
+    let score: i64 = 0
+
+    for hole in 0..14u64 {
+        let distance = ((hole + 13 - start) % 14).to_i64()
+        let count = (if hole == start { 0 } else { holes[hole] }) + stones / 14
+
+        if distance < stones % 14 {
+            count += 1
+        }
+        if count % 2 == 0 {
+            score += count
+        }
+    }
+
+    score
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let holes = input.ints()
+    let best: i64 = 0
+
+    for start in 0..14u64 {
+        best = std.num.max(best, score_from(holes, start))
+    }
+
+    shared.print("$best")
+}

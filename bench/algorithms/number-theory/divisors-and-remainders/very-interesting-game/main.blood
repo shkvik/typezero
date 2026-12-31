@@ -1,0 +1,17 @@
+namespace very_interesting_game
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (first, second, modulo) = input.triple()
+
+    for start in 1..=std.num.min(first, modulo) {
+        if (modulo - start * 1_000_000_000 % modulo) % modulo > second {
+            let digits = "$start"
+            shared.print("1 ${"0".repeat(9 - digits.len())}$digits")
+
+            return
+        }
+    }
+
+    shared.print("2")
+}

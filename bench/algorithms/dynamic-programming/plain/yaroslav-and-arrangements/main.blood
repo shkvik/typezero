@@ -1,0 +1,76 @@
+namespace yaroslav_and_arrangements
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (length, values, limit) = input.triple()
+    let size = length.to_u64()
+    let most = limit.to_u64()
+    let choose: Vec<Vec<u64>> = []
+
+    for row in 0..=size {
+        let line: Vec<u64> = Vec.filled(size + 1, 0)
+        line[0] = 1
+
+        for taken in 1..=row {
+            line[taken] = std.num.min(most + 1, choose[row - 1][taken - 1] + choose[row - 1][taken])
+        }
+
+        choose.push(line)
+    }
+
+    let slots_most = size / 2 + 1
+    let row = most + 1
+    let stride = (slots_most + 1) * row
+    // The ways by the numbers that are used, by the free places between them and by the number of arrangements.
+    let ways: Vec<i64> = Vec.filled((size + 1) * stride, 0)
+
+    for count in 1..=size / 2 {
+        ways[count * stride + count * row + 1] = 1
+    }
+
+    let total: i64 = 0
+    let is_empty = false
+
+    for level in 1..values {
+        if is_empty {
+            break
+        }
+
+        let next: Vec<i64> = Vec.filled((size + 1) * stride, 0)
+        is_empty = true
+
+        for used in 1..=size {
+            for slots in 1..=std.num.min(slots_most, size - used) {
+                for orders in 1..=most {
+                    let count = ways[used * stride + slots * row + orders]
+
+                    if count == 0 {
+                        continue
+                    }
+
+                    for added in slots..=size - used {
+                        let product = orders * choose[added - 1][slots - 1]
+                        let left = added - slots
+
+                        if product > most || left > slots_most {
+                            break
+                        }
+                        if left == 0 {
+                            total = (total + count * (values - level)) % modulo
+                            continue
+                        }
+
+                        let cell = (used + added) * stride + left * row + product
+                        next[cell] = (next[cell] + count) % modulo
+                        is_empty = false
+                    }
+                }
+            }
+        }
+
+        ways = next
+    }
+
+    shared.print("$total")
+}

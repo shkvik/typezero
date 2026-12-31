@@ -1,0 +1,28 @@
+namespace the_beatles
+
+priv fn gcd(first: i64, second: i64) -> i64 {
+    if second == 0 { first } else { gcd(second, first % second) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (restaurants, gap) = input.pair()
+    let (a, b) = input.pair()
+    let circle = restaurants * gap
+    let fewest = std.i64.MAX
+    let most: i64 = 0
+
+    for shift in [a + b, a - b, b - a, -a - b] {
+        for index in 0..=restaurants {
+            let step = shift + index * gap
+
+            if step > 0 {
+                let stops = circle / gcd(step, circle)
+                fewest = std.num.min(fewest, stops)
+                most = std.num.max(most, stops)
+            }
+        }
+    }
+
+    shared.print("$fewest $most")
+}

@@ -1,0 +1,186 @@
+namespace mark_and_spaceship
+
+priv fn limit_of(moves: i64) -> i64 {
+    moves * (moves + 1) / 2
+}
+
+/// A point without signs and with its coordinates in order as one number: all the others behave in the same way.
+priv fn encode(point: Vec<i64>) -> i64 {
+    let sizes = point.map { size => size.abs() }
+    sizes.sort()
+    sizes.fold(0i64, { code, size => code * 8192 + size })
+}
+
+priv fn decode(code: i64) -> Vec<i64> {
+    [code >> 39 & 8191, code >> 26 & 8191, code >> 13 & 8191, code & 8191]
+}
+
+/// The points that a move of such a length can come from.
+priv fn neighbours(code: i64, length: i64) -> Vec<i64> {
+    let result: Vec<i64> = []
+
+    for place in 0u64..4 {
+        for step in [length, -length] {
+            let point = decode(code)
+            point[place] += step
+            result.push(encode(point))
+        }
+    }
+
+    result
+}
+
+priv fn is_bad(code: i64, moves: i64, before: Set<i64>) -> bool {
+    for other in neighbours(code, moves) {
+        if shared.sum_of(decode(other)) <= limit_of(moves - 1) && !before.contains(other) {
+            return false
+        }
+    }
+
+    true
+}
+
+priv fn small_points(moves: i64) -> Vec<i64> {
+    let limit = limit_of(moves)
+    let codes: Vec<i64> = []
+
+    for a in 0..=limit {
+        for b in a..=limit {
+            for c in b..=limit {
+                for d in c..=limit - a - b - c {
+                    if (a + b + c + d) % 2 == limit % 2 {
+                        codes.push(encode([a, b, c, d]))
+                    }
+                }
+            }
+        }
+    }
+
+    codes
+}
+
+/// For each number of moves the near points that can not be reached with it, though their sums are right.
+priv fn bad_sets(most: i64) -> Vec<Set<i64>> {
+    let sets: Vec<Set<i64>> = [Set.new()]
+
+    for moves in 1..=most {
+        let last = sets.len() - 1
+        let codes: Vec<i64> = []
+
+        if moves <= 7 {
+            codes = small_points(moves)
+        } else {
+            for code in sets[last].items_view() {
+                for other in neighbours(code, moves) {
+                    if shared.sum_of(decode(other)) <= limit_of(moves) {
+                        codes.push(other)
+                    }
+                }
+            }
+        }
+
+        let bad: Set<i64> = Set.new()
+
+        for code in codes {
+            if is_bad(code, moves, sets[last]) {
+                bad.insert(code)
+            }
+        }
+
+        sets.push(bad)
+    }
+
+    sets
+}
+
+/// How many points of the box are the same as this one.
+priv fn images(code: i64, sides: Vec<i64>) -> i64 {
+    let point = decode(code)
+    let seen: Set<i64> = Set.new()
+
+    for order in 0u64..256 {
+        let used: u64 = 0
+        let turned: i64 = 0
+        let fits = true
+
+        for index in 0u64..4 {
+            let place = order >> 2 * index & 3
+            used |= 1u64 << place
+            turned = turned * 8192 + point[place]
+            fits = fits && point[place] <= sides[index]
+        }
+        if used == 15 && fits {
+            seen.insert(turned)
+        }
+    }
+
+    let count = seen.len().to_i64()
+
+    for size in point {
+        if size > 0 {
+            count *= 2
+        }
+    }
+
+    count
+}
+
+priv fn first_moves(sum: i64, from: i64) -> i64 {
+    let moves = from
+
+    while limit_of(moves) < sum || limit_of(moves) % 2 != sum % 2 {
+        moves += 1
+    }
+
+    moves
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let sides = input.ints()
+    let most = shared.sum_of(sides)
+    let counts: Vec<i64> = [1]
+
+    for side in sides {
+        let next: Vec<i64> = Vec.filled(counts.len() + side.to_u64(), 0)
+
+        for sum in 0..counts.len() {
+            for size in 0..=side.to_u64() {
+                next[sum + size] += (if size == 0 { counts[sum] } else { 2 * counts[sum] })
+            }
+        }
+
+        counts = next
+    }
+
+    let result: i64 = 0
+
+    for sum in 0..counts.len() {
+        result += counts[sum] * first_moves(sum.to_i64(), 0)
+    }
+
+    let sets = bad_sets(first_moves(most, 0) + 12)
+
+    for index in 0..sets.len() {
+        let moves = index.to_i64()
+
+        for code in sets[index].items_view() {
+            let sum = shared.sum_of(decode(code))
+
+            if sum > most || first_moves(sum, 0) != moves {
+                continue
+            }
+
+            let count = images(code, sides)
+            let real = moves
+
+            while count > 0 && real < sets.len().to_i64() && sets[real.to_u64()].contains(code) {
+                real = first_moves(sum, real + 1)
+            }
+
+            result += count * (real - moves)
+        }
+    }
+
+    shared.print("$result")
+}

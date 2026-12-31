@@ -1,0 +1,15 @@
+namespace insomnia_cure
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let steps: Vec<i64> = [input.int(), input.int(), input.int(), input.int()]
+    let damaged: i64 = 0
+
+    for dragon in 1..=input.int() {
+        if steps.any({ step => dragon % step == 0 }) {
+            damaged += 1
+        }
+    }
+
+    shared.print("$damaged")
+}

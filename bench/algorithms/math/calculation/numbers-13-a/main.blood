@@ -1,0 +1,23 @@
+namespace numbers_13_a
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let number = input.int()
+    let sum: i64 = 0
+
+    for base in 2..number {
+        let rest = number
+
+        while rest > 0 {
+            sum += rest % base
+            rest /= base
+        }
+    }
+
+    let divisor = common(sum, number - 2)
+    shared.print("${sum / divisor}/${(number - 2) / divisor}")
+}

@@ -1,0 +1,10 @@
+namespace hexadecimals_numbers
+
+priv fn count(value: i64, most: i64) -> i64 {
+    if value > most { 0 } else { 1 + count(value * 10, most) + count(value * 10 + 1, most) }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    shared.print("${count(1, input.int())}")
+}

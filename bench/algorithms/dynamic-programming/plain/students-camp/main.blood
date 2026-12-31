@@ -1,0 +1,43 @@
+namespace students_camp
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let modulo: i64 = 1_000_000_007
+    let (rows, width) = input.pair()
+    let (a, b) = input.pair()
+    let days = input.int()
+    let columns = width.to_u64()
+    let chance = a * shared.power(b, modulo - 2, modulo) % modulo
+    let rest = (1 - chance + modulo) % modulo
+    let factorials = shared.Factorials.new(days, modulo)
+    // The chances to lose so many squares from one side, and their sums.
+    let lost: Vec<i64> = []
+    let sums: Vec<i64> = [0]
+
+    for count in 0..width {
+        let hit = factorials.choose(days, count) * shared.power(chance, count, modulo) % modulo
+        let own = if count <= days { hit * shared.power(rest, days - count, modulo) % modulo } else { 0 }
+        lost.push(own)
+        sums.push((sums[count.to_u64()] + own) % modulo)
+    }
+
+    // The chances that the last row ends not later than each column.
+    let before: Vec<i64> = Vec.filled(columns + 1, 0)
+    before[columns] = 1
+
+    for _ in 0..rows {
+        let now: Vec<i64> = [0]
+        let cut: i64 = 0
+
+        for right in 1..=columns {
+            cut = (cut + lost[right - 1] * before[right - 1]) % modulo
+            let near = (before[columns] - before[columns - right] + modulo) % modulo
+            let inside = (near * sums[right] - cut + modulo) % modulo
+            now.push((now[right - 1] + lost[columns - right] * inside) % modulo)
+        }
+
+        before = now
+    }
+
+    shared.print("${before[columns]}")
+}

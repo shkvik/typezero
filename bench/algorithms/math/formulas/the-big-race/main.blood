@@ -1,0 +1,25 @@
+namespace the_big_race
+
+priv fn common(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { common(b, a % b) }
+}
+
+priv fn ties(most: i64, first: i64, second: i64) -> i64 {
+    let least = std.num.min(first, second)
+    let part = first / common(first, second)
+
+    if part > most / second {
+        return std.num.min(most, least - 1)
+    }
+
+    let cycle = part * second
+    most / cycle * least + std.num.min(least, most % cycle + 1) - 1
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let input = shared.read_input()
+    let (most, first, second) = input.triple()
+    let count = ties(most, first, second)
+    let divisor = common(count, most)
+    shared.print("${count / divisor}/${most / divisor}")
+}
