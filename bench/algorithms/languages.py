@@ -1,7 +1,10 @@
 """How a solution in each language is built and run."""
+import ctypes
 import os
 import shutil
 import subprocess
+import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -95,6 +98,57 @@ def run(command, given, seconds):
     return done.returncode, done.stdout.decode("utf8", "replace"), done.stderr.decode("utf8", "replace")
 
 
+def run_measured(command, given, seconds):
+    """As run, and then the time in milliseconds and the most memory the program held at once in megabytes."""
+    note = None
+    if os.name != "nt":
+        # The peak that Linux gives to Python itself also counts the memory of Python, so a small program asks for it.
+        number, note = tempfile.mkstemp()
+        os.close(number)
+        command = ["/usr/bin/time", "-q", "-f", "%M", "-o", note, *command]
+    start = time.perf_counter()
+    program = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        said, wrong = program.communicate(given.encode(), seconds)
+    except subprocess.TimeoutExpired:
+        program.kill()
+        program.communicate()
+        return None
+    finally:
+        spent = (time.perf_counter() - start) * 1000
+        peak = peak_of(program, note)
+    return program.returncode, said.decode("utf8", "replace"), wrong.decode("utf8", "replace"), spent, peak
+
+
+class MemoryCounters(ctypes.Structure):
+    _fields_ = [("cb", ctypes.c_uint32), ("PageFaultCount", ctypes.c_uint32), ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t), ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t), ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t), ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t)]
+
+
+def peak_of(program, note):
+    """The most memory of a program that has ended, in megabytes."""
+    if note:
+        with open(note, encoding="utf8") as file:
+            words = file.read().split()
+        os.remove(note)
+        return int(words[-1]) / 1024 if words else 0
+    counters = MemoryCounters()
+    counters.cb = ctypes.sizeof(counters)
+    good = ctypes.windll.kernel32.K32GetProcessMemoryInfo(ctypes.c_void_p(int(program._handle)),
+                                                          ctypes.byref(counters), counters.cb)
+    if not good:
+        raise OSError("the memory of the program is not known")
+    return counters.PeakWorkingSetSize / 1024 / 1024
+
+
 def remove(command):
-    if command[0] != "node":
-        os.remove(command[0])
+    if command[0] == "node":
+        return
+    os.remove(command[0])
+    # On Windows rustc leaves the debug information beside the program.
+    notes = os.path.splitext(command[0])[0] + ".pdb"
+    if os.path.exists(notes):
+        os.remove(notes)
