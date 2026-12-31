@@ -30,7 +30,9 @@ export class CallReader {
     const target = this.actsReaderComposition.actsReaderContext.indexes.get(
       LLVMGetCalledValue(call),
     );
-    if (target == undefined) {
+    const isClosure =
+      this.actsReaderComposition.targetReader.isClosureCall(call);
+    if (target == undefined || isClosure) {
       return this.actsReaderComposition.targetReader.isTrackedDispatch(call);
     }
 
@@ -151,7 +153,9 @@ export class CallReader {
     const target = this.actsReaderComposition.actsReaderContext.indexes.get(
       LLVMGetCalledValue(call),
     );
-    if (target == undefined) {
+    const isClosure =
+      this.actsReaderComposition.targetReader.isClosureCall(call);
+    if (target == undefined || isClosure) {
       return this.actsReaderComposition.targetReader.dispatched(call, into);
     }
 

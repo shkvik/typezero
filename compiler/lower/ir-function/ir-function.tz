@@ -32,19 +32,27 @@ import {
   LLVMCreateBuilderInContext,
   LLVMGetBasicBlockTerminator,
   LLVMGetGlobalParent,
+  LLVMGetMDKindIDInContext,
+  LLVMGetMetadata,
   LLVMGetInsertBlock,
   LLVMGetParam,
+  LLVMIsAInstruction,
   LLVMPositionBuilderAtEnd,
   LLVMSetAlignment,
   LLVMSetGlobalConstant,
   LLVMSetInitializer,
   LLVMSetLinkage,
+  LLVMSetMetadata,
   LLVMType,
   LLVMValue,
 } from "../llvm-api/llvm-api.tz";
 import { LLVMGetLastInstruction } from "../llvm-api/llvm-read.tz";
 import { IrModule } from "../ir-module/ir-module.tz";
 import { kPrivateLinkage } from "../ir-module/const/ir-module.const.tz";
+import {
+  kAliasKind,
+  kPlaceKind,
+} from "../alias-tags/const/alias-tags.const.tz";
 import { IrTypes } from "../ir-types/ir-types.tz";
 import {
   kDeadLabel,
@@ -67,6 +75,8 @@ export class IrFunction {
   private readonly entryBuilder: LLVMBuilder;
   private readonly entry: LLVMBlock;
   private readonly start: LLVMBlock;
+  private readonly aliasKind: uint32;
+  private readonly placeKind: uint32;
 
   constructor(
     module: IrModule,
@@ -99,6 +109,33 @@ export class IrFunction {
     this.entryBuilder = entryBuilder;
     this.entry = entry;
     this.start = start;
+    this.aliasKind = LLVMGetMDKindIDInContext(
+      context,
+      module.cname(kAliasKind),
+      kAliasKind.length.toUint32(),
+    );
+    this.placeKind = LLVMGetMDKindIDInContext(
+      context,
+      module.cname(kPlaceKind),
+      kPlaceKind.length.toUint32(),
+    );
+  }
+
+  public readonly noted(address: LLVMValue, tag: LLVMValue): void {
+    if (LLVMIsAInstruction(address) != undefined) {
+      LLVMSetMetadata(address, this.placeKind, tag);
+    }
+  }
+
+  private readonly tagKept(made: LLVMValue, pointer: LLVMValue): void {
+    if (LLVMIsAInstruction(pointer) == undefined) {
+      return;
+    }
+
+    const tag = LLVMGetMetadata(pointer, this.placeKind);
+    if (tag != undefined) {
+      LLVMSetMetadata(made, this.aliasKind, tag);
+    }
   }
 
   public readonly param(index: int): LLVMValue {
@@ -221,7 +258,11 @@ export class IrFunction {
   public readonly load(type: string, pointer: LLVMValue): LLVMValue {
     this.alive();
 
-    return LLVMBuildLoad2(this.builder, this.typeOf(type), pointer, "");
+    const made = LLVMBuildLoad2(this.builder, this.typeOf(type), pointer, "");
+
+    this.tagKept(made, pointer);
+
+    return made;
   }
 
   public readonly loadLoose(type: string, pointer: LLVMValue): LLVMValue {
@@ -265,7 +306,11 @@ export class IrFunction {
   public readonly store(value: LLVMValue, pointer: LLVMValue): LLVMValue {
     this.alive();
 
-    return LLVMBuildStore(this.builder, value, pointer);
+    const made = LLVMBuildStore(this.builder, value, pointer);
+
+    this.tagKept(made, pointer);
+
+    return made;
   }
 
   public readonly element(

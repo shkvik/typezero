@@ -374,6 +374,10 @@ export class ClassObjectLowering {
       field,
     );
 
+    if (!this.lowering.recordLowering.isInPlace(type)) {
+      frame.made.noted(pointer, this.lowering.ir.tags.fieldTag);
+    }
+
     return { pointer, type: field.ir, tz: field.type, owner: -1 };
   }
 

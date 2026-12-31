@@ -13,6 +13,7 @@ export declare class LLVMText {}
 export declare class LLVMMessageSlot {}
 export declare class LLVMPassOptions {}
 export declare class LLVMError {}
+export declare class LLVMMetadata {}
 
 export declare function LLVMContextCreate(): LLVMContext;
 export declare function LLVMModuleCreateWithNameInContext(
@@ -116,6 +117,38 @@ export declare function LLVMSetUnnamedAddress(
   kind: int32,
 ): void;
 export declare function LLVMSetAlignment(value: LLVMValue, bytes: uint32): void;
+export declare function LLVMMDStringInContext2(
+  context: LLVMContext,
+  text: Read<cstring>,
+  length: uint64,
+): LLVMMetadata;
+export declare function LLVMMDNodeInContext2(
+  context: LLVMContext,
+  items: Read<LLVMMetadata[]>,
+  count: uint64,
+): LLVMMetadata;
+export declare function LLVMValueAsMetadata(value: LLVMValue): LLVMMetadata;
+export declare function LLVMMetadataAsValue(
+  context: LLVMContext,
+  metadata: LLVMMetadata,
+): LLVMValue;
+export declare function LLVMGetMDKindIDInContext(
+  context: LLVMContext,
+  name: Read<cstring>,
+  length: uint32,
+): uint32;
+export declare function LLVMSetMetadata(
+  value: LLVMValue,
+  kind: uint32,
+  node: LLVMValue,
+): void;
+export declare function LLVMGetMetadata(
+  value: LLVMValue,
+  kind: uint32,
+): LLVMValue | undefined;
+export declare function LLVMIsAInstruction(
+  value: LLVMValue,
+): LLVMValue | undefined;
 
 export declare function LLVMAddFunction(
   module: LLVMModule,

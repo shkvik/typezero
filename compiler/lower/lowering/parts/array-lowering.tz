@@ -16,7 +16,7 @@ import {
   IrIntPredicate,
   IrOpcode,
 } from "../../ir-function/types/ir-function.types.tz";
-import { LLVMValue } from "../../llvm-api/llvm-api.tz";
+import { LLVMBlock, LLVMValue } from "../../llvm-api/llvm-api.tz";
 import {
   kCountsModule,
   kArrayAppendLent,
@@ -29,6 +29,7 @@ import {
   kArrayLengthField,
   kArrayMade,
   kArrayNew,
+  kBooleanType,
   kFlagType,
   kIntType,
   kPointerType,
@@ -143,7 +144,29 @@ export class ArrayLowering {
     array: LLVMValue,
     field: int,
   ): LLVMValue {
-    return frame.made.field(kArrayLayout, array, field);
+    const address = frame.made.field(kArrayLayout, array, field);
+
+    if (field == kArrayLengthField) {
+      frame.made.noted(address, this.lowering.ir.tags.lengthTag);
+    }
+    if (field == kArrayDataField) {
+      frame.made.noted(address, this.lowering.ir.tags.dataTag);
+    }
+
+    return address;
+  }
+
+  public readonly cellNoted(
+    frame: Read<Frame>,
+    address: LLVMValue,
+    item: Type,
+  ): void {
+    const isNumber =
+      this.lowering.typeLowering.isInteger(item) ||
+      this.lowering.typeLowering.isDouble(item);
+    if (isNumber) {
+      frame.made.noted(address, this.lowering.ir.tags.elementTag);
+    }
   }
 
   public arrayData(frame: Read<Frame>, array: LLVMValue): LLVMValue {
@@ -278,6 +301,9 @@ export class ArrayLowering {
     const element = this.lowering.typeLowering.irType(item) ?? kPointerType;
     const data = this.arrayData(frame, array.value);
     const address = frame.made.element(element, data, at);
+
+    this.cellNoted(frame, address, item);
+
     const value = frame.made.load(element, address);
     const loaded: IrValue = { type: element, value, tz: item };
     const isShared = !this.lowering.ownDropLowering.isMovable(loaded);
@@ -332,6 +358,14 @@ export class ArrayLowering {
     frame.made.open(read);
 
     const loaded = this.elementRead(frame, array, at, item);
+    const isPlain =
+      type != loaded.type && !this.lowering.ledgerLowering.isTrackedItem(item);
+    if (isPlain) {
+      const pair = this.plainPair(frame, loaded, type, before, end);
+
+      return { type, value: pair, tz: result, owned: loaded.owned };
+    }
+
     const placed = this.lowering.optionalLowering.somewhere(
       frame,
       loaded,
@@ -349,6 +383,29 @@ export class ArrayLowering {
     );
 
     return { type, value, tz: result, owned: loaded.owned };
+  }
+
+  private plainPair(
+    frame: Read<Frame>,
+    loaded: Read<IrValue>,
+    type: string,
+    before: LLVMBlock,
+    end: LLVMBlock,
+  ): LLVMValue {
+    const read = frame.made.currentBlock();
+
+    frame.made.open(end);
+
+    const nothing = this.lowering.ir.zero(loaded.type);
+    const no = this.lowering.ir.integer(kBooleanType, "0");
+    const yes = this.lowering.ir.integer(kBooleanType, "1");
+    const blocks = [before, read];
+    const inner = frame.made.phi(loaded.type, [nothing, loaded.value], blocks);
+    const has = frame.made.phi(kBooleanType, [no, yes], blocks);
+    const empty = this.lowering.ir.undefinedOf(type);
+    const first = frame.made.insert(empty, inner, 0);
+
+    return frame.made.insert(first, has, 1);
   }
 
   public arrayMember(frame: Frame, expr: MemberExpr): IrValue | undefined {

@@ -1,0 +1,7 @@
+export const kAliasKind = "tbaa";
+export const kPlaceKind = "tz.place";
+export const kAliasRoot = "tz";
+export const kLengthAlias = "tz array length";
+export const kDataAlias = "tz array data";
+export const kElementAlias = "tz element";
+export const kFieldAlias = "tz field";

@@ -1,0 +1,68 @@
+import {
+  LLVMConstNull,
+  LLVMContext,
+  LLVMIntTypeInContext,
+  LLVMMDNodeInContext2,
+  LLVMMDStringInContext2,
+  LLVMMetadata,
+  LLVMMetadataAsValue,
+  LLVMValue,
+  LLVMValueAsMetadata,
+} from "../llvm-api/llvm-api.tz";
+import {
+  kAliasRoot,
+  kDataAlias,
+  kElementAlias,
+  kFieldAlias,
+  kLengthAlias,
+} from "./const/alias-tags.const.tz";
+
+export class AliasTags {
+  readonly lengthTag: LLVMValue;
+  readonly dataTag: LLVMValue;
+  readonly elementTag: LLVMValue;
+  readonly fieldTag: LLVMValue;
+
+  constructor(context: LLVMContext) {
+    const name = AliasTags.text(context, kAliasRoot);
+    const root = AliasTags.node(context, [name]);
+
+    const length = AliasTags.tag(context, root, kLengthAlias);
+    const data = AliasTags.tag(context, root, kDataAlias);
+    const element = AliasTags.tag(context, root, kElementAlias);
+    const field = AliasTags.tag(context, root, kFieldAlias);
+
+    this.lengthTag = length;
+    this.dataTag = data;
+    this.elementTag = element;
+    this.fieldTag = field;
+  }
+
+  private static text(context: LLVMContext, name: string): LLVMMetadata {
+    const cname = name.toCString() ?? "";
+
+    return LLVMMDStringInContext2(context, cname, name.length.toUint64());
+  }
+
+  private static node(
+    context: LLVMContext,
+    items: Read<LLVMMetadata[]>,
+  ): LLVMMetadata {
+    return LLVMMDNodeInContext2(context, items, items.length.toUint64());
+  }
+
+  private static tag(
+    context: LLVMContext,
+    root: LLVMMetadata,
+    name: string,
+  ): LLVMValue {
+    const long = LLVMIntTypeInContext(context, 64);
+    const zero = LLVMConstNull(long);
+    const offset = LLVMValueAsMetadata(zero);
+    const label = AliasTags.text(context, name);
+    const kind = AliasTags.node(context, [label, root, offset]);
+    const access = AliasTags.node(context, [kind, kind, offset]);
+
+    return LLVMMetadataAsValue(context, access);
+  }
+}

@@ -1,4 +1,5 @@
 import { IrTypes } from "../ir-types/ir-types.tz";
+import { AliasTags } from "../alias-tags/alias-tags.tz";
 import { cstring } from "tz:string";
 import {
   LLVMAddFunction,
@@ -68,6 +69,7 @@ import {
 
 export class IrModule {
   readonly context: LLVMContext;
+  readonly tags: AliasTags;
   private readonly module: LLVMModule;
   private readonly parser: IrTypes;
   private types: Map<string, LLVMType>;
@@ -80,6 +82,7 @@ export class IrModule {
     const cname = name.toCString() ?? "main";
 
     this.context = context;
+    this.tags = new AliasTags(context);
     this.module = LLVMModuleCreateWithNameInContext(cname, context);
     this.parser = new IrTypes(context);
     this.types = new Map<string, LLVMType>();

@@ -178,6 +178,11 @@ export type LiftedFunction = {
   readonly captures: readonly ClosureCapture[];
 };
 
+export type KnownClosure = {
+  readonly name: string;
+  readonly frame: int;
+};
+
 export type ClosureSelf = {
   readonly key: string;
   readonly name: string;

@@ -1,0 +1,152 @@
+class Counter {
+  private total: int;
+  private readonly items: int[];
+
+  constructor() {
+    this.total = 0;
+    this.items = [];
+  }
+
+  public add(value: int): void {
+    this.items.push(value);
+    this.total += value;
+  }
+
+  public grown(times: int): int {
+    let seen = 0;
+
+    for (let index = 0; index < this.items.length && index < times; index++) {
+      this.items.push((this.items[index] ?? 0) + 1);
+      seen += this.items.length;
+    }
+
+    return seen;
+  }
+
+  public summed(): int {
+    let sum = 0;
+
+    for (let index = 0; index < this.items.length; index++) {
+      this.total += 1;
+      sum += (this.items[index] ?? 0) * this.total;
+    }
+
+    return sum;
+  }
+
+  public shifted(): int {
+    let moved = 0;
+
+    for (let index = 0; index + 1 < this.items.length; index++) {
+      this.items[index] = this.items[index + 1] ?? 0;
+      moved += this.items[index] ?? 0;
+    }
+
+    return moved;
+  }
+}
+
+function filled(list: int[], limit: int): int {
+  let steps = 0;
+
+  for (let index = 0; index < list.length; index++) {
+    if (list.length < limit) {
+      list.push(list.length);
+    }
+
+    list[index] = (list[index] ?? 0) + list.length;
+    steps += list[index] ?? 0;
+  }
+
+  return steps;
+}
+
+function swapped(first: int[], second: int[]): int {
+  let sum = 0;
+
+  for (let index = 0; index < first.length && index < second.length; index++) {
+    const kept = first[index] ?? 0;
+
+    first[index] = second[index] ?? 0;
+    second[index] = kept + first.length;
+    sum += (first[index] ?? 0) - (second[index] ?? 0);
+  }
+
+  return sum;
+}
+
+function shrunk(list: int[]): int {
+  let sum = 0;
+
+  while (list.length > 0) {
+    sum += (list[list.length - 1] ?? 0) * list.length;
+    list.pop();
+  }
+
+  return sum;
+}
+
+function ratios(list: double[], scale: double): double {
+  let sum = 0.0;
+
+  for (let index = 1; index < list.length; index++) {
+    list[index] = (list[index - 1] ?? 0.0) * scale + (list[index] ?? 0.0);
+    sum += list[index] ?? 0.0;
+  }
+
+  return sum;
+}
+
+function arrows(size: int): int {
+  let base = 3;
+  const scaled = (value: int): int => value * base + size;
+  let sum = 0;
+
+  for (let index = 0; index < size; index++) {
+    base += index % 2;
+    sum += scaled(index);
+  }
+
+  const lists: int[] = [];
+  const kept = (value: int): int => {
+    lists.push(value);
+
+    return lists.length;
+  };
+
+  for (let index = 0; index < size; index++) {
+    sum += kept(index) * (lists[lists.length - 1] ?? 0);
+  }
+
+  for (let round = 0; round < 3; round++) {
+    const local = (value: int): int => value + round * base;
+
+    sum += local(round) + scaled(round);
+  }
+
+  return sum + lists.length;
+}
+
+function main(): void {
+  const counter = new Counter();
+
+  for (let value = 1; value <= 5; value++) {
+    counter.add(value);
+  }
+
+  console.log(counter.grown(40), counter.summed(), counter.shifted());
+
+  const list = [1, 2, 3];
+
+  console.log(filled(list, 20), list.length, list.join(" "));
+
+  const first = [1, 2, 3, 4];
+  const second = [10, 20, 30, 40];
+
+  console.log(swapped(first, second), first.join(" "), second.join(" "));
+  console.log(shrunk(first), first.length);
+  console.log(ratios([1.0, 2.0, 3.0, 4.0], 0.5));
+  console.log(arrows(7));
+}
+
+main();

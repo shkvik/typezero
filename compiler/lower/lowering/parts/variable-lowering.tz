@@ -107,6 +107,23 @@ export class VariableLowering {
 
     this.flaggedInitialized(frame, place, value, given.ownedFlag);
     this.lowering.arenaLowering.immortalGlobal(frame, place, key);
+    this.closureKnown(frame, init, key);
+  }
+
+  private closureKnown(frame: Read<Frame>, init: Expr, key: string): void {
+    if (init.kind != ExprKind.Function) {
+      return;
+    }
+    if (this.lowering.loweringContext.letKeys.has(key)) {
+      return;
+    }
+
+    const name = this.lowering.loweringContext.closureNames.get(init.fnId);
+    if (name != undefined) {
+      const known = { name, frame: frame.id };
+
+      this.lowering.loweringContext.knownClosures.set(key, known);
+    }
   }
 
   private initValue(

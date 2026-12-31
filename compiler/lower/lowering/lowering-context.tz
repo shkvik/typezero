@@ -12,6 +12,7 @@ import {
   Place,
   Unlowered,
   LiftedFunction,
+  KnownClosure,
 } from "./types/lowering.types.tz";
 
 export class LoweringContext {
@@ -40,6 +41,8 @@ export class LoweringContext {
   readonly descriptors: Map<int, LLVMValue>;
   readonly pendingClosures: PendingClosure[];
   readonly lifted: Map<string, LiftedFunction>;
+  readonly closureNames: Map<int, string>;
+  readonly knownClosures: Map<string, KnownClosure>;
   readonly layoutFacts: Map<int, LayoutFacts>;
 
   constructor(notes: Own<OwnershipNotes>) {
@@ -68,6 +71,8 @@ export class LoweringContext {
     this.descriptors = new Map<int, LLVMValue>();
     this.pendingClosures = [];
     this.lifted = new Map<string, LiftedFunction>();
+    this.closureNames = new Map<int, string>();
+    this.knownClosures = new Map<string, KnownClosure>();
     this.layoutFacts = new Map<int, LayoutFacts>();
   }
 }

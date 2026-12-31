@@ -10,8 +10,21 @@ import { ActsReaderComposition } from "../acts-reader-composition.tz";
 export class TargetReader {
   constructor(private readonly actsReaderComposition: ActsReaderComposition) {}
 
+  public readonly isClosureCall(call: LLVMValue): boolean {
+    const note =
+      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call);
+
+    return note != undefined && note.kind == NoteKind.Closure;
+  }
+
   public readonly targetsOf(call: LLVMValue): int[] {
     const found: int[] = [];
+    const note =
+      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call);
+    if (note != undefined && note.kind == NoteKind.Closure) {
+      return this.actsReaderComposition.functionReader.fitting(note.type);
+    }
+
     const known = this.actsReaderComposition.actsReaderContext.indexes.get(
       LLVMGetCalledValue(call),
     );
@@ -19,12 +32,6 @@ export class TargetReader {
       found.push(known);
 
       return found;
-    }
-
-    const note =
-      this.actsReaderComposition.actsReaderContext.ledger.noteOf(call);
-    if (note != undefined && note.kind == NoteKind.Closure) {
-      return this.actsReaderComposition.functionReader.fitting(note.type);
     }
     if (note == undefined || note.kind != NoteKind.Virtual) {
       return found;

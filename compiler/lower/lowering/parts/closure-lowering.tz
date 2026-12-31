@@ -98,6 +98,9 @@ export class ClosureLowering {
       kPointerType,
       ...params,
     ]);
+
+    this.lowering.loweringContext.closureNames.set(fn.id, name);
+
     const title = this.lowering.functionTitleLowering.functionTitle(
       frame.module,
       fn,
@@ -535,7 +538,15 @@ export class ClosureLowering {
       return undefined;
     }
 
-    const value = this.codeCalled(frame, closure.value, result, params, args);
+    const known = this.knownName(frame, callee);
+    const value = this.calledValue(
+      frame,
+      closure.value,
+      known,
+      result,
+      params,
+      args,
+    );
 
     this.lowering.ledgerLowering.closureNoted(value, shape, type);
 
@@ -552,6 +563,43 @@ export class ClosureLowering {
     this.lowering.memoryLowering.dropping(frame, closure);
 
     return made;
+  }
+
+  private readonly knownName(
+    frame: Read<Frame>,
+    callee: Expr,
+  ): string | undefined {
+    if (callee.kind != ExprKind.Name) {
+      return undefined;
+    }
+
+    const key = this.lowering.selfCallLowering.nameKeyOf(frame, callee);
+    const known = this.lowering.loweringContext.knownClosures.get(key);
+    if (known == undefined || known.frame != frame.id) {
+      return undefined;
+    }
+
+    return known.name;
+  }
+
+  private calledValue(
+    frame: Read<Frame>,
+    closure: LLVMValue,
+    known: string | undefined,
+    result: string,
+    params: Read<string[]>,
+    args: Read<LLVMValue[]>,
+  ): LLVMValue {
+    if (known == undefined) {
+      return this.codeCalled(frame, closure, result, params, args);
+    }
+
+    const code = this.lowering.ir.declare(known, result, [
+      kPointerType,
+      ...params,
+    ]);
+
+    return frame.made.call(code, [closure, ...args]);
   }
 
   public codeCalled(
