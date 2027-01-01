@@ -342,8 +342,13 @@ export class StaticLowering {
       value,
       zero,
     );
-    const negative = frame.made.binary(IrOpcode.Sub, zero, value);
-    const picked = frame.made.select(isNegative, negative, value);
+    const given: IrValue = { type, value, tz: result };
+    const negative = this.lowering.overflowLowering.negated(
+      frame,
+      given,
+      call.loc,
+    );
+    const picked = frame.made.select(isNegative, negative.value, value);
 
     return { type, value: picked, tz: result };
   }

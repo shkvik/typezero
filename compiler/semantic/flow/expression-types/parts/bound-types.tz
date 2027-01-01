@@ -222,6 +222,8 @@ export class BoundTypes {
     if (base == undefined || step == undefined) {
       return undefined;
     }
+    this.expressionTypes.exactTypes.mark(module, expr.loc);
+
     if (isAdd) {
       return this.expressionTypes.types.boundRules.linearSum(base, step);
     }
@@ -247,34 +249,10 @@ export class BoundTypes {
       return 0;
     }
 
-    const distances = new Map<string, decimal>();
-    const edges = this.boundEdges();
+    const rules = this.expressionTypes.types.boundRules;
+    const edges = rules.closedEdges(this.boundEdges(), lower, upper);
 
-    distances.set(lower, 0);
-
-    for (let round = 0; round <= edges.length; round++) {
-      let isChanged: boolean = false;
-
-      for (const edge of edges) {
-        const start = distances.get(edge.lower);
-        if (start == undefined) {
-          continue;
-        }
-
-        const reach = start + edge.room;
-        const known = distances.get(edge.upper);
-        if (known == undefined || reach > known) {
-          distances.set(edge.upper, reach);
-          isChanged = true;
-        }
-      }
-
-      if (!isChanged) {
-        break;
-      }
-    }
-
-    return distances.get(upper);
+    return rules.roomIn(edges, lower, upper);
   }
 
   private readonly boundEdges(): BoundEdge[] {
@@ -640,6 +618,7 @@ export class BoundTypes {
     const key = this.expressionTypes.elementPathTypes.holderKey(object, module);
     const code = this.expressionTypes.types.boundRules.writeCode(isCompound);
     if (at == undefined || key == undefined) {
+      this.expressionTypes.exactTypes.noteWrite(module, target.loc, false);
       this.expressionTypes.errors.write(module, target.loc, code, kNoDetails);
 
       return;
@@ -655,6 +634,13 @@ export class BoundTypes {
     const isFirst = at.term == kZeroTerm && at.offset == 0 && !isCompound;
     const isInside =
       isFirst || (isNatural && this.canProve(at.term, length, room));
+    const isWithin =
+      !isLength &&
+      isNatural &&
+      this.canProve(at.term, length, at.offset + 1);
+
+    this.expressionTypes.exactTypes.noteWrite(module, target.loc, isWithin);
+
     if (!isInside) {
       this.expressionTypes.errors.write(module, target.loc, code, kNoDetails);
     }

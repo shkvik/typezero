@@ -91,6 +91,7 @@ import { ClassHeritageTypes } from "./parts/classes/class-heritage-types.tz";
 import { BoundTypes } from "../../flow/expression-types/parts/bound-types.tz";
 import { ConcatenationTypes } from "./parts/operators/concatenation-types.tz";
 import { GuardTypes } from "../../flow/expression-types/parts/guard-types.tz";
+import { ExactTypes } from "../../flow/expression-types/parts/exact-types.tz";
 import { ProofTypes } from "../../flow/expression-types/parts/proof-types.tz";
 import { RangeTypes } from "../../flow/expression-types/parts/range-types.tz";
 import { TruthTypes } from "../../flow/expression-types/parts/truth-types.tz";
@@ -237,6 +238,7 @@ export class ExpressionTypes {
   readonly indexTypes: IndexTypes;
   readonly logicTypes: LogicTypes;
   readonly matchTypes: MatchTypes;
+  readonly exactTypes: ExactTypes;
   readonly proofTypes: ProofTypes;
   readonly rangeTypes: RangeTypes;
   readonly regexTypes: RegexTypes;
@@ -454,6 +456,7 @@ export class ExpressionTypes {
     this.indexTypes = new IndexTypes(this);
     this.logicTypes = new LogicTypes(this);
     this.matchTypes = new MatchTypes(this);
+    this.exactTypes = new ExactTypes(this);
     this.proofTypes = new ProofTypes(this);
     this.rangeTypes = new RangeTypes(this);
     this.regexTypes = new RegexTypes(this);

@@ -3,6 +3,7 @@ export const kOutputOption = "-o";
 export const kEmitIrOption = "--emit-llvm";
 export const kAuditOption = "--audit-counts";
 export const kCheckCountsOption = "--check-counts";
+export const kCheckOverflowOption = "--check-overflow";
 export const kMapOption = "--map";
 export const kOptimizeOption = "-O";
 export const kExecutableExtension = ".exe";

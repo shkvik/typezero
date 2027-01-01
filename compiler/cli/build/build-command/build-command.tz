@@ -38,6 +38,7 @@ import { ProgramSource } from "../../program-source/program-source.tz";
 import {
   kAuditOption,
   kCheckCountsOption,
+  kCheckOverflowOption,
   kEmitIrOption,
   kExecutableExtension,
   kIrExtension,
@@ -176,6 +177,9 @@ export class BuildCommand {
     }
     if (options.isCheckingCounts) {
       lowering.checkCounts();
+    }
+    if (options.isCheckingOverflow) {
+      lowering.checkOverflow();
     }
 
     return lowering;
@@ -327,6 +331,7 @@ export class BuildCommand {
     let isEmittingIr = false;
     let isAuditing = false;
     let isCheckingCounts = false;
+    let isCheckingOverflow = false;
     let isOptimizing = false;
     let isWrong = false;
 
@@ -350,6 +355,8 @@ export class BuildCommand {
         isAuditing = true;
       } else if (arg == kCheckCountsOption) {
         isCheckingCounts = true;
+      } else if (arg == kCheckOverflowOption) {
+        isCheckingOverflow = true;
       } else if (arg == kOptimizeOption) {
         isOptimizing = true;
       } else if (entry == undefined) {
@@ -373,6 +380,7 @@ export class BuildCommand {
       isEmittingIr,
       isAuditing,
       isCheckingCounts,
+      isCheckingOverflow,
       isOptimizing,
     };
   }

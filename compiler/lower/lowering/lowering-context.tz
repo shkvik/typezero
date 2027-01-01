@@ -28,6 +28,7 @@ export class LoweringContext {
   managedGlobals: Place[];
   readonly notes: OwnershipNotes;
   isCheckingCounts: boolean;
+  isCheckingOverflow: boolean;
   knownTypes: Map<int, Type>;
   evaluated: Map<int, IrValue>;
   readonly letKeys: Set<string>;
@@ -58,6 +59,7 @@ export class LoweringContext {
     this.managedGlobals = [];
     this.notes = notes;
     this.isCheckingCounts = false;
+    this.isCheckingOverflow = false;
     this.knownTypes = new Map<int, Type>();
     this.evaluated = new Map<int, IrValue>();
     this.letKeys = new Set<string>();

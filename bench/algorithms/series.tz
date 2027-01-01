@@ -56,8 +56,12 @@ export class Series {
     this.forward(first);
     this.forward(second);
 
-    for (const [index, value] of second.entries()) {
-      put(first, index, this.times(at(first, index), value));
+    for (
+      let index = 0;
+      index < first.length && index < second.length;
+      index++
+    ) {
+      first[index] = this.times(first[index], second[index]);
     }
 
     this.backward(first);
@@ -224,8 +228,12 @@ export class Series {
   private padded(series: Read<int[]>, size: int, whole: int): int[] {
     const result = zeros(whole);
 
-    for (let index = 0; index < Math.min(size, series.length); index++) {
-      put(result, index, at(series, index));
+    for (
+      let index = 0;
+      index < size && index < series.length && index < result.length;
+      index++
+    ) {
+      result[index] = series[index];
     }
 
     return result;
@@ -241,32 +249,48 @@ export class Series {
 
   private forward(values: int[]): void {
     for (let half = values.length / 2; half >= 1; half /= 2) {
-      for (let start = 0; start < values.length; start += 2 * half) {
-        for (let index = start; index < start + half; index++) {
-          const a = at(values, index);
-          const b = at(values, index + half);
+      const blocks = values.length / (2 * half);
+
+      for (let block = 0; block < blocks; block++) {
+        const start = block * 2 * half;
+
+        for (
+          let index = start;
+          index < start + half && index + half < values.length;
+          index++
+        ) {
+          const a = values[index];
+          const b = values[index + half];
           const sum = a + b;
           const root = at(this.roots, half + index - start);
 
-          put(values, index, sum >= this.modulo ? sum - this.modulo : sum);
-          put(values, index + half, this.times(a - b + this.modulo, root));
+          values[index] = sum >= this.modulo ? sum - this.modulo : sum;
+          values[index + half] = this.times(a - b + this.modulo, root);
         }
       }
     }
   }
 
   private backward(values: int[]): void {
-    for (let half = 1; half < values.length; half *= 2) {
-      for (let start = 0; start < values.length; start += 2 * half) {
-        for (let index = start; index < start + half; index++) {
+    for (let half = 1; half >= 1 && half < values.length; half *= 2) {
+      const blocks = values.length / (2 * half);
+
+      for (let block = 0; block < blocks; block++) {
+        const start = block * 2 * half;
+
+        for (
+          let index = start;
+          index < start + half && index + half < values.length;
+          index++
+        ) {
           const root = at(this.roots, half + index - start);
-          const a = at(values, index);
-          const b = this.times(at(values, index + half), root);
+          const a = values[index];
+          const b = this.times(values[index + half], root);
           const sum = a + b;
           const left = a - b;
 
-          put(values, index, sum >= this.modulo ? sum - this.modulo : sum);
-          put(values, index + half, left < 0 ? left + this.modulo : left);
+          values[index] = sum >= this.modulo ? sum - this.modulo : sum;
+          values[index + half] = left < 0 ? left + this.modulo : left;
         }
       }
     }

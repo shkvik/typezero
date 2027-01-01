@@ -422,7 +422,7 @@ export class AssignmentLowering {
     }
 
     const before = this.loaded(frame, place);
-    const after = this.stepped(frame, before, expr.increment);
+    const after = this.stepped(frame, before, expr.increment, expr.loc);
 
     frame.made.store(after.value, place.pointer);
 
@@ -433,7 +433,12 @@ export class AssignmentLowering {
     return before;
   }
 
-  private stepped(frame: Read<Frame>, value: IrValue, isUp: boolean): IrValue {
+  private stepped(
+    frame: Read<Frame>,
+    value: IrValue,
+    isUp: boolean,
+    loc: int,
+  ): IrValue {
     const isDouble = value.type == kDoubleType;
     const one = this.oneOf(value.type, isDouble);
     let opcode: IrOpcode = this.lowering.operatorLowering.opcodeFor(
@@ -450,9 +455,13 @@ export class AssignmentLowering {
       );
     }
 
-    const made = frame.made.binary(opcode, value.value, one);
-
-    return { type: value.type, value: made, tz: value.tz };
+    return this.lowering.overflowLowering.counted(
+      frame,
+      opcode,
+      value,
+      one,
+      loc,
+    );
   }
 
   private oneOf(type: string, isDouble: boolean): LLVMValue {

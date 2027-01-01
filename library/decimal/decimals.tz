@@ -584,10 +584,10 @@ export function multiply(first: Read<decimal>, second: Read<decimal>): decimal {
   const secondMeta = decimalMeta(second);
   const firstCoef = decimalCoef(first);
   const secondCoef = decimalCoef(second);
-  const scale = firstMeta + secondMeta;
-  const isShort = isShortMeta(firstMeta | secondMeta);
-  if (isShort && scale <= scaleMost().toUint64()) {
-    if (isProductSafe(firstCoef, secondCoef)) {
+  if (isShortMeta(firstMeta | secondMeta)) {
+    const scale = firstMeta + secondMeta;
+    const isSmall = scale <= scaleMost().toUint64();
+    if (isSmall && isProductSafe(firstCoef, secondCoef)) {
       return decimalOf(firstCoef * secondCoef, scale);
     }
   }

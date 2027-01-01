@@ -1,0 +1,48 @@
+// A sum in a condition of a loop: from `index + half < values.length` with
+// `index >= 0` and `half >= 0` both `values[index]` and `values[index + half]`
+// are inside the array, so they are read and written without a check of the
+// index. The start of a block is known not to be negative as a product of
+// numbers that are not.
+function butterflies(values: int[]): void {
+  for (let half = values.length / 2; half >= 1; half /= 2) {
+    const blocks = values.length / (2 * half)
+
+    for (let block = 0; block < blocks; block++) {
+      const start = block * 2 * half
+
+      for (
+        let index = start;
+        index < start + half && index + half < values.length;
+        index++
+      ) {
+        const first = values[index]
+        const second = values[index + half]
+
+        values[index] = first + second
+        values[index + half] = first - second
+      }
+    }
+  }
+}
+
+function pairs(values: Read<int[]>, half: int): int {
+  let sum = 0
+
+  if (half < 0) return 0
+
+  for (let index = 0; index + half < values.length; index++) {
+    sum += values[index] * values[index + half]
+  }
+
+  return sum
+}
+
+function main(): void {
+  const values = [1, 2, 3, 4, 5, 6, 7, 8]
+
+  butterflies(values)
+  console.log(values.join(" "))
+  console.log(pairs([1, 2, 3, 4], 1), pairs([1, 2, 3, 4], 3), pairs([1, 2], 5))
+}
+
+main()

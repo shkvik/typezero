@@ -346,10 +346,16 @@ export class RangeTypes {
     switch (expr.op) {
       case UnaryOp.Plus:
         return operand;
-      case UnaryOp.Neg:
-        return this.expressionTypes.expressionTypesContext.intervals.negated(
-          operand,
-        );
+      case UnaryOp.Neg: {
+        const negated =
+          this.expressionTypes.expressionTypesContext.intervals.negated(
+            operand,
+          );
+
+        this.expressionTypes.exactTypes.markRanged(expr, negated, module);
+
+        return negated;
+      }
       case UnaryOp.BitNot:
         return this.expressionTypes.expressionTypesContext.intervals.inverted(
           operand,
@@ -373,10 +379,11 @@ export class RangeTypes {
       );
     }
 
-    return this.expressionTypes.expressionTypesContext.intervals.operate(
-      expr.op,
-      left,
-      right,
-    );
+    const intervals = this.expressionTypes.expressionTypesContext.intervals;
+    const range = intervals.operate(expr.op, left, right);
+
+    this.expressionTypes.exactTypes.markRanged(expr, range, module);
+
+    return range;
   }
 }

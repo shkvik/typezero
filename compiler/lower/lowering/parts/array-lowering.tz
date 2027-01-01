@@ -33,6 +33,7 @@ import {
   kFlagType,
   kIntType,
   kPointerType,
+  kProofBroken,
   kVoidType,
 } from "../const/lowering.const.tz";
 import { Frame, IrValue } from "../types/lowering.types.tz";
@@ -185,6 +186,39 @@ export class ArrayLowering {
     return frame.made.cast(IrOpcode.ZExt, short, kIntType);
   }
 
+  public itemVerified(
+    frame: Read<Frame>,
+    array: LLVMValue,
+    at: LLVMValue,
+  ): void {
+    if (this.lowering.loweringContext.isCheckingCounts) {
+      this.insideVerified(frame, at, this.arrayLength(frame, array));
+    }
+  }
+
+  public insideVerified(
+    frame: Read<Frame>,
+    at: LLVMValue,
+    length: LLVMValue,
+  ): void {
+    if (!this.lowering.loweringContext.isCheckingCounts) {
+      return;
+    }
+
+    const isInside = frame.made.integerCompare(
+      IrIntPredicate.UnsignedLess,
+      at,
+      length,
+    );
+    const fails = frame.made.block("proof.broken");
+    const goes = frame.made.block("proof.holds");
+
+    frame.made.conditionalBranch(isInside, goes, fails);
+    frame.made.open(fails);
+    this.lowering.operatorLowering.panic(frame, kProofBroken);
+    frame.made.open(goes);
+  }
+
   public readonly choose(isFirst: boolean, first: int, second: int): int {
     if (isFirst) {
       return first;
@@ -258,6 +292,8 @@ export class ArrayLowering {
 
     const at = this.lowering.operatorLowering.toLong(frame, index);
     if (this.lowering.optionalLowering.optionalInner(result) == undefined) {
+      this.itemVerified(frame, array.value, at.value);
+
       const loaded = this.elementRead(frame, array, at.value, item);
 
       this.lowering.memoryLowering.dropping(frame, array);

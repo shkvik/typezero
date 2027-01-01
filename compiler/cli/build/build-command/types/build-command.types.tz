@@ -6,5 +6,6 @@ export type BuildOptions = {
   readonly isEmittingIr: boolean;
   readonly isAuditing: boolean;
   readonly isCheckingCounts: boolean;
+  readonly isCheckingOverflow: boolean;
   readonly isOptimizing: boolean;
 };

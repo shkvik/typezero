@@ -98,7 +98,18 @@ export class ElementWriteLowering {
     const owned = this.lowering.memoryLowering.owning(frame, value);
     const position = this.lowering.operatorLowering.toLong(frame, index).value;
 
-    this.elementPlaced(frame, array, position, owned, item);
+    const isInside = this.lowering.values.exactTypes.isInsideWrite(
+      frame.module,
+      target.loc,
+    );
+
+    if (isInside) {
+      this.lowering.arrayLowering.itemVerified(frame, array.value, position);
+      this.elementReplaced(frame, array, position, owned, item);
+    } else {
+      this.elementPlaced(frame, array, position, owned, item);
+    }
+
     this.lowering.memoryLowering.dropping(frame, array);
 
     return { type: owned.type, value: owned.value, tz: owned.tz };
@@ -136,6 +147,8 @@ export class ElementWriteLowering {
     }
 
     const position = this.lowering.operatorLowering.toLong(frame, index).value;
+    this.lowering.arrayLowering.itemVerified(frame, array.value, position);
+
     const data = this.lowering.arrayLowering.arrayData(frame, array.value);
     const pointer = frame.made.element(element, data, position);
 
@@ -165,7 +178,6 @@ export class ElementWriteLowering {
     item: Type,
   ): void {
     const array = holder.value;
-    const element = value.type;
     const length = this.lowering.arrayLowering.arrayLength(frame, array);
     const isInside = frame.made.integerCompare(
       IrIntPredicate.UnsignedLess,
@@ -178,7 +190,23 @@ export class ElementWriteLowering {
 
     frame.made.conditionalBranch(isInside, replace, append);
     frame.made.open(replace);
+    this.elementReplaced(frame, holder, position, value, item);
+    frame.made.branch(end);
+    frame.made.open(append);
+    this.lowering.arrayLowering.pushed(frame, array, value, item);
+    frame.made.branch(end);
+    frame.made.open(end);
+  }
 
+  private elementReplaced(
+    frame: Read<Frame>,
+    holder: Read<IrValue>,
+    position: LLVMValue,
+    value: IrValue,
+    item: Type,
+  ): void {
+    const array = holder.value;
+    const element = value.type;
     const data = this.lowering.arrayLowering.arrayData(frame, array);
     const pointer = frame.made.element(element, data, position);
 
@@ -195,15 +223,11 @@ export class ElementWriteLowering {
     if (this.lowering.ownDropLowering.isLookingArray(holder.tz)) {
       frame.made.store(value.value, pointer);
       this.lowering.ledgerLowering.itemPut(frame, array, item);
-    } else {
-      this.lowering.memoryLowering.stored(frame, place, value);
+
+      return;
     }
 
-    frame.made.branch(end);
-    frame.made.open(append);
-    this.lowering.arrayLowering.pushed(frame, array, value, item);
-    frame.made.branch(end);
-    frame.made.open(end);
+    this.lowering.memoryLowering.stored(frame, place, value);
   }
 
   private byteAssigned(

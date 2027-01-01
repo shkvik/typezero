@@ -214,9 +214,13 @@ export class ExpressionTyping {
           module,
         );
       case ExprKind.Assign:
+        this.expressionTypes.exactTypes.markStep(expr, module);
+
         return this.expressionTypes.flowTypes.assignedTyped(expr, module);
       case ExprKind.Update:
         const target = tree.exprOf(expr.targetId);
+
+        this.expressionTypes.exactTypes.markStep(expr, module);
 
         return this.expressionTypes.flowTypes.updatedTyped(target, module);
       case ExprKind.Yield: {

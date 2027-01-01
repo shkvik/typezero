@@ -1,0 +1,32 @@
+// An index proved through arithmetic is inside the array only while that
+// arithmetic is exact. The sum that the proof leans on is checked when the
+// program runs: one that does not fit in an int stops the program instead of
+// reading outside the array.
+// expect-exit: 2
+// expect-stderr: panic: Integer overflow
+import { readLine } from "tz:io"
+
+function next(list: Read<int[]>, text: string): void {
+  const index = parseInt(text).unwrapOr(0)
+
+  if (index >= 0) {
+    const after = index + 1
+
+    if (after < list.length) {
+      console.log(after, list[after])
+    } else {
+      console.log(after, "outside")
+    }
+  }
+}
+
+function main(): void {
+  const list = [10, 20, 30]
+
+  next(list, readLine() ?? "")
+  next(list, readLine() ?? "")
+  next(list, readLine() ?? "")
+  console.log("never printed")
+}
+
+main()

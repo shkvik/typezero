@@ -167,6 +167,106 @@ export class BoundRules {
     return undefined;
   }
 
+  public readonly roomIn(
+    edges: Read<BoundEdge[]>,
+    lower: string,
+    upper: string,
+  ): decimal | undefined {
+    const distances = new Map<string, decimal>();
+
+    distances.set(lower, 0);
+
+    for (let round = 0; round <= edges.length; round++) {
+      let isChanged: boolean = false;
+
+      for (const edge of edges) {
+        const start = distances.get(edge.lower);
+        if (start == undefined) {
+          continue;
+        }
+
+        const reach = start + edge.room;
+        const known = distances.get(edge.upper);
+        if (known == undefined || reach > known) {
+          distances.set(edge.upper, reach);
+          isChanged = true;
+        }
+      }
+
+      if (!isChanged) {
+        break;
+      }
+    }
+
+    return distances.get(upper);
+  }
+
+  public readonly closedEdges(
+    base: Own<BoundEdge[]>,
+    lower: string,
+    upper: string,
+  ): BoundEdge[] {
+    const sums = new Set<string>();
+
+    this.keepSum(lower, sums);
+    this.keepSum(upper, sums);
+
+    for (const edge of base) {
+      this.keepSum(edge.upper, sums);
+      this.keepSum(edge.lower, sums);
+    }
+
+    if (sums.size == 0) {
+      return base;
+    }
+
+    for (const whole of sums) {
+      for (const part of this.termParts(whole)) {
+        if (part.startsWith(kLengthTerm)) {
+          base.push({ upper: part, lower: kZeroTerm, room: 0 });
+        }
+      }
+    }
+
+    const edges = base.slice();
+
+    for (const whole of sums) {
+      const parts = this.termParts(whole);
+      const first = parts[0];
+      const second = parts[1];
+      if (parts.length == 2 && first != undefined && second != undefined) {
+        this.sumEdges(base, edges, whole, first, second);
+        this.sumEdges(base, edges, whole, second, first);
+      }
+    }
+
+    return edges;
+  }
+
+  private readonly keepSum(term: string, sums: Set<string>): void {
+    if (term.startsWith(kSumTerm)) {
+      sums.add(term);
+    }
+  }
+
+  private readonly sumEdges(
+    base: Read<BoundEdge[]>,
+    edges: BoundEdge[],
+    whole: string,
+    first: string,
+    second: string,
+  ): void {
+    const above = this.roomIn(base, kZeroTerm, second);
+    if (above != undefined) {
+      edges.push({ upper: whole, lower: first, room: above });
+    }
+
+    const below = this.roomIn(base, second, kZeroTerm);
+    if (below != undefined) {
+      edges.push({ upper: first, lower: whole, room: below });
+    }
+  }
+
   public readonly termParts(term: string): string[] {
     if (!term.startsWith(kSumTerm)) {
       return [term];

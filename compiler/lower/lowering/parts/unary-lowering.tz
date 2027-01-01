@@ -139,6 +139,10 @@ export class UnaryLowering {
       return { type: given.type, value, tz: given.tz };
     }
     if (this.lowering.typeLowering.isInteger(given.tz)) {
+      if (operandExpr.kind != ExprKind.IntLit) {
+        return this.lowering.overflowLowering.negated(frame, given, expr.loc);
+      }
+
       const zero = this.lowering.ir.zero(given.type);
       const value = frame.made.binary(IrOpcode.Sub, zero, given.value);
 

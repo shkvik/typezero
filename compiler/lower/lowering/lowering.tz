@@ -103,6 +103,7 @@ import { JsonWriteLowering } from "./parts/json-write-lowering.tz";
 import { MixedPathLowering } from "./parts/mixed-path-lowering.tz";
 import { NumberBitLowering } from "./parts/number-bit-lowering.tz";
 import { OtherCellLowering } from "./parts/other-cell-lowering.tz";
+import { OverflowLowering } from "./parts/overflow-lowering.tz";
 import { RegexCodeLowering } from "./parts/regex-code-lowering.tz";
 import { RegexEditLowering } from "./parts/regex-edit-lowering.tz";
 import { TextShareLowering } from "./parts/text-share-lowering.tz";
@@ -281,6 +282,7 @@ export class Lowering {
   readonly mixedPathLowering: MixedPathLowering;
   readonly numberBitLowering: NumberBitLowering;
   readonly otherCellLowering: OtherCellLowering;
+  readonly overflowLowering: OverflowLowering;
   readonly regexCodeLowering: RegexCodeLowering;
   readonly regexEditLowering: RegexEditLowering;
   readonly statementLowering: StatementLowering;
@@ -448,6 +450,7 @@ export class Lowering {
     this.mixedPathLowering = new MixedPathLowering(this);
     this.numberBitLowering = new NumberBitLowering(this);
     this.otherCellLowering = new OtherCellLowering(this);
+    this.overflowLowering = new OverflowLowering(this);
     this.regexCodeLowering = new RegexCodeLowering(this);
     this.regexEditLowering = new RegexEditLowering(this);
     this.statementLowering = new StatementLowering(this);
@@ -515,6 +518,10 @@ export class Lowering {
 
   public checkCounts(): void {
     this.loweringContext.isCheckingCounts = true;
+  }
+
+  public checkOverflow(): void {
+    this.loweringContext.isCheckingOverflow = true;
   }
 
   public readonly lateWork(): string[] {

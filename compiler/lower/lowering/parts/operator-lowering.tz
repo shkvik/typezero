@@ -19,12 +19,21 @@ import {
   kMathsModule,
   kRuntimeModule,
 } from "../const/lowering.const.tz";
-import { Frame, IrValue, RuntimeTarget } from "../types/lowering.types.tz";
+import {
+  Frame,
+  IrValue,
+  RuntimeTarget,
+  TextConstant,
+} from "../types/lowering.types.tz";
 import { LLVMValue } from "../../llvm-api/llvm-api.tz";
 import { Lowering } from "../lowering.tz";
 
 export class OperatorLowering {
-  constructor(private readonly lowering: Lowering) {}
+  private readonly texts: Map<string, TextConstant>;
+
+  constructor(private readonly lowering: Lowering) {
+    this.texts = new Map<string, TextConstant>();
+  }
 
   public binary(frame: Frame, expr: BinaryExpr): IrValue | undefined {
     switch (expr.op) {
@@ -203,7 +212,7 @@ export class OperatorLowering {
     const isDouble = left.type == kDoubleType;
     const simple = this.simpleOpcode(op, isDouble);
     if (simple != undefined) {
-      return this.operated(frame, simple, left, right);
+      return this.operated(frame, simple, left, right, loc);
     }
 
     switch (op) {
@@ -291,15 +300,20 @@ export class OperatorLowering {
     return second;
   }
 
-  private readonly operated(
+  private operated(
     frame: Read<Frame>,
     opcode: IrOpcode,
     left: IrValue,
     right: IrValue,
+    loc: int,
   ): IrValue {
-    const value = frame.made.binary(opcode, left.value, right.value);
-
-    return { type: left.type, value, tz: left.tz };
+    return this.lowering.overflowLowering.counted(
+      frame,
+      opcode,
+      left,
+      right.value,
+      loc,
+    );
   }
 
   private integerDivision(
@@ -325,8 +339,9 @@ export class OperatorLowering {
 
     if (this.lowering.typeLowering.isUnsigned(left.tz)) {
       const opcode = this.opcodeFor(isRemainder, IrOpcode.URem, IrOpcode.UDiv);
+      const value = frame.made.binary(opcode, left.value, right.value);
 
-      return this.operated(frame, opcode, left, right);
+      return { type, value, tz: left.tz };
     }
 
     const minusOne = this.lowering.ir.integer(type, "-1");
@@ -342,6 +357,8 @@ export class OperatorLowering {
 
       return { type, value, tz: left.tz };
     }
+
+    this.lowering.overflowLowering.lowestDivided(frame, left, isMinusOne);
 
     const quotient = frame.made.binary(IrOpcode.SDiv, left.value, divisor);
     const negative = frame.made.binary(IrOpcode.Sub, zero, left.value);
@@ -380,6 +397,19 @@ export class OperatorLowering {
     const long = found?.value ?? wideLeft.value;
     if (left.type == kIntType) {
       return { type: kIntType, value: long, tz: left.tz };
+    }
+
+    const whole: IrValue = { type: kIntType, value: long, tz: wideLeft.tz };
+    const isAll = this.lowering.loweringContext.isCheckingOverflow;
+    if (isAll && this.lowering.overflowLowering.isCounted(left)) {
+      const fitted = this.lowering.numberMethodLowering.integerFitted(
+        frame,
+        whole,
+        this.lowering.typeLowering.widened(left.tz),
+      );
+      if (fitted != undefined) {
+        return fitted;
+      }
     }
 
     const value = frame.made.cast(IrOpcode.Trunc, long, left.type);
@@ -532,13 +562,26 @@ export class OperatorLowering {
     return { type: kBooleanType, value, tz };
   }
 
+  private textOf(message: string): TextConstant {
+    const known = this.texts.get(message);
+    if (known != undefined) {
+      return { pointer: known.pointer, length: known.length };
+    }
+
+    const made = this.lowering.stringLowering.byteText(message);
+
+    this.texts.set(message, { pointer: made.pointer, length: made.length });
+
+    return made;
+  }
+
   public panic(frame: Read<Frame>, message: string): void {
     this.stopped(frame, message);
     frame.made.unreachable();
   }
 
   public stopped(frame: Read<Frame>, message: string): void {
-    const text = this.lowering.stringLowering.byteText(message);
+    const text = this.textOf(message);
     const tz = this.lowering.values.types.store.integer(64, false);
     const length = this.lowering.ir.integer(kIntType, `${text.length}`);
     const pointer: IrValue = { type: kPointerType, value: text.pointer, tz };

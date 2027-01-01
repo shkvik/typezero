@@ -177,8 +177,11 @@ export function powerOf(base: int, exponent: int): int {
       result = result * factor;
     }
 
-    factor = factor * factor;
     rest = rest / 2;
+
+    if (rest != 0) {
+      factor = factor * factor;
+    }
   }
 
   return result;

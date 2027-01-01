@@ -352,10 +352,23 @@ export class IntervalMath {
       return this.openSum(op, left, right);
     }
     if (!isExact) {
-      return {};
+      return this.openProduct(left, right);
     }
 
     return this.corners(op, left, right);
+  }
+
+  private readonly openProduct(left: ValueRange, right: ValueRange): ValueRange {
+    const first = left.lo;
+    const second = right.lo;
+    if (first == undefined || second == undefined) {
+      return {};
+    }
+    if (first < 0 || second < 0) {
+      return {};
+    }
+
+    return { lo: this.checked(first * second) };
   }
 
   private readonly openSum(

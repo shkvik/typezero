@@ -33,6 +33,8 @@ export const kTrue = "true";
 export const kFalse = "false";
 export const kZero = "zeroinitializer";
 export const kDivisionByZero = "Division by zero";
+export const kIntegerOverflow = "Integer overflow";
+export const kProofBroken = "A proved index is outside";
 export const kCapturedAbove =
   "a local variable in a function that is used above its declaration";
 export const kLiftedInside =

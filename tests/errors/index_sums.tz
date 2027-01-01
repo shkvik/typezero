@@ -1,0 +1,66 @@
+// A sum in a condition gives facts about its parts only when the other part is
+// known not to be negative, and only while nothing changes the parts: each
+// read here stays `int | undefined` (evidence/model/Tz/Bounds/Examples.lean has
+// the same four programs).
+function signed(values: int[], half: int): int {
+  let sum = 0
+
+  for (let index = 0; index + half < values.length; index++) {
+    // expect-error: type 'int | undefined' is not assignable to type 'int'
+    const item: int = values[index]
+
+    sum += item
+  }
+
+  return sum
+}
+
+function further(values: int[], half: int): int {
+  let sum = 0
+
+  if (half < 0) return 0
+
+  for (let index = 0; index + half < values.length; index++) {
+    // expect-error: type 'int | undefined' is not assignable to type 'int'
+    const item: int = values[index + half + 1]
+
+    sum += item
+  }
+
+  return sum
+}
+
+function stepped(values: int[], half: int): int {
+  let sum = 0
+
+  if (half < 0) return 0
+
+  for (let index = 0; index + half < values.length; index += half) {
+    // expect-error: type 'int | undefined' is not assignable to type 'int'
+    const item: int = values[index]
+
+    sum += item
+  }
+
+  return sum
+}
+
+function changed(values: int[], start: int): int {
+  let sum = 0
+  let half = start
+
+  if (half < 0) return 0
+
+  for (let index = 0; index + half < values.length; index++) {
+    half = half - 1
+
+    // expect-error: type 'int | undefined' is not assignable to type 'int'
+    const item: int = values[index + half]
+
+    sum += item
+  }
+
+  return sum
+}
+
+console.log(signed([1, 2], 1), further([1, 2], 1), stepped([1, 2], 1), changed([1, 2], 1))

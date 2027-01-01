@@ -292,6 +292,10 @@ export class ArraySliceLowering {
       isFirst: member.name == "shift",
     };
     if (this.lowering.optionalLowering.optionalInner(result) == undefined) {
+      const none = this.lowering.ir.zero(kFlagType);
+
+      this.lowering.arrayLowering.insideVerified(frame, none, length);
+
       const known = this.endTaken(frame, taking, result, call.loc);
 
       this.lowering.memoryLowering.dropping(frame, array);
