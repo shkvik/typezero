@@ -30,9 +30,6 @@ export class ProofTypes {
     if (isExempt) {
       return false;
     }
-    if (this.canProveBetween(expr, range, module)) {
-      return true;
-    }
 
     const constant = this.expressionTypes.constantTypes.intConstant(
       expr,
@@ -43,6 +40,13 @@ export class ProofTypes {
       constant != undefined &&
       this.expressionTypes.types.proofRules.isInside(constant, range)
     ) {
+      return true;
+    }
+    if (this.canProveBetween(expr, range, module)) {
+      if (range.isGuarded != true) {
+        this.expressionTypes.exactTypes.lean(module);
+      }
+
       return true;
     }
 
@@ -138,6 +142,8 @@ export class ProofTypes {
       }
     }
     if (this.canProveUpTo(value, object, limit.less, module)) {
+      this.expressionTypes.exactTypes.lean(module);
+
       return true;
     }
 

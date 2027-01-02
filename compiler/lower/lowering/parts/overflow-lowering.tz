@@ -5,6 +5,7 @@ import {
 } from "../../ir-function/types/ir-function.types.tz";
 import {
   kBooleanType,
+  kIndexOutside,
   kIntegerOverflow,
 } from "../const/lowering.const.tz";
 import { Frame, IrValue } from "../types/lowering.types.tz";
@@ -109,16 +110,25 @@ export class OverflowLowering {
     this.stoppedIf(frame, isOver);
   }
 
+  public brokenIf(frame: Read<Frame>, isOutside: LLVMValue): void {
+    const fails = this.stopOf(frame, kIndexOutside);
+    const goes = frame.made.block("index.inside");
+
+    frame.made.conditionalBranch(isOutside, fails, goes);
+    frame.made.moved(goes);
+  }
+
   private stoppedIf(frame: Read<Frame>, isOver: LLVMValue): void {
-    const fails = this.stopOf(frame);
+    const fails = this.stopOf(frame, kIntegerOverflow);
     const goes = frame.made.block("over.ok");
 
     frame.made.conditionalBranch(isOver, fails, goes);
     frame.made.moved(goes);
   }
 
-  private stopOf(frame: Read<Frame>): LLVMBlock {
-    const known = this.stops.get(frame.made.name);
+  private stopOf(frame: Read<Frame>, message: string): LLVMBlock {
+    const key = `${frame.made.name} ${message}`;
+    const known = this.stops.get(key);
     if (known != undefined) {
       return known;
     }
@@ -127,9 +137,9 @@ export class OverflowLowering {
     const current = frame.made.currentBlock();
 
     frame.made.moved(fails);
-    this.lowering.operatorLowering.panic(frame, kIntegerOverflow);
+    this.lowering.operatorLowering.panic(frame, message);
     frame.made.moved(current);
-    this.stops.set(frame.made.name, fails);
+    this.stops.set(key, fails);
 
     return fails;
   }

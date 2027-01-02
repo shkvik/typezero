@@ -102,12 +102,11 @@ export class ItemSwapLowering {
       return undefined;
     }
 
-    return {
-      array: array.value,
-      index: this.lowering.operatorLowering.toLong(frame, index).value,
-      item,
-      type,
-    };
+    const at = this.lowering.operatorLowering.toLong(frame, index).value;
+
+    this.lowering.arrayLowering.itemVerified(frame, array.value, at);
+
+    return { array: array.value, index: at, item, type };
   }
 
   private itemTaken(frame: Read<Frame>, place: Read<ItemPlace>): LLVMValue {

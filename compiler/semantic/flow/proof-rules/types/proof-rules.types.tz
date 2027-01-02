@@ -2,6 +2,7 @@ export type ProofRange = {
   readonly what: string;
   readonly low: decimal;
   readonly high?: decimal;
+  readonly isGuarded?: boolean;
 };
 
 export type OffsetLimit = {

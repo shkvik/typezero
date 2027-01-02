@@ -1,9 +1,9 @@
 // An index proved through arithmetic is inside the array only while that
-// arithmetic is exact. The sum that the proof leans on is checked when the
-// program runs: one that does not fit in an int stops the program instead of
-// reading outside the array.
+// arithmetic is exact, and a sum that does not fit in an int wraps. So a read
+// by a proved index still compares the index with the length: past the array
+// the program stops instead of reading other memory.
 // expect-exit: 2
-// expect-stderr: panic: Integer overflow
+// expect-stderr: panic: Index outside of the array
 import { readLine } from "tz:io"
 
 function next(list: Read<int[]>, text: string): void {

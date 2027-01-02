@@ -425,14 +425,9 @@ export class StringMethodLowering {
     const at: IrValue = { type: kIntType, value: position, tz: int };
     const target: RuntimeTarget = { module: kTextModule, name };
     if (this.lowering.optionalLowering.optionalInner(result) == undefined) {
-      if (this.lowering.loweringContext.isCheckingCounts) {
-        const whole = this.lowering.textCharLowering.textLength(
-          frame,
-          receiver,
-        );
+      const whole = this.lowering.textCharLowering.textLength(frame, receiver);
 
-        this.lowering.arrayLowering.insideVerified(frame, position, whole);
-      }
+      this.lowering.arrayLowering.insideVerified(frame, position, whole);
 
       return this.lowering.genericLowering.runtimeFunctionCall(
         frame,

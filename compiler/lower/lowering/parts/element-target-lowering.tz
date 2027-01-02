@@ -121,6 +121,9 @@ export class ElementTargetLowering {
     }
 
     const position = this.lowering.operatorLowering.toLong(frame, index).value;
+
+    this.lowering.arrayLowering.itemVerified(frame, array.value, position);
+
     const data = this.lowering.arrayLowering.arrayData(frame, array.value);
     const pointer = frame.made.element(element, data, position);
 

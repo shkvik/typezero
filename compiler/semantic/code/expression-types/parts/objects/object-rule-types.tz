@@ -284,7 +284,11 @@ export class ObjectRuleTypes {
       );
     }
 
-    const range: ProofRange = { what: kArrayLengthWhat, low: 0 };
+    const range: ProofRange = {
+      what: kArrayLengthWhat,
+      low: 0,
+      isGuarded: true,
+    };
 
     const exprExpr = tree.exprOf(length.exprId);
     const given = this.expressionTypes.expressionTyping.peekType(

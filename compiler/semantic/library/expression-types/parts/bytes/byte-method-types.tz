@@ -107,6 +107,8 @@ export class ByteMethodTypes {
   }
 
   private isAtInBounds(object: Expr, index: Expr, module: int): boolean {
+    this.expressionTypes.exactTypes.lean(module);
+
     const at = this.expressionTypes.boundTypes.linearOf(index, module);
     const length = this.expressionTypes.proofTypes.measuredLength(
       object,

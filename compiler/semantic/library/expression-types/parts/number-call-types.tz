@@ -347,6 +347,8 @@ export class NumberCallTypes {
   }
 
   public isFilledSource(arg: Expr, module: int): boolean {
+    this.expressionTypes.exactTypes.lean(module);
+
     const tree = this.expressionTypes.types.program.tree;
 
     if (arg.kind == ExprKind.ArrayLit) {

@@ -156,6 +156,8 @@ export class IntlRangeTypes {
     high: ObjectField,
     module: int,
   ): boolean {
+    this.expressionTypes.exactTypes.lean(module);
+
     const lowNumber = this.expressionTypes.intlOptionTypes.optionNumber(
       options,
       low,

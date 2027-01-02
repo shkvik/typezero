@@ -55,7 +55,11 @@ export class AssignmentCheckTypes {
         this.expressionTypes.types.store.itemOf(base),
       )
     ) {
-      const range: ProofRange = { what: kArrayLengthWhat, low: 0 };
+      const range: ProofRange = {
+        what: kArrayLengthWhat,
+        low: 0,
+        isGuarded: true,
+      };
 
       const value = tree.exprOf(expr.valueId);
 

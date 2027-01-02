@@ -153,6 +153,8 @@ export class ByteViewTypes {
     what: string,
     module: int,
   ): void {
+    this.expressionTypes.exactTypes.lean(module);
+
     if (size <= 1) {
       return;
     }
@@ -183,6 +185,8 @@ export class ByteViewTypes {
     what: string,
     module: int,
   ): void {
+    this.expressionTypes.exactTypes.lean(module);
+
     const from = this.expressionTypes.byteSourceTypes.offsetLinear(
       offset,
       module,

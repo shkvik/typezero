@@ -1,8 +1,8 @@
 // A sum in a condition of a loop: from `index + half < values.length` with
 // `index >= 0` and `half >= 0` both `values[index]` and `values[index + half]`
-// are inside the array, so they are read and written without a check of the
-// index. The start of a block is known not to be negative as a product of
-// numbers that are not.
+// are inside the array, so they have the type of the element and a write
+// never makes the array longer. The start of a block is known not to be
+// negative as a product of numbers that are not.
 function butterflies(values: int[]): void {
   for (let half = values.length / 2; half >= 1; half /= 2) {
     const blocks = values.length / (2 * half)

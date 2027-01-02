@@ -101,6 +101,8 @@ export class MismatchTypes {
       module,
     );
     if (value == undefined) {
+      this.expressionTypes.exactTypes.lean(module);
+
       return intervals.some((interval) =>
         this.expressionTypes.proofTypes.canProveBetween(
           expr,

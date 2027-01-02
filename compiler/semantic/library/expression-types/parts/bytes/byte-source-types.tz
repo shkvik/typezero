@@ -461,6 +461,8 @@ export class ByteSourceTypes {
       return;
     }
 
+    this.expressionTypes.exactTypes.lean(module);
+
     const at = this.expressionTypes.boundTypes.pinnedLinear(
       this.offsetLinear(offset, module),
     );

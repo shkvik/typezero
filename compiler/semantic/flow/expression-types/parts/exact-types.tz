@@ -10,11 +10,19 @@ export class ExactTypes {
   private readonly marked: Set<string>;
   private readonly inside: Set<string>;
   private readonly refused: Set<string>;
+  private isLeaning: boolean;
 
   constructor(private readonly expressionTypes: ExpressionTypes) {
     this.marked = new Set<string>();
     this.inside = new Set<string>();
     this.refused = new Set<string>();
+    this.isLeaning = false;
+  }
+
+  public lean(module: int): void {
+    if (!this.expressionTypes.types.moduleQuestions.isLibraryModule(module)) {
+      this.isLeaning = true;
+    }
   }
 
   public noteWrite(module: int, loc: int, isInside: boolean): void {
@@ -39,7 +47,7 @@ export class ExactTypes {
   }
 
   public readonly isExact(module: int, loc: int): boolean {
-    return this.marked.has(`${module} ${loc}`);
+    return this.isLeaning && this.marked.has(`${module} ${loc}`);
   }
 
   public markRanged(expr: Expr, range: ValueRange, module: int): void {

@@ -110,6 +110,8 @@ export class CryptoNumberTypes {
   private randomLessCheck(min: Expr | undefined, max: Expr, module: int): void {
     const left = this.lessSide(min, module);
     const right = this.expressionTypes.boundTypes.linearOf(max, module);
+    this.expressionTypes.exactTypes.lean(module);
+
     if (left != undefined && right != undefined && this.isLess(left, right)) {
       return;
     }
@@ -227,6 +229,8 @@ export class CryptoNumberTypes {
     size: Expr,
     module: int,
   ): boolean {
+    this.expressionTypes.exactTypes.lean(module);
+
     const start = this.expressionTypes.boundTypes.linearOf(offset, module);
     const count = this.expressionTypes.boundTypes.linearOf(size, module);
     const length = this.expressionTypes.proofTypes.measuredLength(
